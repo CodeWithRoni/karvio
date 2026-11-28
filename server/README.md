@@ -67,10 +67,26 @@ inside, so new features reach them with a new app release; the website updates a
 
 ## Updates
 
-On the VPS, as root: `karvio-update`. It downloads the latest code from GitHub, builds the web app there
-(`npm run build:vps`, API at `/api` on each shop's address), runs new migrations on every shop database and
-restarts the server; a failed build leaves the running version alone. The last five releases are kept in
-`/srv/karvio/releases`. (`deploy.sh` does the same from a Linux or Mac computer instead.)
+1. Push to `main`. "Deploy Karvio to GitHub Pages" tests it and puts it on Supabase / GitHub Pages for you to try.
+   The VPS does not change.
+2. When it's right: GitHub → Actions → **Deploy to VPS** → Run workflow (empty "commit" = the newest main that
+   passed step 1). The VPS copies every shop database to `backups/pre-update-<release>`, builds, migrates and
+   restarts. One-time setup: on the VPS run `bash /srv/karvio-src/server/deploy/enable-github-deploy.sh <VPS IP>`
+   and add the three secrets it prints (`VPS_HOST`, `VPS_KNOWN_HOSTS`, `VPS_SSH_KEY`). That key can only run
+   `karvio-update <commit>`.
+3. Something wrong? On the VPS: `karvio-rollback` lists releases, `karvio-rollback previous` goes back one.
+   It switches the code only; restore a shop's database from its pre-update copy if the update changed it.
+
+`karvio-update` (or `karvio-update <commit>`) on the VPS does the same as the button. The last five releases are
+kept in `/srv/karvio/releases`.
+
+## App releases
+
+GitHub → Actions → **Build Karvio apps** → Run workflow, backend `vps`: Windows, macOS, Linux, Android and
+(unsigned) iOS builds of the shop-address app, attached to a GitHub Release (`v<version>` from
+`frontend/package.json`; raise the version for each release). For Android updates to install over the old app,
+make the signing key once (`bash /srv/karvio-src/server/deploy/android-signing-key.sh` on the VPS), keep the
+`.p12` file and password safe, and add the secrets `ANDROID_SIGNING_P12` and `ANDROID_SIGNING_PASSWORD`.
 
 ## Moving a shop from Supabase
 

@@ -3,9 +3,12 @@
 # These are full PostgreSQL dumps, kept 7 days in /srv/karvio/backups. Shops' own encrypted
 # Google Drive backups run separately from the app; this is the server owner's extra copy.
 # Optional: KARVIO_OFFSITE (an rclone remote such as "gdrive:karvio-server") copies them off the VPS.
+# `karvio-backup <label>` (e.g. before an update) writes to backups/<label> instead of today's folder.
 set -euo pipefail
 set -a; . /etc/karvio/karvio.env; set +a
-DIR=/srv/karvio/backups/$(date -u +%Y-%m-%d)
+LABEL="${1:-$(date -u +%Y-%m-%d)}"
+echo "$LABEL" | grep -Eq '^[A-Za-z0-9._-]{1,80}$' || { echo "Bad backup label"; exit 1; }
+DIR=/srv/karvio/backups/$LABEL
 mkdir -p "$DIR"; chmod 700 /srv/karvio/backups "$DIR"
 for db in "$KARVIO_CONTROL_DB" $(psql -d "$KARVIO_CONTROL_DB" -tAc "select db_name from shops order by subdomain"); do
   pg_dump -Fc -Z 6 -d "$db" -f "$DIR/$db.dump.tmp" && mv "$DIR/$db.dump.tmp" "$DIR/$db.dump"

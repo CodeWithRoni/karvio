@@ -1,0 +1,64 @@
+name: Deploy to VPS
+# Sends a tested version to the Karvio VPS (every shop at <shop>.karvio.com.bd). Nothing reaches the VPS on its own:
+# GitHub → Actions → "Deploy to VPS" → Run workflow. Leave "commit" empty for the newest main that passed
+# "Deploy Karvio to GitHub Pages" (the tests and the Supabase/GitHub Pages check), or give a commit that passed it.
+# The VPS copies every shop database first, then updates (server/deploy/update.sh). Undo there with karvio-rollback.
+# One-time setup on the VPS: bash /srv/karvio-src/server/deploy/enable-github-deploy.sh <VPS IP>, then add the
+# three secrets it prints: VPS_HOST, VPS_KNOWN_HOSTS, VPS_SSH_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Commit to deploy (empty = newest tested main)'
+        required: false
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: vps-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: vps
+    steps:
+      - name: Choose a tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs"
+          if [ -z "$INPUT" ]; then
+            SHA=$(gh api "$runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+            [ -n "$SHA" ] || { echo "::error::No commit on main has passed 'Deploy Karvio to GitHub Pages' yet."; exit 1; }
+          else
+            echo "$INPUT" | grep -Eq '^[0-9a-fA-F]{7,40}$' || { echo "::error::'commit' must be a commit id (7-40 hex characters)."; exit 1; }
+            SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/$INPUT" --jq .sha) || { echo "::error::Commit $INPUT not found."; exit 1; }
+            PASSED=$(gh api "$runs?head_sha=$SHA&status=success" --jq '.total_count')
+            [ "$PASSED" -gt 0 ] || { echo "::error::Commit ${SHA:0:7} has not passed 'Deploy Karvio to GitHub Pages'. Push it to main and wait for that to finish first."; exit 1; }
+          fi
+          MSG=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq '.commit.message | split("\n")[0]')
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+          echo "### Deploying ${SHA:0:7} to the VPS" >> "$GITHUB_STEP_SUMMARY"
+          echo "$MSG" >> "$GITHUB_STEP_SUMMARY"
+      - name: Update the VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_KNOWN_HOSTS" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Add the secrets VPS_HOST, VPS_KNOWN_HOSTS and VPS_SSH_KEY (printed by enable-github-deploy.sh on the VPS)."; exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "karvio-deploy@$VPS_HOST" "deploy $SHA"
+          rm -f ~/.ssh/deploy_key
+          echo "Live on the VPS: ${SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"

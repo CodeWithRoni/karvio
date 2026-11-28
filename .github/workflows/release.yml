@@ -1,11 +1,24 @@
 # Builds Karvio installers for every platform and attaches them to a GitHub Release.
 # Run it from GitHub → Actions → "Build Karvio apps" → Run workflow, or push a tag like v1.0.3.
 #   Windows .exe (NSIS installer) · macOS .dmg (Intel + Apple Silicon) · Linux .deb
-#   Android .apk (debug-signed, installs directly) · iOS .ipa (unsigned — sign it before installing)
+#   Android .apk · iOS .ipa (unsigned — sign it before installing)
+# Which server the apps use ("backend"):
+#   vps       one app for every shop: the first screen asks for the shop's address (<shop>.karvio.com.bd)
+#   supabase  the shop's Supabase project, as before
+# Tag pushes use the repository variable APPS_BACKEND, or vps.
+# Android: with the secrets ANDROID_SIGNING_P12 (base64 of a PKCS#12 key, see server/deploy/android-signing-key.sh)
+# and ANDROID_SIGNING_PASSWORD, every release is signed with the same key, so a new APK installs over the old
+# one. Without them the APK is debug-signed by a throwaway key and must be uninstalled before each update.
 name: Build Karvio apps
 
 on:
   workflow_dispatch:
+    inputs:
+      backend:
+        description: 'Server the apps use'
+        type: choice
+        options: [vps, supabase]
+        default: vps
   push:
     tags: ['v*']
     branches: ['release/**']
@@ -20,6 +33,10 @@ concurrency:
 defaults:
   run:
     working-directory: frontend
+
+env:
+  BUILD_SCRIPT: ${{ (inputs.backend || vars.APPS_BACKEND || 'vps') == 'supabase' && 'build' || 'build:shops' }}
+  APPS_BACKEND: ${{ inputs.backend || vars.APPS_BACKEND || 'vps' }}
 
 jobs:
   checks:
@@ -52,7 +69,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - run: npm run $BUILD_SCRIPT
       - name: Package
         run: npx electron-builder ${{ matrix.args }} --publish never
         env:
@@ -77,21 +94,38 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
-      - run: npm run build
+      - run: npm run $BUILD_SCRIPT
       - run: npx cap add android
       - run: node scripts/native-icons.mjs android
       - run: npx cap sync android
       - name: Build APK
         working-directory: frontend/android
+        env:
+          SIGNING_P12: ${{ secrets.ANDROID_SIGNING_P12 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
         run: |
           VERSION=$(node -p "require('../package.json').version")
           sed -i "s/versionName \".*\"/versionName \"$VERSION\"/" app/build.gradle
           VERSION_CODE=$(node -p "const [a,b,c]=require('../package.json').version.split('.').map(Number);a*10000+b*100+c")
           sed -i "s/versionCode [0-9]*/versionCode $VERSION_CODE/" app/build.gradle
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
           mkdir -p ../release
-          cp app/build/outputs/apk/debug/app-debug.apk "../release/Karvio-$VERSION-android.apk"
+          OUT="../release/Karvio-$VERSION-android.apk"
+          if [ -n "$SIGNING_P12" ] && [ -n "$SIGNING_PASSWORD" ]; then
+            # The same key every release, so the new APK installs over the old one.
+            ./gradlew assembleRelease --no-daemon
+            TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+            printf '%s' "$SIGNING_P12" | base64 -d > "$RUNNER_TEMP/karvio.p12"
+            "$TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/karvio.p12" --ks-type PKCS12 --ks-pass env:SIGNING_PASSWORD \
+              --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+            rm -f "$RUNNER_TEMP/karvio.p12"
+            "$TOOLS/apksigner" verify "$OUT"
+          else
+            echo "::warning::ANDROID_SIGNING_P12 / ANDROID_SIGNING_PASSWORD are not set: debug-signed APK (uninstall the old app before installing it)."
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          fi
       - uses: actions/upload-artifact@v4
         with: { name: karvio-Android, path: frontend/release/*.apk, if-no-files-found: error }
 
@@ -104,7 +138,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
-      - run: npm run build
+      - run: npm run $BUILD_SCRIPT
       - run: npx cap add ios
       - run: node scripts/native-icons.mjs ios
       - run: npx cap sync ios
@@ -145,7 +179,8 @@ jobs:
           ls -la out
           NOTES_FILE="RELEASE-$VERSION.md"
           if [ ! -f "$NOTES_FILE" ]; then
-            echo "Karvio $TAG — online-only installers. Internet access and an existing shop account are required. iOS is unsigned; Android is debug-signed; desktop apps are unsigned." > "$NOTES_FILE"
+            if [ "$APPS_BACKEND" = supabase ]; then WHERE="an existing shop account"; else WHERE="your shop's Karvio address (yourshop.karvio.com.bd) and account"; fi
+            echo "Karvio $TAG — online-only installers. Internet access and $WHERE are required. iOS is unsigned; desktop apps are unsigned." > "$NOTES_FILE"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
