@@ -12,8 +12,7 @@ export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 
 apt-get update
 apt-get -y upgrade
-apt-get -y install curl ca-certificates gnupg ufw rsync git sudo unattended-upgrades postgresql-16 \
-  debian-keyring debian-archive-keyring apt-transport-https
+apt-get -y install curl ca-certificates gnupg ufw rsync git sudo unattended-upgrades postgresql-16
 
 # Node.js 22 (NodeSource)
 if ! command -v node >/dev/null || ! node -v | grep -q '^v22'; then
