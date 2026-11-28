@@ -1,3 +1,3 @@
 // Generated release identity.
-export const APP_VERSION = "1.2.7";
-export const BUILD_ID = "e7810785a0b09848a044ffa8c0792a1548b1f7f2f57d7ad12718c6c908ec00db";
+export const APP_VERSION = "1.3.0";
+export const BUILD_ID = "bcf54a823adba269511bae303683f526db41cc905cc8f922ba86f9f3a7bd3a5c";
