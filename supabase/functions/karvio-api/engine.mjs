@@ -8942,6 +8942,18 @@ if(security.readMetrics){
 // courier.prepare (what to send, with the keys) → send → courier.finish (store the answer). Both halves
 // run only inside that gateway step (security.internalCall); a browser calling them directly is refused.
 ROUTES['courier.call'].fn = function () { fail_('Courier requests go through the server gateway'); };
+// Forgotten Administrator password: the gateway checks the one-time reset key the server owner gave out (handler.mjs,
+// owner.reset), then runs this step. A new salt signs every device out (authUser_ compares the credential).
+ROUTES['owner.reset_password'] = { public: true, write: true, fn: function (p) { if (!security.internalCall || !security.internalCall()) fail_('Not allowed'); return ownerResetPassword_(p); } };
+function ownerResetPassword_(p) {
+  requirePassword_(p.new_password);
+  var u = all_('Users').filter(isOwner_)[0];
+  if (!u) fail_('This shop has no Administrator account yet. Use the setup key instead.');
+  var salt = uid_();
+  update_('Users', u.id, { salt: salt, password_hash: pwHash_(salt, p.new_password), active: true });
+  clearLoginFails_(OWNER_USERNAME);
+  return { username: OWNER_USERNAME, reset: true };
+}
 ROUTES['courier.prepare'] = { perm: null, write: true, fn: function (p, user) { if (!security.internalCall || !security.internalCall()) fail_('Not allowed'); return courierPrepareHosted_(p, user); } };
 ROUTES['courier.record'] = { perm: null, write: true, fn: function (p, user) { if (!security.internalCall || !security.internalCall()) fail_('Not allowed'); return courierRecordHosted_(p, user); } };
 ROUTES['courier.finish'] = { perm: null, write: true, fn: function (p, user) { if (!security.internalCall || !security.internalCall()) fail_('Not allowed'); return courierFinishHosted_(p, user); } };

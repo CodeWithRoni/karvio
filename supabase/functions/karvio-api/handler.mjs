@@ -86,7 +86,7 @@ function snapshotCall(plan,body,protocol,state){
 }
 // Heavy read-only screens whose answers are reused until the shop changes (karvio_cached_read).
 export const CACHED_READS=new Set(['dashboard','reports','profit.report']);
-export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch}) {
+export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch,ownerReset=null}) {
  const scopeState=newScopeState(recheckMs);
  // The backup key: a fixed string (tests, KARVIO_BACKUP_KEY) or a resolver that asks the database once.
  const keyOf=typeof backupKey==='function'?backupKey:async()=>backupKey;
@@ -114,6 +114,9 @@ export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},backgro
    if(!internal&&!await allowRequest(body))return finish(reply({ok:false,error:'Too many requests. Try again in a minute.'},429),'limited');
    // The two halves of a courier request run only inside the gateway step below, never from a browser.
    if(!internal&&['courier.prepare','courier.record','courier.finish'].includes(body.action))return finish(reply({ok:false,error:'Unknown action: '+body.action}),'rejected');
+   // Forgotten Administrator password: only through the reset-key gateway below, never directly.
+   if(!internal&&body.action==='owner.reset_password')return finish(reply({ok:false,error:'Unknown action: '+body.action}),'rejected');
+   if(!internal&&body.action==='owner.reset'){const data=await ownerResetGateway(body,b=>handle(new Request('http://internal/',{method:'POST',body:JSON.stringify(b)}),true).then(r=>r.json()),ownerReset);return finish(reply(data),data.ok?'ok':'rejected');}
    if(protocol===2&&body.action==='courier.call'&&!internal){const data=await courierGateway(body,b=>handle(new Request('http://internal/',{method:'POST',body:JSON.stringify(b)}),true).then(r=>r.json()),courierFetch);return finish(reply(data),data.ok?'ok':'rejected');}
    // The daily-summary scheduler (pg_cron) must hand over a one-time code the database minted for this call.
    if(body.action==='summary.tick'){let ok=false;try{ok=await call('karvio_cron_claim',{nonce:String(body.payload?.nonce||'')})===true;}catch{}if(!ok)return finish(reply({ok:false,error:'Not allowed'},403),'rejected');}
@@ -242,4 +245,20 @@ export async function courierGateway(body,run,fetchImpl){
  }
  const result=await run({action:'courier.finish',payload:{...bookingPayload,__booking_id:spec.__booking_id,__response:res},token:body.token,branch,request_id:body.request_id});
  return !result.ok&&payload.op==='book'?{...result,retryable:true,uncertain:true}:result;
+}
+
+/** owner.reset: the one-time key the server owner made (admin panel → Reset Administrator password) and the new
+ * password. The key is checked first and used up only when the password has been saved. Servers without reset
+ * keys (Supabase) say so. */
+export async function ownerResetGateway(body,run,ownerReset){
+ if(!ownerReset)return {ok:false,error:'Password reset with a key is not available for this shop. Contact Karvio support.'};
+ const p=body.payload||{},key=String(p.reset_key||'').trim(),password=String(p.new_password||'');
+ if(password.length<12)return {ok:false,error:'Password must be at least 12 characters'};
+ let valid=false;
+ try{valid=!!key&&await ownerReset.check(key);}catch{valid=false;}
+ if(!valid)return {ok:false,error:'This reset key is wrong, already used or expired. Ask Karvio support for a new one.'};
+ const r=await run({action:'owner.reset_password',payload:{new_password:password},request_id:'owner-reset-'+globalThis.crypto.randomUUID()});
+ if(!r.ok)return r;
+ try{await ownerReset.used(key);}catch{}
+ return {ok:true,data:{username:'admin',reset:true}};
 }

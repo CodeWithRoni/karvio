@@ -42,6 +42,33 @@ create table if not exists payments(
  created_at timestamptz not null default now()
 );
 create index if not exists payments_shop on payments(subdomain, id desc);
+-- Administrator password reset keys given out from the admin panel (the key itself lives hashed in the shop).
+create table if not exists owner_resets(
+ id bigserial primary key,
+ subdomain text not null,
+ created_by text,
+ created_at timestamptz not null default now(),
+ expires_at timestamptz not null,
+ used_at timestamptz
+);
+create index if not exists owner_resets_shop on owner_resets(subdomain, id desc);
+-- Shops removed for good: their payments stay (income history, receipts) and point here instead.
+create table if not exists deleted_shops(
+ id bigserial primary key,
+ subdomain text not null,
+ name text not null,
+ phone text,
+ plan text,
+ created_at timestamptz,
+ deleted_at timestamptz not null default now(),
+ deleted_by text,
+ last_copy text
+);
+alter table payments add column if not exists deleted_shop bigint references deleted_shops(id);
+do $$ declare c text; begin
+  select conname into c from pg_constraint where conrelid='payments'::regclass and contype='f' and confrelid='shops'::regclass;
+  if c is not null then execute format('alter table payments drop constraint %I', c); end if;
+end $$;
 create index if not exists payments_paid_on on payments(paid_on);
 create table if not exists admins(
  username text primary key check (username ~ '^[a-z0-9._-]{3,32}$'),
@@ -104,7 +131,7 @@ export async function overview(control) {
   const settings = await settingsOf(control);
   const shops = (await control.query(`select s.subdomain, s.name, s.status, s.pause_reason, s.plan, s.paid_until, s.phone, s.note, s.lifetime, s.created_at,
       (s.paid_until - ${TODAY}) as days_left,
-      (select max(paid_on) from payments p where p.subdomain=s.subdomain) as last_paid
+      (select max(paid_on) from payments p where p.subdomain=s.subdomain and p.deleted_shop is null) as last_paid
     from shops s order by s.created_at`)).rows.map(s => ({...s, paid_until: iso(s.paid_until), last_paid: iso(s.last_paid), days_left: s.days_left === null ? null : Number(s.days_left)}));
   const plans = (await control.query('select code, label, months, price::float8 as price from plans order by sort, months')).rows;
   const month = (await control.query(`select coalesce(sum(amount),0)::float8 as total, count(*)::int as n from payments
@@ -130,7 +157,7 @@ export async function overview(control) {
 
 export async function shopPayments(control, subdomain, limit = 50) {
   return (await control.query(`select id, amount::float8 as amount, method, plan, months, from_date, to_date, paid_on, note, recorded_by, created_at
-    from payments where subdomain=$1 order by id desc limit $2`, [subdomain, limit])).rows
+    from payments where subdomain=$1 and deleted_shop is null order by id desc limit $2`, [subdomain, limit])).rows
     .map(p => ({...p, from_date: iso(p.from_date), to_date: iso(p.to_date), paid_on: iso(p.paid_on)}));
 }
 
@@ -288,12 +315,12 @@ export async function listPayments(control, {from, to, method, subdomain, limit 
   if (from && /^\d{4}-\d{2}-\d{2}$/.test(from)) add('p.paid_on >= ?::date', from);
   if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) add('p.paid_on <= ?::date', to);
   if (method) add('p.method = ?', String(method));
-  if (subdomain) add('p.subdomain = ?', String(subdomain));
+  if (subdomain) { add('p.subdomain = ?', String(subdomain)); where.push('p.deleted_shop is null'); }
   const w = where.length ? 'where ' + where.join(' and ') : '';
   const lim = Math.min(Math.max(Number(limit) || 200, 1), 5000), off = Math.max(Number(offset) || 0, 0);
-  const rows = (await control.query(`select p.id, p.subdomain, s.name as shop, p.amount::float8 as amount, p.method, p.plan, p.months,
+  const rows = (await control.query(`select p.id, p.subdomain, coalesce(s.name, d.name, p.subdomain) as shop, (s.subdomain is null) as deleted, p.amount::float8 as amount, p.method, p.plan, p.months,
       p.from_date, p.to_date, p.paid_on, p.note, p.recorded_by, p.created_at
-    from payments p join shops s on s.subdomain=p.subdomain ${w} order by p.paid_on desc, p.id desc limit ${lim} offset ${off}`, args)).rows
+    from payments p left join shops s on s.subdomain=p.subdomain and p.deleted_shop is null left join deleted_shops d on d.id=p.deleted_shop ${w} order by p.paid_on desc, p.id desc limit ${lim} offset ${off}`, args)).rows
     .map(p => ({...p, receipt: RECEIPT(p.id), from_date: iso(p.from_date), to_date: iso(p.to_date), paid_on: iso(p.paid_on)}));
   const sum = (await control.query(`select coalesce(sum(p.amount),0)::float8 as total, count(*)::int as n from payments p ${w}`, args)).rows[0];
   return {rows, total: money(sum.total), count: sum.n};
@@ -301,9 +328,10 @@ export async function listPayments(control, {from, to, method, subdomain, limit 
 
 export async function paymentReceipt(control, id) {
   if (!/^\d{1,12}$/.test(String(id))) return null;
-  const p = (await control.query(`select p.id, p.subdomain, s.name as shop, s.phone, p.amount::float8 as amount, p.method, p.plan,
-      pl.label as plan_label, p.months, p.from_date, p.to_date, p.paid_on, p.note, p.recorded_by, p.created_at
-    from payments p join shops s on s.subdomain=p.subdomain left join plans pl on pl.code=p.plan where p.id=$1`, [id])).rows[0];
+  const p = (await control.query(`select p.id, p.subdomain, coalesce(s.name, d.name, p.subdomain) as shop, coalesce(s.phone, d.phone) as phone, (s.subdomain is null) as deleted,
+      p.amount::float8 as amount, p.method, p.plan, pl.label as plan_label, p.months, p.from_date, p.to_date, p.paid_on, p.note, p.recorded_by, p.created_at
+    from payments p left join shops s on s.subdomain=p.subdomain and p.deleted_shop is null left join deleted_shops d on d.id=p.deleted_shop
+      left join plans pl on pl.code=p.plan where p.id=$1`, [id])).rows[0];
   return p ? {...p, receipt: RECEIPT(p.id), from_date: iso(p.from_date), to_date: iso(p.to_date), paid_on: iso(p.paid_on)} : null;
 }
 
@@ -325,6 +353,17 @@ async function checkPassword(pw, stored) {
   const want = Buffer.from(key, 'base64');
   const got = await scrypt(String(pw), Buffer.from(salt, 'base64'), want.length, {N: 16384, r: 8, p: 1});
   return timingSafeEqual(got, want);
+}
+/** For dangerous actions: the signed-in admin's password again, and the 6-digit code when two-step sign-in is on. */
+export async function confirmAdmin(control, username, password, code) {
+  const row = (await control.query('select username, password_hash, totp_enabled, totp_secret, totp_last_step from admins where username=$1', [String(username || '')])).rows[0];
+  if (!row || !(await checkPassword(password, row.password_hash))) throw new Error('Wrong password');
+  if (row.totp_enabled) {
+    const step = verifyTotp(row.totp_secret, code, {lastStep: Number(row.totp_last_step)});
+    if (step === null) throw new Error('Enter the newest 6-digit code from your authenticator app');
+    const used = await control.query('update admins set totp_last_step=$2 where username=$1 and totp_last_step < $2', [row.username, step]);
+    if (!used.rowCount) throw new Error('Enter the newest 6-digit code from your authenticator app');
+  }
 }
 export async function setAdminPassword(control, username, password) {
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) throw new Error('Username: 3-32 lower-case letters, digits, dot, dash or underscore');

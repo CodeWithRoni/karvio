@@ -144,6 +144,7 @@ try {
   console.log('Node server: schedules, shop addresses, separate databases, encrypted backups, scheduler and HTTP server passed');
 } finally {
   for (const s of created) {
+    await control.query('delete from payments where subdomain=$1', [s.subdomain]).catch(() => {});
     await control.query('delete from shops where subdomain=$1', [s.subdomain]).catch(() => {});
     await control.query(`drop database if exists ${s.db_name} with (force)`).catch(e => console.error('cleanup', e.message));
   }

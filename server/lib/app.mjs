@@ -10,6 +10,7 @@ import {parseCron} from './cron.mjs';
 import {createAdmin} from './admin.mjs';
 import {createSite} from './site.mjs';
 import {warmCertificate} from './tlswarm.mjs';
+import {ownerResetStore} from './shops.mjs';
 import {pauseExpired, subscriptionOf} from './billing.mjs';
 import {runReminders} from './reminders.mjs';
 
@@ -22,7 +23,7 @@ const json = (status, data) => new Response(JSON.stringify(data), {status, heade
  *  tick(date)                   runs due cron jobs and queued calls of every active shop (call once a minute)
  *  close()                      waits for background work and closes every pool
  */
-export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3, releasesRepo = 'CodeWithRoni/karvio', warmCertificates = false}) {
+export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3, releasesRepo = 'CodeWithRoni/karvio', warmCertificates = false, backupDir, dumpImpl}) {
   const base = String(baseDomain || '').toLowerCase();
   const tenants = new Map(); // subdomain → tenant
   const pending = new Set();
@@ -30,7 +31,10 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
   let shops = new Map(), loadedAt = 0, loading = null;
   const admin = createAdmin({control, connection, secure: scheme === 'https', fetchImpl, onShopsChanged: () => { loadedAt = 0; },
     // A new shop's certificate is made now, so its first visitor does not wait for it.
-    warmShop: warmCertificates && base ? sub => warmCertificate(`${sub}.${base}`) : async () => false});
+    warmShop: warmCertificates && base ? sub => warmCertificate(`${sub}.${base}`) : async () => false,
+    // A deleted shop: the server lets go of its database before it is dropped.
+    closeShop: async sub => { const t = tenants.get(sub); tenants.delete(sub); shops.delete(sub); if (t) await t.pool.end().catch(() => {}); },
+    backupDir, dumpImpl});
 
   const site = createSite({control, fetchImpl, repo: releasesRepo});
 
@@ -53,7 +57,10 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
     const drive = {clientId: '', clientSecret: '', redirectUri: apiUrl, fetch: fetchImpl};
     const handler = createHandler({rpc, log, backupKey, drive, background: track,
       allowRequest: body => rpc('karvio_request_limit', {session_key: 'tok_' + String(body.token || '').slice(0, 512), action_name: body.action}),
-      dispatch: () => track(dispatchSms(rpc))});
+      dispatch: () => track(dispatchSms(rpc)),
+      // Forgotten Administrator password: the one-time key from the admin panel.
+      ownerReset: ownerResetStore(pool, {onUsed: () => control.query(`update owner_resets set used_at=now() where id=(select id from owner_resets
+        where subdomain=$1 and used_at is null order by id desc limit 1)`, [shop.subdomain]).catch(() => {})})});
     t = {subdomain: shop.subdomain, db_name: shop.db_name, pool, rpc, handler, backupKey, drive, apiUrl, registered: null};
     tenants.set(shop.subdomain, t);
     return t;
@@ -81,6 +88,12 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
       if (domain === base || domain === 'www.' + base || domain === 'admin.' + base) return json(200, {ok: true});
       const sub = subdomainOf(domain);
       return sub && (await loadShops()).has(sub) ? json(200, {ok: true}) : json(404, {ok: false});
+    }
+    // Caddy asks before serving a shop's page (forward_auth): a removed or unknown shop gets "not found".
+    if (url.pathname === '/internal/shop-known') {
+      const sub = subdomainOf(request.headers.get('host') || url.host);
+      const known = sub && ((await loadShops()).has(sub) || (await loadShops(true)).has(sub));
+      return known ? new Response(null, {status: 204}) : new Response(notFoundPage(base), {status: 404, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}});
     }
     const host = String(request.headers.get('host') || url.host).toLowerCase().replace(/:\d+$/, '');
     // The public website (karvio.bd; Caddy sends www.karvio.bd there).
@@ -159,3 +172,9 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
 
   return {handle, tick, close, loadShops, tenants, pending, admin, site};
 }
+
+const notFoundPage = base => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Shop not found · Karvio</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1d2b;color:#e6edf4;font:16px/1.6 system-ui,-apple-system,'Segoe UI',sans-serif}
+main{max-width:420px;padding:32px 24px;text-align:center}h1{font-size:22px;margin:0 0 8px}p{color:#8ea3b8;margin:0 0 22px}
+a{display:inline-block;background:#f2c230;color:#1d1500;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:10px}</style></head>
+<body><main><h1>This shop does not exist</h1><p>Check the address, or ask the shop for its Karvio link.<br>এই ঠিকানায় কোনো দোকান নেই। ঠিকানাটা আবার দেখুন।</p>${base ? `<a href="https://${base}/">Go to ${base}</a>` : ''}</main></body></html>`;

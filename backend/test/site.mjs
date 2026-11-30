@@ -152,6 +152,7 @@ try {
   console.log('Website: page, plans, app downloads, free-trial requests and their admin page, go to my shop passed');
 } finally {
   const db = (await control.query('select db_name from shops where subdomain=$1', [OPENED])).rows[0]?.db_name;
+  await control.query('delete from payments where subdomain=$1', [OPENED]).catch(() => {});
   await control.query('delete from shops where subdomain=$1', [OPENED]).catch(() => {});
   if (db) await control.query(`drop database if exists ${db} with (force)`).catch(e => console.error('cleanup', e.message));
   await control.query(`delete from trial_requests where subdomain like $1`, ['%' + run]).catch(() => {});

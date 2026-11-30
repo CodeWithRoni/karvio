@@ -16,7 +16,7 @@ const billing = await import('../../server/lib/billing.mjs');
 
 const run = Math.random().toString(36).slice(2, 7);
 const BASE = 'karvio.test', ADMIN = `admin.${BASE}`, USER = `boss${run}`, PW = 'super-secret-pass-1';
-const SHOP = `a${run}`, SHOP2 = `b${run}`, SHOP3 = `c${run}`, PASSWORD = 'owner-password-123';
+const SHOP = `a${run}`, SHOP2 = `b${run}`, SHOP3 = `c${run}`, SHOP4 = `d${run}`, PASSWORD = 'owner-password-123';
 await initControl(control);
 await initControl(control); // twice: every step is safe to repeat
 // A fake SMS gateway: records what it was asked to send.
@@ -35,7 +35,8 @@ const ocsFetch = async (u, init = {}) => {
   return Response.json({status: 'success', message: 'SMS request processed.', data: {results: [{to: b.number, status: 'sent'}]}});
 };
 const fakeFetch = async (url, init) => { const u = new URL(url); if (u.hostname === 'sms-ocs.example.com') return ocsFetch(u, init); if (u.hostname === 'sms.example.com') { smsSent.push(Object.fromEntries(u.searchParams)); return new Response(u.searchParams.get('contacts') === '8801700000009' ? '1007' : 'SMS SUBMITTED'); } return globalThis.fetch(url); };
-const app = createApp({control, baseDomain: BASE, log: () => {}, fetch: fakeFetch});
+const BACKUPS = (await import('node:fs')).mkdtempSync((await import('node:path')).join((await import('node:os')).tmpdir(), 'karvio-bk-'));
+const app = createApp({control, baseDomain: BASE, log: () => {}, fetch: fakeFetch, backupDir: BACKUPS});
 const {codeAt, stepOf} = await import('../../server/lib/totp.mjs');
 const {smsNumber, parseDays, fill} = await import('../../server/lib/reminders.mjs');
 const today = (await control.query(`select (now() at time zone 'Asia/Dhaka')::date::text d`)).rows[0].d;
@@ -145,6 +146,38 @@ try {
   a = (await admin('overview')).shops.find(s => s.subdomain === SHOP);
   assert.equal(a.status, 'active'); assert.equal(a.plan, 'half-yearly');
   assert.equal((await shopCall(SHOP, 'bootstrap', {}, token)).ok, true, 'the shop works again at once, same sign-in');
+
+  // ---- Forgotten Administrator password: a one-time reset key from the admin panel.
+  await assert.rejects(admin('shop.reset_key', {subdomain: SHOP2}), /no Administrator account yet/);
+  assert.equal((await shopCall(SHOP, 'owner.reset_password', {new_password: 'sneaky-password-1'})).error, 'Unknown action: owner.reset_password', 'the inner step is never reachable directly');
+  assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: 'nothing-yet', new_password: 'new-owner-password-1'})).error, /wrong, already used or expired/);
+  const rk1 = await admin('shop.reset_key', {subdomain: SHOP});
+  const rk = await admin('shop.reset_key', {subdomain: SHOP});
+  assert.ok(rk.reset_key.length >= 24 && Date.parse(rk.expires_at) > Date.now() + 23 * 3600e3);
+  assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: rk1.reset_key, new_password: 'new-owner-password-1'})).error, /wrong/, 'a new key cancels the old one');
+  assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: rk.reset_key, new_password: 'short'})).error, /at least 12/);
+  assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: rk.reset_key + 'x', new_password: 'new-owner-password-1'})).error, /wrong/);
+  let det = await admin('shop.detail', {subdomain: SHOP});
+  assert.equal(det.resets[0].created_by, USER); assert.equal(det.resets[0].used_at, null);
+  const NEWPW = 'new-owner-password-1';
+  assert.equal((await shopCall(SHOP, 'owner.reset', {reset_key: ` ${rk.reset_key} `, new_password: NEWPW})).ok, true);
+  assert.equal((await shopCall(SHOP, 'bootstrap', {}, token)).ok, false, 'every device is signed out');
+  assert.equal((await shopCall(SHOP, 'login', {username: 'admin', password: PASSWORD})).ok, false, 'the old password no longer works');
+  const token2 = (await shopCall(SHOP, 'login', {username: 'admin', password: NEWPW})).data?.token;
+  assert.ok(token2, 'the new password works');
+  assert.equal((await shopCall(SHOP, 'bootstrap', {}, token2)).ok, true);
+  assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: rk.reset_key, new_password: 'another-password-22'})).error, /wrong, already used/, 'a key works once');
+  det = await admin('shop.detail', {subdomain: SHOP});
+  assert.ok(det.resets[0].used_at, 'the admin panel shows it was used');
+  // An expired key does not work.
+  const rk3 = await admin('shop.reset_key', {subdomain: SHOP});
+  const dbA = (await control.query('select db_name from shops where subdomain=$1', [SHOP])).rows[0].db_name;
+  const {createPool: cp} = await import('../../server/lib/db.mjs');
+  const shopPool = cp(dbA, {max: 1});
+  await shopPool.query(`update karvio_private.config set value=jsonb_set(value::jsonb, '{expires}', to_jsonb(1))::text where key='owner_reset'`);
+  await shopPool.end();
+  assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: rk3.reset_key, new_password: 'another-password-22'})).error, /expired/);
+  assert.equal((await shopCall(SHOP, 'login', {username: 'admin', password: NEWPW})).ok, true, 'still the password the owner chose');
 
   // A manual pause stays until you resume it, whatever is paid.
   await admin('shop.pause', {subdomain: SHOP2});
@@ -344,17 +377,55 @@ try {
   cookie = (await admin('login', {username: USER, password: PW}, {raw: true, headers: {'X-Forwarded-For': '192.0.2.55'}})).headers.get('set-cookie').split(';')[0];
   assert.equal((await admin('totp.status')).enabled, false, 'admin:2fa-off turns it off from the server');
 
+  // ---- Deleting a shop for good: a last copy first, payments kept, database and address gone.
+  await admin('shop.create', {name: 'Gone Shop', subdomain: SHOP4, plan: plans[0].code, phone: '01711333444'});
+  const goneDb = (await control.query('select db_name from shops where subdomain=$1', [SHOP4])).rows[0].db_name;
+  const goneUser = await shopCall(SHOP4, 'ping');
+  assert.notEqual(goneUser.status, 404, 'the shop answers before');
+  const gonePay = await admin('payment.record', {subdomain: SHOP4, amount: 777, method: 'bKash', note: 'last'});
+  await assert.rejects(admin('shop.delete', {subdomain: SHOP4, confirm: 'wrong', password: PW}), /Type the shop address/);
+  await assert.rejects(admin('shop.delete', {subdomain: SHOP4, confirm: SHOP4, password: 'not-the-password'}), /Wrong password/);
+  const {deleteShop} = await import('../../server/lib/shops.mjs');
+  await assert.rejects(deleteShop({control, subdomain: SHOP4, backupDir: BACKUPS, dump: async () => { throw new Error('disk full'); }}), /nothing was deleted: disk full/);
+  assert.ok((await admin('overview')).shops.some(s => s.subdomain === SHOP4), 'still there after refusals');
+  const del = await admin('shop.delete', {subdomain: SHOP4, confirm: ` ${SHOP4.toUpperCase()} `, password: PW});
+  assert.equal(del.database_removed, true);
+  const fsm = await import('node:fs');
+  assert.ok(del.last_copy.startsWith(BACKUPS + '/deleted-' + SHOP4 + '-'), 'the last copy sits with the other backups (removed after 7 days)');
+  assert.ok(fsm.statSync(del.last_copy + '/' + goneDb + '.dump').size > 1000, 'the last copy is a real dump');
+  assert.equal(fsm.statSync(del.last_copy).mode & 0o777, 0o700);
+  assert.ok(!(await admin('overview')).shops.some(s => s.subdomain === SHOP4), 'gone from the list');
+  assert.equal((await control.query('select 1 from pg_database where datname=$1', [goneDb])).rowCount, 0, 'database dropped');
+  assert.equal((await shopCall(SHOP4, 'ping')).status, 404, 'its API is gone');
+  assert.equal((await app.handle(new Request(`http://127.0.0.1/internal/shop-known`, {headers: {Host: `${SHOP4}.${BASE}`}}))).status, 404, 'its page shows "not found"');
+  assert.equal((await app.handle(new Request(`http://127.0.0.1/internal/shop-known`, {headers: {Host: `${SHOP}.${BASE}`}}))).status, 204, 'other shops still open');
+  assert.equal((await app.handle(new Request(`http://127.0.0.1/internal/tls-allowed?domain=${SHOP4}.${BASE}`))).status, 404, 'no new certificate for it');
+  const kept = (await admin('payments.list', {})).rows.find(p => p.id === gonePay.id);
+  assert.equal(kept.deleted, true); assert.equal(kept.shop, 'Gone Shop'); assert.equal(kept.amount, 777);
+  const receiptRes = await app.handle(new Request(`https://${ADMIN}/admin/receipt/${gonePay.id}`, {headers: {Host: ADMIN, Cookie: cookie}}));
+  assert.equal(receiptRes.status, 200); assert.match(await receiptRes.text(), /Gone Shop/);
+  await assert.rejects(admin('shop.delete', {subdomain: SHOP4, confirm: SHOP4, password: PW}), /Shop not found/);
+  // The same address can be used again, and the old payments do not show up there.
+  await admin('shop.create', {name: 'New Owner', subdomain: SHOP4, plan: plans[0].code});
+  assert.equal((await admin('shop.detail', {subdomain: SHOP4})).payments.length, 0);
+  assert.equal((await admin('payments.list', {subdomain: SHOP4})).rows.length, 0);
+  assert.equal((await admin('payments.list', {})).rows.find(p => p.id === gonePay.id).shop, 'Gone Shop');
+
   // ---- Sign out ends the session.
   await admin('logout');
   await assert.rejects(admin('overview'), e => e.status === 401);
   await app.close();
-  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders (GET link and OneCodeSoft, balance), auto-pause and resume, no-end-date shops (also from the start), adding and removing plans, server status passed');
+  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders (GET link and OneCodeSoft, balance), auto-pause and resume, no-end-date shops (also from the start), adding and removing plans, deleting a shop for good, Administrator password reset keys, server status passed');
 } finally {
-  for (const sub of [SHOP, SHOP2, SHOP3]) {
+  for (const sub of [SHOP, SHOP2, SHOP3, SHOP4]) {
     const db = (await control.query('select db_name from shops where subdomain=$1', [sub])).rows[0]?.db_name;
+    await control.query('delete from payments where subdomain=$1', [sub]).catch(() => {});
     await control.query('delete from shops where subdomain=$1', [sub]).catch(() => {});
     if (db) await control.query(`drop database if exists ${db} with (force)`).catch(e => console.error('cleanup', e.message));
   }
+  await control.query(`delete from payments where subdomain=$1`, [SHOP4]).catch(() => {});
+  await control.query(`delete from deleted_shops where subdomain=$1`, [SHOP4]).catch(() => {});
+  (await import('node:fs')).rmSync(BACKUPS, {recursive: true, force: true});
   await control.query('delete from admins where username=$1', [USER]).catch(() => {});
   await control.end();
 }

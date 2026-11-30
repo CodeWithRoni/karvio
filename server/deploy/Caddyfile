@@ -60,6 +60,11 @@ https:// {
 		respond 404
 	}
 	handle {
+		# Only shops that exist: a deleted (or never created) shop's address shows "not found".
+		@page not path /assets/*
+		forward_auth @page 127.0.0.1:8787 {
+			uri /internal/shop-known
+		}
 		root * /srv/karvio/app
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"

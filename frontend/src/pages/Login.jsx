@@ -28,6 +28,20 @@ export default function Login() {
   }, [showApi, cfg.scriptUrl]);
   const [setup, setSetup] = useState(false);
   const [owner, setOwner] = useState({name:'',setup_key:'',password:'',confirm:''});
+  // Forgotten Administrator password: the one-time reset key from Karvio support and a new password.
+  const [forgot, setForgot] = useState(false);
+  const [reset, setReset] = useState({reset_key:'',password:'',confirm:''});
+  const resetOwner = async e => {
+    e.preventDefault();setErr('');setOk('');
+    if(reset.password!==reset.confirm){setErr('The passwords do not match.');return;}
+    setBusy(true);
+    try {
+      await api('owner.reset',{reset_key:reset.reset_key.trim(),new_password:reset.password});
+      setReset({reset_key:'',password:'',confirm:''});setForgot(false);
+      setF({username:'admin',password:''});setOk('Password changed. Sign in as admin with your new password.');
+    }catch(error){setErr(error.message);}
+    setBusy(false);
+  };
   useEffect(() => {
     let active=true;
     if (!isOffline() && endpoint()) testConnection(endpoint()).then(r=>{if(active)setSetup(r.backend==='supabase'&&r.requiresSetup===true);}).catch(()=>{});
@@ -123,6 +137,19 @@ export default function Login() {
               {endpoint() && <button type="button" className="link" onClick={() => setShowApi(false)}>Back to sign in</button>}
             </form>
           </>
+        ) : forgot ? (
+          <>
+            <h1>Forgot password</h1>
+            <p className="muted">For the Administrator account (admin). Ask Karvio support for a one-time reset key, then choose a new password. Every device is signed out. Other users: ask your Administrator to reset your password.</p>
+            <form onSubmit={resetOwner}>
+              <Field label="Reset key"><input value={reset.reset_key} onChange={e=>{setReset({...reset,reset_key:e.target.value});setErr('');}} required autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus /></Field>
+              <Field label="New password (at least 12 characters)"><input type="password" value={reset.password} onChange={e=>setReset({...reset,password:e.target.value})} required minLength={12} autoComplete="new-password" /></Field>
+              <Field label="Confirm new password"><input type="password" value={reset.confirm} onChange={e=>setReset({...reset,confirm:e.target.value})} required minLength={12} autoComplete="new-password" /></Field>
+              {err && <div className="errbox">{err}</div>}
+              <Btn kind="primary" size="lg" busy={busy} type="submit">Set new password</Btn>
+              <button type="button" className="link" onClick={() => { setForgot(false); setErr(''); }}>Back to sign in</button>
+            </form>
+          </>
         ) : setup ? (
           <>
             <h1>Set up your fresh shop</h1>
@@ -148,6 +175,7 @@ export default function Login() {
               {branches.length > 0 && <Field label="Branch"><select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Sign in to branch">{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
               {err && <div className="errbox">{err}</div>}
               <Btn kind="primary" size="lg" busy={busy} type="submit">Sign in</Btn>
+              {!isOffline() && endpoint() && <button type="button" className="link" onClick={() => { setErr(''); setOk(''); setForgot(true); }}>Forgot password?</button>}
               {SHOP_DOMAIN && shop && <button type="button" className="link" onClick={() => { setErr(''); setOk(''); setShowApi(true); }}>{shop}.{SHOP_DOMAIN} · Change shop</button>}
               {!SHOP_DOMAIN && import.meta.env.DEV && !isOffline() && <button type="button" className="link" onClick={() => setShowApi(true)}>Change API connection</button>}
             </form>

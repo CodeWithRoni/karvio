@@ -48,6 +48,8 @@ button.sm,.btn.sm{padding:5px 10px;font-size:13px}
 .brand img{width:32px;height:32px;border-radius:8px}
 .brand b{font-size:18px;font-weight:800;letter-spacing:-.3px}
 .tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.6px;padding:2px 6px;border-radius:5px;background:var(--aqua);color:#04262b;line-height:1.4}
+.danger-zone{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+ul.dl{margin:4px 0 10px;padding-left:18px}ul.dl li{margin:2px 0}
 .planrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.9fr) minmax(0,1.2fr) auto;gap:10px;align-items:end}
 .planrow .rm{margin-bottom:14px;padding:8px}
 @media (max-width:520px){.planrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:10px}.planrow .field:first-child{grid-column:1/-1}}
@@ -201,6 +203,7 @@ const ICONS = {
  sms:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
  inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',
  x:'<path d="M18 6L6 18M6 6l12 12"/>',
+ trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
  phone:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
 };
 const ic = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -238,6 +241,8 @@ const L = {
   edit_shop:'Edit shop',fix_date:'Paid until (fix a mistake)',lifetime:'No end date (always on)',lifetime_hint:'Never paused for payment and no renewal SMS. Payments are still recorded.',always_on:'Always on',lifetime_pay:'This shop has no end date: the payment is recorded, the date stays empty.',err_until:'Choose the paid-until date, or tick “No end date”',
   err_name:'Enter the shop name',err_addr:'Address: lower-case English letters, digits and dashes',err_amount:'Enter the amount received',err_first:'First payment: a number, or leave it empty',err_days:'Days: whole numbers from 0 to 60',err_plan:'Each plan needs a name, 1–60 months and a price',err_code:'Enter the 6-digit code',err_phone:'Enter a mobile number',err_login:'Enter your username and password',err_hour:'Send after: an hour from 0 to 23',
   t_payment:'Payment saved',t_paused:'Shop paused',t_resumed:'Shop resumed',t_saved:'Saved',t_sms:'SMS: {s}',t_sent:'{n} reminder(s) sent',t_none:'No reminders due today',t_2fa_on:'Two-step sign-in is on',t_2fa_off:'Two-step sign-in is off',
+  reset_pw:'Reset Administrator password',reset_q:'Reset the Administrator password of {n}?',reset_txt:'Use this when the owner has forgotten the password of the “admin” account. You get a one-time reset key, valid for 24 hours. The owner chooses the new password — you never see it — and every device is signed out.',make_key:'Make reset key',reset_ready:'Reset key for {n}',reset_help:'Send this key to the owner (phone or WhatsApp). On {a} they tap “Forgot password?”, enter the key and choose a new password. Username stays admin.',reset_valid:'Works once, until {d}. Making a new key cancels this one.',last_reset:'Password reset',reset_used:'used {d}',reset_unused:'not used',reset_expired:'expired',
+  danger:'Delete this shop',danger_txt:'Removes the shop for good: its database, its address and its sign-ins. Payments stay in your income history.',delete_shop:'Delete shop',del_title:'Delete {n} for good?',del_gone:'These are removed:',del_g1:'The shop’s database: products, sales, customers, users — everything',del_g2:'The address {a} (it will show “not found”)',del_g3:'Renewal SMS records',del_kept:'These are kept:',del_k1:'Its payments and receipts in your income history (marked “deleted”)',del_k2:'A last copy on the server for 7 days, in case of a mistake',del_k3:'Backups the owner made to their own Google Drive (yours to ask them about)',del_type:'Type {a} to confirm',del_pw:'Your admin password',del_code:'6-digit code from your authenticator app',del_btn:'Delete for good',deleting:'Making a last copy and deleting… this can take a minute.',err_type:'Type the shop address exactly',err_pw:'Enter your password',t_deleted:'{n} was deleted',deleted_tag:'deleted',
   provider:'SMS company',prov_ocs:'OneCodeSoft (Bulk SMS API v3)',prov_url:'Other company (my own GET link)',ocs_base:'OneCodeSoft base URL',ocs_base_hint:'From your OneCodeSoft dashboard › API, e.g. https://sms.ocs-api.top/api',ocs_sender_hint:'Optional: empty = OneCodeSoft picks your approved Sender ID',ocs_numbers:'Numbers are sent as 8801XXXXXXXXX, as OneCodeSoft needs.',check_balance:'Check balance',balance_is:'Balance: ৳{b}{n}',balance_sms:' · about {n} SMS',err_ocs_base:'Enter the OneCodeSoft base URL (https://…)',
   never_expire:'Never expire (no end date)',never_short:'Never expire',payment_opt:'Payment received (optional)',add_plan:'Add plan',remove_plan:'Remove plan',err_one_plan:'Keep at least one plan',new_plan_hint:'New plans appear on the website and in the shop forms after you save.',
   trials:'Trial requests',trials_sub:'Free-trial requests from the {d} website',st_new:'New',st_done:'Shop opened',st_dismissed:'Dismissed',dismiss:'Dismiss',restore:'Restore',requested:'Requested',contact:'Contact',call:'Call',whatsapp:'WhatsApp',addr_taken:'This address is already a shop — choose another when you open it.',no_trials:'No requests here. Visitors send them from the free-trial form on {d}.',t_dismissed:'Request dismissed',t_restored:'Request moved back to New',
@@ -274,6 +279,8 @@ const L = {
   edit_shop:'দোকান সম্পাদনা',fix_date:'মেয়াদ (ভুল ঠিক করতে)',lifetime:'মেয়াদ নেই (সবসময় চালু)',lifetime_hint:'পেমেন্টের জন্য কখনো বন্ধ হবে না, রিনিউয়ের SMS-ও যাবে না। পেমেন্ট নিলে হিসাব থাকবে।',always_on:'সবসময় চালু',lifetime_pay:'এই দোকানের মেয়াদ নেই: পেমেন্টের হিসাব থাকবে, তারিখ ফাঁকাই থাকবে।',err_until:'মেয়াদের তারিখ দিন, নয়তো “মেয়াদ নেই” টিক দিন',
   err_name:'দোকানের নাম দিন',err_addr:'ঠিকানা: ছোট হাতের ইংরেজি অক্ষর, সংখ্যা আর ড্যাশ',err_amount:'পাওয়া টাকার পরিমাণ দিন',err_first:'প্রথম পেমেন্ট: সংখ্যা, নয়তো ফাঁকা রাখুন',err_days:'দিন: ০ থেকে ৬০-এর পূর্ণ সংখ্যা',err_plan:'প্রতিটি প্ল্যানে নাম, ১–৬০ মাস আর দাম লাগবে',err_code:'৬ অঙ্কের কোড দিন',err_phone:'মোবাইল নম্বর দিন',err_login:'ইউজারনেম আর পাসওয়ার্ড দিন',err_hour:'কখন পাঠাবে: ০ থেকে ২৩-এর মধ্যে ঘণ্টা',
   t_payment:'পেমেন্ট সেভ হয়েছে',t_paused:'দোকান বন্ধ হয়েছে',t_resumed:'দোকান চালু হয়েছে',t_saved:'সেভ হয়েছে',t_sms:'SMS: {s}',t_sent:'{n}টি রিমাইন্ডার গেছে',t_none:'আজ কোনো রিমাইন্ডার নেই',t_2fa_on:'দুই ধাপের লগইন চালু হয়েছে',t_2fa_off:'দুই ধাপের লগইন বন্ধ হয়েছে',
+  reset_pw:'Administrator পাসওয়ার্ড রিসেট',reset_q:'{n}-এর Administrator পাসওয়ার্ড রিসেট করবেন?',reset_txt:'মালিক “admin” অ্যাকাউন্টের পাসওয়ার্ড ভুলে গেলে এটা ব্যবহার করুন। একবার ব্যবহারের একটা reset key পাবেন, ২৪ ঘণ্টা কাজ করবে। নতুন পাসওয়ার্ড মালিক নিজে দেবেন — আপনি কখনো দেখবেন না — আর সব ডিভাইস থেকে সাইন আউট হয়ে যাবে।',make_key:'Reset key বানান',reset_ready:'{n}-এর reset key',reset_help:'এই key মালিককে পাঠান (ফোন বা WhatsApp)। তিনি {a}-এ “Forgot password?” চেপে key দেবেন আর নতুন পাসওয়ার্ড বেছে নেবেন। ইউজারনেম admin-ই থাকবে।',reset_valid:'একবারই কাজ করবে, {d} পর্যন্ত। নতুন key বানালে এটা বাতিল হয়ে যাবে।',last_reset:'পাসওয়ার্ড রিসেট',reset_used:'ব্যবহার হয়েছে {d}',reset_unused:'ব্যবহার হয়নি',reset_expired:'মেয়াদ শেষ',
+  danger:'এই দোকান মুছে ফেলুন',danger_txt:'দোকানটি স্থায়ীভাবে মুছে যাবে: ডেটাবেস, ঠিকানা আর লগইন। পেমেন্টের হিসাব আয়ের তালিকায় থাকবে।',delete_shop:'দোকান মুছুন',del_title:'{n} স্থায়ীভাবে মুছবেন?',del_gone:'যা মুছে যাবে:',del_g1:'দোকানের ডেটাবেস: পণ্য, বিক্রি, কাস্টমার, ইউজার — সবকিছু',del_g2:'ঠিকানা {a} (খুললে “দোকান নেই” দেখাবে)',del_g3:'রিনিউয়ের SMS-এর রেকর্ড',del_kept:'যা থাকবে:',del_k1:'এর পেমেন্ট আর রসিদ আপনার আয়ের হিসাবে (“মুছে ফেলা” চিহ্ন দিয়ে)',del_k2:'ভুল হলে ফেরত আনার জন্য সার্ভারে ৭ দিনের একটা শেষ কপি',del_k3:'মালিক নিজের Google Drive-এ যে ব্যাকআপ রেখেছেন (সেটা তাঁর কাছে থাকবে)',del_type:'নিশ্চিত করতে লিখুন {a}',del_pw:'আপনার admin পাসওয়ার্ড',del_code:'Authenticator অ্যাপের ৬ অঙ্কের কোড',del_btn:'স্থায়ীভাবে মুছুন',deleting:'শেষ কপি রেখে মোছা হচ্ছে… এক মিনিট পর্যন্ত লাগতে পারে।',err_type:'দোকানের ঠিকানাটা হুবহু লিখুন',err_pw:'পাসওয়ার্ড দিন',t_deleted:'{n} মুছে ফেলা হয়েছে',deleted_tag:'মুছে ফেলা',
   provider:'SMS কোম্পানি',prov_ocs:'OneCodeSoft (Bulk SMS API v3)',prov_url:'অন্য কোম্পানি (নিজের GET লিংক)',ocs_base:'OneCodeSoft base URL',ocs_base_hint:'OneCodeSoft ড্যাশবোর্ড › API থেকে, যেমন https://sms.ocs-api.top/api',ocs_sender_hint:'ঐচ্ছিক: ফাঁকা রাখলে OneCodeSoft আপনার অনুমোদিত Sender ID বেছে নেবে',ocs_numbers:'OneCodeSoft-এর নিয়মে নম্বর যাবে 8801XXXXXXXXX আকারে।',check_balance:'ব্যালান্স দেখুন',balance_is:'ব্যালান্স: ৳{b}{n}',balance_sms:' · প্রায় {n}টি SMS',err_ocs_base:'OneCodeSoft base URL দিন (https://…)',
   never_expire:'মেয়াদ নেই (কখনো শেষ হবে না)',never_short:'মেয়াদ নেই',payment_opt:'পাওয়া টাকা (ঐচ্ছিক)',add_plan:'প্ল্যান যোগ করুন',remove_plan:'প্ল্যান বাদ দিন',err_one_plan:'অন্তত একটি প্ল্যান রাখুন',new_plan_hint:'সেভ করার পর নতুন প্ল্যান ওয়েবসাইটে আর দোকানের ফর্মে দেখাবে।',
   trials:'ট্রায়ালের অনুরোধ',trials_sub:'{d} ওয়েবসাইট থেকে আসা ফ্রি ট্রায়ালের অনুরোধ',st_new:'নতুন',st_done:'দোকান খোলা হয়েছে',st_dismissed:'বাদ দেওয়া',dismiss:'বাদ দিন',restore:'ফিরিয়ে আনুন',requested:'অনুরোধের সময়',contact:'যোগাযোগ',call:'কল',whatsapp:'WhatsApp',addr_taken:'এই ঠিকানায় আগেই দোকান আছে — খোলার সময় অন্য ঠিকানা দিন।',no_trials:'এখানে কোনো অনুরোধ নেই। {d}-এর ফ্রি ট্রায়াল ফর্ম থেকে অনুরোধ আসে।',t_dismissed:'অনুরোধ বাদ দেওয়া হয়েছে',t_restored:'অনুরোধ আবার “নতুন”-এ এসেছে',
@@ -525,7 +532,7 @@ async function pageShop(sub, seq) {
   if (!setMain(seq, `
   <a class="backlink" href="#/shops">${ic('back')}${t('back_shops')}</a>
   <div class="head"><div><h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${esc(s.name)} ${pill(s)}</h1><div class="sub"><a class="addr" style="font-size:13px" href="https://${esc(sub)}.${esc(base)}" target="_blank" rel="noopener">${esc(sub)}.${esc(base)}</a></div></div>
-    <div class="actions"><button type="button" class="primary" data-pay>${ic('cash')}${t('record_payment')}</button>${s.status === 'active' ? `<button type="button" data-pause>${ic('pause')}${t('pause')}</button>` : `<button type="button" data-resume>${ic('play')}${t('resume')}</button>`}<button type="button" data-edit>${ic('edit')}${t('edit')}</button>${!bad && u.set_up === false ? `<button type="button" data-key>${ic('key')}${t('setup_key')}</button>` : ''}</div></div>
+    <div class="actions"><button type="button" class="primary" data-pay>${ic('cash')}${t('record_payment')}</button>${s.status === 'active' ? `<button type="button" data-pause>${ic('pause')}${t('pause')}</button>` : `<button type="button" data-resume>${ic('play')}${t('resume')}</button>`}<button type="button" data-edit>${ic('edit')}${t('edit')}</button>${!bad && u.set_up === false ? `<button type="button" data-key>${ic('key')}${t('setup_key')}</button>` : ''}${!bad && u.set_up !== false ? `<button type="button" data-reset>${ic('key')}${t('reset_pw')}</button>` : ''}</div></div>
   ${bad ? `<div class="card c-bad" style="margin-bottom:14px">${esc(u.error)}</div>` : ''}
   <div class="grid g4">
     ${stat(t('paid_until'), s.lifetime ? `<span class="c-aqua">∞ ${t('always_on')}</span>` : s.paid_until ? day(s.paid_until) : t('no_end'), s.days_left !== null && s.days_left !== undefined ? `<span class="${sc === 'c-ok' ? '' : sc}">${leftText(s.days_left)}</span>` : '')}
@@ -547,15 +554,19 @@ async function pageShop(sub, seq) {
         <dt>${t('db_size')}</dt><dd>${u.db_bytes ? bytes(u.db_bytes) : '—'}</dd>
         <dt>${t('drive')}</dt><dd>${driveText}</dd>
         <dt>${t('nightly')}</dt><dd>${d.nightly ? d.nightly.file ? `${day(d.nightly.latest)} · ${bytes(d.nightly.file.bytes)}` : `<span class="c-warn">${t('never')}</span>` : '—'}</dd>
+        ${d.resets?.length ? `<dt>${t('last_reset')}</dt><dd>${day(dhakaDate(d.resets[0].created_at))}<div class="small muted">${esc(d.resets[0].created_by || '')} · ${d.resets[0].used_at ? esc(t('reset_used', {d: ago(d.resets[0].used_at)})) : Date.parse(d.resets[0].expires_at) < Date.now() ? t('reset_expired') : t('reset_unused')}</div></dd>` : ''}
       </dl></div>
       <div class="card"><h2>${t('note')}</h2><textarea id="note" rows="4" maxlength="2000" aria-label="${esc(t('note'))}">${esc(s.note || '')}</textarea><div class="btns" style="margin-top:8px"><button type="button" data-note>${t('save_note')}</button></div></div>
       <div class="card"><h2>${t('reminders')}</h2>${d.reminders.length ? d.reminders.map(r => `<div class="list-row small"><span>${day(dhakaDate(r.created_at))} · ${r.days_before}d</span><span class="pill ${r.status === 'sent' ? 'c-ok' : r.status === 'sending' ? 'c-muted' : 'c-bad'}" title="${esc(r.response || '')}">${esc(r.status)}</span></div>`).join('') : `<div class="muted small">${t('no_reminders')}</div>`}</div>
+      <div class="card danger-zone"><h2 class="c-bad">${t('danger')}</h2><p class="small muted" style="margin:0 0 12px">${t('danger_txt')}</p><button type="button" class="danger" data-delete>${ic('trash')}${t('delete_shop')}</button></div>
     </div>
   </div>`)) return;
   $('[data-pay]').onclick = () => payDialog(sub);
   $('[data-pause]') && ($('[data-pause]').onclick = () => pauseDialog(sub, true));
   $('[data-resume]') && ($('[data-resume]').onclick = () => pauseDialog(sub, false));
   $('[data-edit]').onclick = () => editDialog(sub, s);
+  $('[data-reset]') && ($('[data-reset]').onclick = () => resetDialog(sub, s));
+  $('[data-delete]').onclick = e => busy(e.currentTarget, async () => deleteDialog(sub, s, (await api('totp.status')).enabled)).catch(fail);
   $('[data-key]') && ($('[data-key]').onclick = e => busy(e.currentTarget, async () => { const r = await api('shop.setup_key', {subdomain: sub}); showKey(`${t('setup_key')} · ${s.name}`, `https://${sub}.${base}`, r.setup_key); }).catch(fail));
   $('[data-note]').onclick = e => busy(e.currentTarget, async () => { await api('shop.note', {subdomain: sub, note: $('#note').value}); toast(t('t_saved')); }).catch(fail);
 }
@@ -581,7 +592,7 @@ async function pagePayments(_, seq) {
     const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
     $('#xlsx').href = '/admin/payments.xlsx' + (qs ? '?' + qs : '');
     $('#payTable').innerHTML = rows.length ? `<div class="tablewrap"><table><thead><tr><th>${t('date')}</th><th>${t('shop')}</th><th class="r">${t('amount')}</th><th>${t('method')}</th><th class="hide-sm">${t('period')}</th><th class="r">${t('receipt')}</th></tr></thead><tbody>
-      ${rows.map(p => `<tr><td class="nowrap">${day(p.paid_on)}<div class="small muted">${esc(p.receipt)}</div></td><td><a href="#/shops/${encodeURIComponent(p.subdomain)}" style="color:inherit;font-weight:700;text-decoration:none">${esc(p.shop)}</a>${p.note ? `<div class="small muted">${esc(p.note)}</div>` : ''}</td><td class="r nowrap"><b>${tk(p.amount)}</b></td><td>${esc(p.method)}</td><td class="hide-sm small nowrap">${p.months ? `${day(p.from_date)} → ${day(p.to_date)}` : '—'}</td><td class="r"><a class="iconlink" href="/admin/receipt/${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="${esc(t('receipt'))}" aria-label="${esc(t('receipt'))}">${ic('file')}</a></td></tr>`).join('')}
+      ${rows.map(p => `<tr><td class="nowrap">${day(p.paid_on)}<div class="small muted">${esc(p.receipt)}</div></td><td>${p.deleted ? `<b>${esc(p.shop)}</b> <span class="pill c-muted">${t('deleted_tag')}</span>` : `<a href="#/shops/${encodeURIComponent(p.subdomain)}" style="color:inherit;font-weight:700;text-decoration:none">${esc(p.shop)}</a>`}${p.note ? `<div class="small muted">${esc(p.note)}</div>` : ''}</td><td class="r nowrap"><b>${tk(p.amount)}</b></td><td>${esc(p.method)}</td><td class="hide-sm small nowrap">${p.months ? `${day(p.from_date)} → ${day(p.to_date)}` : '—'}</td><td class="r"><a class="iconlink" href="/admin/receipt/${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="${esc(t('receipt'))}" aria-label="${esc(t('receipt'))}">${ic('file')}</a></td></tr>`).join('')}
       </tbody></table></div>${rows.length < r.count ? `<div class="btns" style="justify-content:center"><button type="button" id="more">${t('load_more')}</button></div>` : ''}` : `<div class="empty">${t('no_payments')}</div>`;
     $('#more') && ($('#more').onclick = e => busy(e.currentTarget, () => load(true)).catch(fail));
   };
@@ -865,6 +876,44 @@ function pauseDialog(sub, pause) {
     ${!pause && s.days_left !== null && s.days_left < -(ov.settings.grace_days ?? 3) ? `<p class="small c-warn">${t('resume_unpaid')}</p>` : ''}
     <div class="btns"><button value="cancel">${t('cancel')}</button><button class="primary ${pause ? 'danger' : ''}" value="ok">${pause ? t('pause') : t('resume')}</button></div>`,
   async () => { await api(pause ? 'shop.pause' : 'shop.resume', {subdomain: sub}); toast(pause ? t('t_paused') : t('t_resumed')); reload().catch(fail); });
+}
+function resetDialog(sub, s) {
+  dialog(`<h2 id="dlgTitle">${esc(t('reset_q', {n: s.name}))}</h2><p class="small" style="margin:0">${esc(t('reset_txt'))}</p>
+    <div class="btns"><button value="cancel">${t('cancel')}</button><button class="primary" value="ok">${ic('key')}${t('make_key')}</button></div>`,
+  async () => {
+    const r = await api('shop.reset_key', {subdomain: sub});
+    const until = new Date(r.expires_at), when = `${day(dhakaDate(r.expires_at))} ${String(new Date(until.getTime() + 6 * 3600e3).getUTCHours()).padStart(2, '0')}:${String(until.getUTCMinutes()).padStart(2, '0')}`;
+    dialog(`<h2 id="dlgTitle">${esc(t('reset_ready', {n: s.name}))}</h2><p class="small" style="margin:0">${esc(t('reset_help', {a: `${sub}.${base}`}))}</p>
+      <div class="key" id="theKey">${esc(r.reset_key)}</div><p class="small muted" style="margin:0">${esc(t('reset_valid', {d: when}))}</p>
+      <div class="btns"><button type="button" id="copyKey">${t('copy')}</button><button class="primary" type="button" id="keyDone">${t('done')}</button></div>`, async () => 'stay', {focus: '#copyKey'});
+    $('#copyKey').onclick = async () => {
+      try { await navigator.clipboard.writeText(r.reset_key); $('#copyKey').textContent = t('copied'); }
+      catch { const rg = document.createRange(); rg.selectNodeContents($('#theKey')); getSelection().removeAllRanges(); getSelection().addRange(rg); }
+    };
+    $('#keyDone').onclick = () => { $('#dlg').close(); render(); };
+    return 'stay';
+  });
+}
+function deleteDialog(sub, s, needCode) {
+  const addr = `${sub}.${base}`;
+  dialog(`<h2 id="dlgTitle" class="c-bad">${esc(t('del_title', {n: s.name}))}</h2>
+    <div class="small"><b>${t('del_gone')}</b><ul class="dl">${[t('del_g1'), t('del_g2', {a: addr}), t('del_g3')].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <b>${t('del_kept')}</b><ul class="dl">${[t('del_k1'), t('del_k2'), t('del_k3')].map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    <div class="field"><label for="dx1">${esc(t('del_type', {a: sub}))}</label><input id="dx1" name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(sub)}"></div>
+    <div class="field"><label for="dx2">${t('del_pw')}</label><input id="dx2" name="password" type="password" autocomplete="current-password"></div>
+    ${needCode ? `<div class="field"><label for="dx3">${t('del_code')}</label><input id="dx3" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>` : ''}
+    <div class="btns"><button value="cancel">${t('cancel')}</button><button class="primary danger" value="ok">${ic('trash')}${t('del_btn')}</button></div>`,
+  async f => {
+    if (String(f.get('confirm') || '').trim().toLowerCase() !== sub) throw new Error(t('err_type'));
+    if (!f.get('password')) throw new Error(t('err_pw'));
+    if (needCode && !/^\d{6}$/.test(String(f.get('code') || '').trim())) throw new Error(t('err_code'));
+    const msg = $('#dlgErr'); msg.textContent = t('deleting'); msg.style.color = 'var(--muted)';
+    try { await api('shop.delete', {subdomain: sub, confirm: f.get('confirm'), password: f.get('password'), code: f.get('code') || ''}); }
+    finally { if ($('#dlgErr')) $('#dlgErr').style.color = ''; }
+    toast(t('t_deleted', {n: s.name}));
+    ov = await api('overview').catch(() => null);
+    location.hash = '#/shops';
+  }, {focus: '#dx1'});
 }
 function editDialog(sub, s) {
   dialog(`<h2 id="dlgTitle">${t('edit_shop')}</h2>

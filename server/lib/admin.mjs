@@ -2,7 +2,7 @@
 // Only signed-in admins (see `karvio admin:password`) can use it; the session lives in an HttpOnly cookie.
 import fs from 'node:fs';
 import {createPool} from './db.mjs';
-import {createShop, newSetupKey, setSetupKey, validSubdomain} from './shops.mjs';
+import {createShop, deleteShop, newOwnerResetKey, newSetupKey, setSetupKey, validSubdomain} from './shops.mjs';
 import * as billing from './billing.mjs';
 import {serverStatus, diskBackups, shopUsage, allDrive} from './insights.mjs';
 import {sendSms, runReminders, reminderText, ocsBalance} from './reminders.mjs';
@@ -30,7 +30,7 @@ const security = {
 const json = (status, data, extra = {}) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json', ...security, ...extra}});
 const cookieOf = req => (String(req.headers.get('cookie') || '').split(/;\s*/).find(c => c.startsWith(COOKIE + '=')) || '').slice(COOKIE.length + 1);
 
-export function createAdmin({control, connection = {}, secure = true, onShopsChanged = () => {}, fetchImpl = globalThis.fetch, warmShop = async () => false}) {
+export function createAdmin({control, connection = {}, secure = true, onShopsChanged = () => {}, fetchImpl = globalThis.fetch, warmShop = async () => false, closeShop = async () => {}, backupDir, dumpImpl}) {
   let page = null;
   const assetCache = new Map();
   const attempts = new Map(); // ip → {n, until}: 8 wrong passwords lock that address for 15 minutes
@@ -54,7 +54,8 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         const usage = await shopUsage(control, shop, {connection}).catch(e => ({error: 'Could not read this shop: ' + e.message.slice(0, 120)}));
         const backups = await diskBackups([shop]).catch(() => ({available: false}));
         const {db_name: _db, ...pub} = shop;
-        return {shop: pub, usage, payments: await billing.shopPayments(control, sub, 200), reminders: await billing.shopReminders(control, sub),
+        const resets = (await control.query(`select created_by, created_at, expires_at, used_at from owner_resets where subdomain=$1 order by id desc limit 5`, [sub])).rows;
+        return {shop: pub, usage, payments: await billing.shopPayments(control, sub, 200), reminders: await billing.shopReminders(control, sub), resets,
           nightly: backups.available ? {latest: backups.latest, file: backups.files?.[sub] || null} : null};
       }
       case 'payments.list': return billing.listPayments(control, body);
@@ -113,6 +114,18 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         return {subdomain, setup_key: shop.setupKey, paid_until: payment?.paid_until, https_ready};
       }
       case 'shop.update': await billing.updateShop(control, body); onShopsChanged(); return {};
+      case 'shop.reset_key': return newOwnerResetKey({control, connection, subdomain: String(body.subdomain || ''), by: who});
+      case 'shop.delete': {
+        // Permanent: the address typed exactly, the admin's password again (and the 2-step code when on).
+        const sub = String(body.subdomain || '');
+        if (!sub || String(body.confirm || '').trim().toLowerCase() !== sub) throw new Error('Type the shop address exactly to confirm');
+        await billing.confirmAdmin(control, who, body.password, body.code);
+        const r = await deleteShop({control, subdomain: sub, by: who, ...(backupDir ? {backupDir} : {}), ...(dumpImpl ? {dump: dumpImpl} : {}),
+          beforeDrop: async s => { onShopsChanged(); await closeShop(s); }});
+        onShopsChanged();
+        console.log(`Shop ${sub} deleted by ${who}; last copy: ${r.last_copy}`);
+        return r;
+      }
       case 'shop.pause': await billing.pauseShop(control, String(body.subdomain || ''), true); onShopsChanged(); return {};
       case 'shop.resume': await billing.pauseShop(control, String(body.subdomain || ''), false); onShopsChanged(); return {};
       case 'shop.setup_key': {
@@ -157,7 +170,7 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         const {rows} = await billing.listPayments(control, {...q, limit: 5000});
         const file = xlsx([
           ['Receipt', 'Payment date', 'Shop', 'Address', 'Amount (Tk)', 'Paid by', 'Plan', 'Months', 'Paid from', 'Paid until', 'Note', 'Recorded by'],
-          ...rows.map(p => [p.receipt, p.paid_on, p.shop, p.subdomain, p.amount, p.method, p.plan || '', p.months, p.from_date || '', p.to_date || '', p.note || '', p.recorded_by || '']),
+          ...rows.map(p => [p.receipt, p.paid_on, p.deleted ? `${p.shop} (deleted)` : p.shop, p.subdomain, p.amount, p.method, p.plan || '', p.months, p.from_date || '', p.to_date || '', p.note || '', p.recorded_by || '']),
         ], {sheet: 'Payments', widths: [12, 13, 28, 20, 13, 10, 12, 8, 12, 12, 30, 14]});
         const stamp = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
         return new Response(file, {headers: {...security, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
