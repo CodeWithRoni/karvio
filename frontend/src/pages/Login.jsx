@@ -134,7 +134,8 @@ export default function Login() {
               <Field label="Confirm password"><input type="password" value={owner.confirm} onChange={e=>setOwner({...owner,confirm:e.target.value})} required minLength={12} autoComplete="new-password" /></Field>
               {err && <div className="errbox">{err}</div>}
               <Btn kind="primary" size="lg" busy={busy} type="submit">Create Administrator account</Btn>
-              <button type="button" className="link" onClick={()=>setShowApi(true)}>{SHOP_DOMAIN ? 'Change shop' : 'Change API connection'}</button>
+              {/* The web app on a shop's own address needs no API setting: only the apps (Change shop) and development show it. */}
+              {(SHOP_DOMAIN || import.meta.env.DEV) && <button type="button" className="link" onClick={()=>setShowApi(true)}>{SHOP_DOMAIN ? 'Change shop' : 'Change API connection'}</button>}
             </form>
           </>
         ) : (

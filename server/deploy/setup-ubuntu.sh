@@ -43,6 +43,9 @@ ufw --force enable
 id karvio >/dev/null 2>&1 || useradd --system --create-home --home-dir /srv/karvio --shell /bin/bash karvio
 mkdir -p /srv/karvio/{releases,app,logs,backups} /etc/karvio
 chown -R karvio:karvio /srv/karvio
+# Ubuntu makes a new home folder private (750); Caddy must reach the web app inside it (/srv/karvio/app).
+# 711: others may pass through but not list it. Backups stay 700 (backup.sh).
+chmod 711 /srv/karvio
 
 # PostgreSQL: tuning, roles, shop list.
 install -m 644 "$HERE/postgresql-2gb.conf" /etc/postgresql/16/main/conf.d/karvio.conf

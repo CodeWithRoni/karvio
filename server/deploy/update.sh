@@ -40,6 +40,9 @@ sudo -u karvio -H bash -c "cd '$R/server' && npm ci --omit=dev --no-audit --no-f
 ln -sfn "$R" /srv/karvio/current
 rsync -a --delete "$R/app/" /srv/karvio/app/
 chown -R karvio:karvio /srv/karvio/app
+# Caddy serves these files: it must be able to pass through /srv/karvio and read the app.
+chmod 711 /srv/karvio
+chmod -R a+rX /srv/karvio/app
 cat > /usr/local/bin/karvio <<'CLI'
 #!/usr/bin/env bash
 set -a; . /etc/karvio/karvio.env; set +a
