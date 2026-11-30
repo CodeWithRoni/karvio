@@ -26,6 +26,7 @@ alter table shops add column if not exists paid_until date;
 alter table shops add column if not exists pause_reason text check (pause_reason in ('manual','expired'));
 alter table shops add column if not exists phone text;
 alter table shops add column if not exists note text;
+alter table shops add column if not exists lifetime boolean not null default false;
 create table if not exists payments(
  id bigserial primary key,
  subdomain text not null references shops(subdomain) on delete cascade,
@@ -89,7 +90,7 @@ const iso = d => d ? (d instanceof Date ? `${d.getFullYear()}-${String(d.getMont
 /** Everything the admin page shows: totals, shops with days left, plans and settings. */
 export async function overview(control) {
   const settings = await settingsOf(control);
-  const shops = (await control.query(`select s.subdomain, s.name, s.status, s.pause_reason, s.plan, s.paid_until, s.phone, s.note, s.created_at,
+  const shops = (await control.query(`select s.subdomain, s.name, s.status, s.pause_reason, s.plan, s.paid_until, s.phone, s.note, s.lifetime, s.created_at,
       (s.paid_until - ${TODAY}) as days_left,
       (select max(paid_on) from payments p where p.subdomain=s.subdomain) as last_paid
     from shops s order by s.created_at`)).rows.map(s => ({...s, paid_until: iso(s.paid_until), last_paid: iso(s.last_paid), days_left: s.days_left === null ? null : Number(s.days_left)}));
@@ -132,12 +133,13 @@ export async function recordPayment(control, {subdomain, amount, method, plan, m
   const client = await control.connect();
   try {
     await client.query('begin');
-    const shop = (await client.query(`select subdomain, plan, paid_until, status, pause_reason, (paid_until >= ${TODAY}) as current from shops where subdomain=$1 for update`, [subdomain])).rows[0];
+    const shop = (await client.query(`select subdomain, plan, paid_until, status, pause_reason, lifetime, (paid_until >= ${TODAY}) as current from shops where subdomain=$1 for update`, [subdomain])).rows[0];
     if (!shop) throw new Error('Shop not found');
     const planCode = plan || shop.plan || 'monthly';
     const p = (await client.query('select code, months from plans where code=$1', [planCode])).rows[0];
     if (!p) throw new Error('Choose a plan');
-    const add = months === undefined || months === null || months === '' ? p.months : Number(months);
+    // A shop with no end date: the money is recorded, the date stays empty.
+    const add = shop.lifetime ? 0 : months === undefined || months === null || months === '' ? p.months : Number(months);
     if (!Number.isInteger(add) || add < 0 || add > 60) throw new Error('Months: 0 to 60');
     const range = (await client.query(`select $1::date as from_date, ($1::date + make_interval(months => $2))::date as to_date`,
       [shop.current ? iso(shop.paid_until) : iso((await client.query(`select ${TODAY} as d`)).rows[0].d), add])).rows[0];
@@ -164,17 +166,23 @@ export async function startSubscription(control, {subdomain, plan, phone, note, 
     [subdomain, p.code, String(phone || '').slice(0, 30), String(note || '').slice(0, 300), trial ? Math.max(0, s.trial_days ?? 7) : 0]);
 }
 
-export async function updateShop(control, {subdomain, name, plan, phone, note, paid_until}) {
+/** lifetime: true = no end date, always on (never paused for payment, no renewal SMS). */
+export async function updateShop(control, {subdomain, name, plan, phone, note, paid_until, lifetime}) {
   if (name !== undefined && !String(name).trim()) throw new Error('Shop name required');
+  if (lifetime === true) paid_until = null;
+  if (lifetime === false && !paid_until) throw new Error('Choose the paid-until date, or keep "no end date"');
   if (paid_until !== undefined && paid_until !== null && !/^\d{4}-\d{2}-\d{2}$/.test(paid_until)) throw new Error('Paid until: a date');
   const r = await control.query(`update shops set
       name=coalesce(nullif(trim($2),''), name),
       plan=coalesce($3, plan),
       phone=case when $4::text is null then phone else nullif($4,'') end,
       note=case when $5::text is null then note else nullif($5,'') end,
-      paid_until=case when $6 then $7::date else paid_until end,
+      paid_until=case when coalesce($8, lifetime) then null when $6 then $7::date else paid_until end,
+      lifetime=coalesce($8, lifetime),
+      status=case when $8 and pause_reason='expired' then 'active' else status end,
+      pause_reason=case when $8 and pause_reason='expired' then null else pause_reason end,
       updated_at=now()
-    where subdomain=$1`, [subdomain, name ?? null, plan || null, phone ?? null, note ?? null, paid_until !== undefined, paid_until ?? null]);
+    where subdomain=$1`, [subdomain, name ?? null, plan || null, phone ?? null, note ?? null, paid_until !== undefined, paid_until ?? null, typeof lifetime === 'boolean' ? lifetime : null]);
   if (!r.rowCount) throw new Error('Shop not found');
 }
 
@@ -213,14 +221,14 @@ export async function saveSettings(control, settings) {
 export async function pauseExpired(control) {
   const s = await settingsOf(control);
   return (await control.query(`update shops set status='suspended', pause_reason='expired', updated_at=now()
-    where status='active' and paid_until is not null and paid_until + $1::int < ${TODAY} returning subdomain`, [s.grace_days ?? 3])).rows.map(r => r.subdomain);
+    where status='active' and not lifetime and paid_until is not null and paid_until + $1::int < ${TODAY} returning subdomain`, [s.grace_days ?? 3])).rows.map(r => r.subdomain);
 }
 
 /** What a shop's own users see: days left, for the "renew soon" notice. */
 export async function subscriptionOf(control, subdomain) {
   const s = await settingsOf(control);
-  const r = (await control.query(`select paid_until, (paid_until - ${TODAY}) as days_left from shops where subdomain=$1`, [subdomain])).rows[0];
-  if (!r || !r.paid_until) return {paid_until: null, days_left: null, warn: false, grace_days: s.grace_days ?? 3};
+  const r = (await control.query(`select paid_until, lifetime, (paid_until - ${TODAY}) as days_left from shops where subdomain=$1`, [subdomain])).rows[0];
+  if (!r || !r.paid_until || r.lifetime) return {paid_until: null, days_left: null, warn: false, grace_days: s.grace_days ?? 3};
   const days = Number(r.days_left);
   return {paid_until: iso(r.paid_until), days_left: days, warn: days <= (s.warn_days ?? 7), grace_days: s.grace_days ?? 3};
 }

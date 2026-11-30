@@ -78,7 +78,7 @@ export async function runReminders(control, {now = new Date(), fetchImpl, force 
   if (!days.length) return {sent: []};
   const shops = (await control.query(`select s.subdomain, s.name, s.phone, s.plan, s.paid_until::text as paid_until,
       (s.paid_until - (now() at time zone 'Asia/Dhaka')::date) as days_left
-    from shops s where s.status='active' and s.paid_until is not null and coalesce(s.phone,'') <> ''`)).rows;
+    from shops s where s.status='active' and not s.lifetime and s.paid_until is not null and coalesce(s.phone,'') <> ''`)).rows;
   const plans = Object.fromEntries((await control.query('select code, label, price::float8 as price from plans')).rows.map(p => [p.code, p]));
   const out = [];
   for (const shop of shops) {

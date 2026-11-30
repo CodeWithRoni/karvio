@@ -48,7 +48,7 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
       }
       case 'shop.detail': {
         const sub = String(body.subdomain || '');
-        const shop = (await control.query('select subdomain, name, db_name, status, pause_reason, plan, paid_until::text, phone, note, created_at from shops where subdomain=$1', [sub])).rows[0];
+        const shop = (await control.query('select subdomain, name, db_name, status, pause_reason, plan, paid_until::text, phone, note, lifetime, created_at from shops where subdomain=$1', [sub])).rows[0];
         if (!shop) throw new Error('Shop not found');
         const usage = await shopUsage(control, shop, {connection}).catch(e => ({error: 'Could not read this shop: ' + e.message.slice(0, 120)}));
         const backups = await diskBackups([shop]).catch(() => ({available: false}));

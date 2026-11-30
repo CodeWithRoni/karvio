@@ -236,6 +236,29 @@ try {
   await admin('sms.save', {settings: {sms_enabled: false}});
   assert.equal((await admin('sms.run')).skipped, 'off');
 
+  // ---- No end date (always on): never paused for payment, no SMS, payments recorded without a date.
+  await admin('shop.update', {subdomain: SHOP2, paid_until: plusDays(today, -30)});
+  await app.tick(new Date());
+  assert.equal((await admin('overview')).shops.find(s => s.subdomain === SHOP2).pause_reason, 'expired');
+  await admin('shop.update', {subdomain: SHOP2, lifetime: true});
+  let b2 = (await admin('overview')).shops.find(s => s.subdomain === SHOP2);
+  assert.equal(b2.lifetime, true); assert.equal(b2.paid_until, null); assert.equal(b2.status, 'active', 'an unpaid-paused shop opens again');
+  assert.equal((await shopCall(SHOP2, 'login', {username: 'admin', password: 'x'})).status !== 403, true);
+  const lp = await admin('payment.record', {subdomain: SHOP2, amount: 500, method: 'Cash', plan: 'yearly'});
+  assert.equal(lp.paid_until, null, 'a payment keeps the date empty');
+  assert.equal((await admin('payments.list', {subdomain: SHOP2})).rows[0].months, 0);
+  await admin('shop.update', {subdomain: SHOP2, paid_until: plusDays(today, -40)}); // a stray date is ignored while always on
+  assert.equal((await admin('overview')).shops.find(s => s.subdomain === SHOP2).paid_until, null);
+  await control.query(`update shops set paid_until=$2::date where subdomain=$1`, [SHOP2, plusDays(today, -40)]); // even if it got there directly
+  await app.tick(new Date());
+  assert.equal((await admin('overview')).shops.find(s => s.subdomain === SHOP2).status, 'active', 'never paused for payment');
+  assert.equal((await (await app.handle(new Request(`https://${SHOP2}.${BASE}/api/subscription`, {headers: {Host: `${SHOP2}.${BASE}`}}))).json()).data.warn, false);
+  await control.query(`update shops set paid_until=null where subdomain=$1`, [SHOP2]);
+  await assert.rejects(admin('shop.update', {subdomain: SHOP2, lifetime: false}), /paid-until date/);
+  await admin('shop.update', {subdomain: SHOP2, lifetime: false, paid_until: plusDays(today, 30)});
+  b2 = (await admin('overview')).shops.find(s => s.subdomain === SHOP2);
+  assert.equal(b2.lifetime, false); assert.equal(b2.paid_until, plusDays(today, 30));
+
   // ---- Two-step sign-in.
   assert.equal((await admin('totp.status')).enabled, false);
   const setup = await admin('totp.begin');
@@ -264,7 +287,7 @@ try {
   await admin('logout');
   await assert.rejects(admin('overview'), e => e.status === 401);
   await app.close();
-  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders, auto-pause and resume, plans, server status passed');
+  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders, auto-pause and resume, no-end-date shops, plans, server status passed');
 } finally {
   for (const sub of [SHOP, SHOP2]) {
     const db = (await control.query('select db_name from shops where subdomain=$1', [sub])).rows[0]?.db_name;
