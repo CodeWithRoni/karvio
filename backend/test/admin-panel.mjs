@@ -179,6 +179,22 @@ try {
   assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: rk3.reset_key, new_password: 'another-password-22'})).error, /expired/);
   assert.equal((await shopCall(SHOP, 'login', {username: 'admin', password: NEWPW})).ok, true, 'still the password the owner chose');
 
+  // ---- Customer links (invoice, quotation) open on the shop's own address, never a GitHub page.
+  const tk3 = (await shopCall(SHOP, 'login', {username: 'admin', password: NEWPW})).data.token;
+  const sq = async (action, payload) => { const r = await shopCall(SHOP, action, payload, tk3); assert.ok(r.ok, action + ': ' + r.error); return r.data; };
+  assert.equal((await shopCall(SHOP, 'ping')).data.linkBase, `https://${SHOP}.${BASE}/`, 'the app learns the shop address');
+  const bootA = await sq('bootstrap', {}), cashA = bootA.accounts.find(x => x.type === 'cash').id;
+  const supA = await sq('supplier.save', {name: 'S'}), prodA = await sq('product.save', {name: 'Mouse', sale_price: 550});
+  await sq('purchase.create', {supplier_id: supA.id, items: [{product_id: prodA.id, qty: 5, cost: 400}], payments: []});
+  const custA = await sq('customer.save', {name: 'Rahim', phones: ['01711000999']});
+  const saleA = await sq('sale.create', {customer_id: custA.id, items: [{product_id: prodA.id, qty: 1, price: 550}], payments: [{account_id: cashA, amount: 550}], send_sms: false});
+  let linkA = await sq('sale.link', {id: saleA.sale.id});
+  assert.ok(linkA.url.startsWith(`https://${SHOP}.${BASE}/#/i/`), linkA.url);
+  await sq('settings.save', {values: {invoice_link_base: 'https://codewithroni.github.io/karvio/'}});
+  linkA = await sq('sale.link', {id: saleA.sale.id});
+  assert.ok(linkA.url.startsWith(`https://${SHOP}.${BASE}/#/i/`), 'an old GitHub address in Settings is not used');
+  assert.equal((await shopCall(SHOP, 'invoice.public', {token: linkA.url.split('#/i/')[1]})).data.sale.invoice_no, saleA.sale.invoice_no, 'the link opens on the shop');
+
   // A manual pause stays until you resume it, whatever is paid.
   await admin('shop.pause', {subdomain: SHOP2});
   await admin('payment.record', {subdomain: SHOP2, amount: 100, method: 'Cash', months: 0});
@@ -415,7 +431,7 @@ try {
   await admin('logout');
   await assert.rejects(admin('overview'), e => e.status === 401);
   await app.close();
-  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders (GET link and OneCodeSoft, balance), auto-pause and resume, no-end-date shops (also from the start), adding and removing plans, deleting a shop for good, Administrator password reset keys, server status passed');
+  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders (GET link and OneCodeSoft, balance), auto-pause and resume, no-end-date shops (also from the start), adding and removing plans, deleting a shop for good, Administrator password reset keys, customer links on each shop address, server status passed');
 } finally {
   for (const sub of [SHOP, SHOP2, SHOP3, SHOP4]) {
     const db = (await control.query('select db_name from shops where subdomain=$1', [sub])).rows[0]?.db_name;

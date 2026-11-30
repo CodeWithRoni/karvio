@@ -58,6 +58,8 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
     const handler = createHandler({rpc, log, backupKey, drive, background: track,
       allowRequest: body => rpc('karvio_request_limit', {session_key: 'tok_' + String(body.token || '').slice(0, 512), action_name: body.action}),
       dispatch: () => track(dispatchSms(rpc)),
+      // Customer invoice and quotation links: this shop's own address.
+      linkBase: `${scheme}://${shop.subdomain}.${base}/`,
       // Forgotten Administrator password: the one-time key from the admin panel.
       ownerReset: ownerResetStore(pool, {onUsed: () => control.query(`update owner_resets set used_at=now() where id=(select id from owner_resets
         where subdomain=$1 and used_at is null order by id desc limit 1)`, [shop.subdomain]).catch(() => {})})});

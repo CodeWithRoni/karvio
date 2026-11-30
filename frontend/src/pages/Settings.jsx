@@ -308,6 +308,9 @@ function InvoiceSettings() {
   const settings = useStore((s) => s.settings);
   const paper = f.invoice_paper || String(f.receipt_width || 80);
   const tpl = f.invoice_template || 'classic';
+  // A shop with its own address (VPS): links always open there, so the address is shown, not asked.
+  const [ownBase, setOwnBase] = useState('');
+  useEffect(() => { let live = true; if (!isOffline()) api('ping').then((r) => { if (live && r?.linkBase) setOwnBase(r.linkBase); }).catch(() => {}); return () => { live = false; }; }, []);
   const saveAll = () => { if (paper === '58' || paper === '80') f.receipt_width = paper; return save(); };
   // Try the unsaved choices: print the sample with them, then restore the saved settings.
   const sample = () => {
@@ -335,8 +338,10 @@ function InvoiceSettings() {
           <small className="muted">How long a link sent to a customer keeps working. New links only — links already sent keep their date.</small>
           <LinkDays label="Online invoice link" hint="Sent with the sale SMS or shared from Sales" value={f.invoice_link_days} def={15} onChange={(v) => setF({ ...f, invoice_link_days: v })} />
           <LinkDays label="Quotation link" hint="Sent by SMS from the PC builder / Quotation" value={f.quote_link_days} def={3} onChange={(v) => setF({ ...f, quote_link_days: v })} />
-          <details className="lv-base"><summary className="muted">Web address of the invoice page</summary>
-            <input value={f.invoice_link_base || ''} onChange={(e) => setF({ ...f, invoice_link_base: e.target.value })} placeholder={DEFAULT_LINK_BASE} aria-label="Invoice page web address" /></details>
+          {ownBase
+            ? <small className="muted lv-own">Links open on your shop’s own address: <b>{ownBase.replace(/^https?:\/\//, '').replace(/\/$/, '')}</b></small>
+            : <details className="lv-base"><summary className="muted">Web address of the invoice page</summary>
+              <input value={f.invoice_link_base || ''} onChange={(e) => setF({ ...f, invoice_link_base: e.target.value })} placeholder={DEFAULT_LINK_BASE} aria-label="Invoice page web address" /></details>}
         </section>
       </div>
       <Field label="Paper size" hint="Used by Complete & print in the POS.">

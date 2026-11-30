@@ -86,7 +86,7 @@ function snapshotCall(plan,body,protocol,state){
 }
 // Heavy read-only screens whose answers are reused until the shop changes (karvio_cached_read).
 export const CACHED_READS=new Set(['dashboard','reports','profit.report']);
-export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch,ownerReset=null}) {
+export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch,ownerReset=null,linkBase=''}) {
  const scopeState=newScopeState(recheckMs);
  // The backup key: a fixed string (tests, KARVIO_BACKUP_KEY) or a resolver that asks the database once.
  const keyOf=typeof backupKey==='function'?backupKey:async()=>backupKey;
@@ -132,7 +132,7 @@ export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},backgro
    if(protocol===2&&body.action.startsWith('backup.drive.')){const data=await driveRequest(body,call,{...drive,backupKey:await keyOf()});return finish(reply(data),data.ok?'ok':'rejected');}
    if(body.action==='ping'&&protocol===2){
     const status=await call('karvio_status',{});
-    return finish(reply({ok:true,data:{app:'Karvio',version:APP_VERSION,buildId:BUILD_ID,backend:'supabase',requiresSetup:status.requiresSetup,apiCapabilities:{idempotency:true,durableRecovery:true,credentialSessions:true,purchaseDuePayment:true,saleDuePayment:true,rowDeltas:true,boundedBackup,chunkedRestore:{maxBytes:16*1024*1024,partChars:128*1024},driveBackup:true,backupEncryption:!!backupKey}}}));
+    return finish(reply({ok:true,data:{app:'Karvio',version:APP_VERSION,buildId:BUILD_ID,backend:'supabase',requiresSetup:status.requiresSetup,...(linkBase?{linkBase}:{}),apiCapabilities:{idempotency:true,durableRecovery:true,credentialSessions:true,purchaseDuePayment:true,saleDuePayment:true,rowDeltas:true,boundedBackup,chunkedRestore:{maxBytes:16*1024*1024,partChars:128*1024},driveBackup:true,backupEncryption:!!backupKey}}}));
    }
    // Same answer as last time if nothing was saved since (see the read-cache migration for the rules).
    const cacheKey=readCache&&protocol===2&&scopedReads&&CACHED_READS.has(body.action)&&typeof body.token==='string'&&!unavailable(scopeState,'cacheUnavailable')&&!globalThis.__karvioTraceWholeShop
@@ -164,12 +164,12 @@ export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},backgro
     if(protocol===2&&readName!=='karvio_read'&&snapshot&&snapshot.metadata&&!Object.hasOwn(snapshot.metadata,'privateSheets')){scopeState.readUnavailable=0;plan.readMissing=false;plan.widening=true;continue;}
     // The request is not narrow enough for a row-scoped read (e.g. no date range): read whole tables.
     if(snapshot===null&&plan.kind==='scoped'){Object.assign(plan,tablesPlan(plan.key,scopeState),{widening:true});continue;}
-    if(body.action==='ping')return finish(reply({ok:true,data:{app:'Karvio',version:APP_VERSION,buildId:BUILD_ID,backend:'supabase',requiresSetup:snapshot.requiresSetup,apiCapabilities:{idempotency:true,durableRecovery:true,credentialSessions:true,purchaseDuePayment:true,saleDuePayment:true,chunkedRestore:{maxBytes:16*1024*1024,partChars:128*1024},driveBackup:true,backupEncryption:!!backupKey}}}));
+    if(body.action==='ping')return finish(reply({ok:true,data:{app:'Karvio',version:APP_VERSION,buildId:BUILD_ID,backend:'supabase',requiresSetup:snapshot.requiresSetup,...(linkBase?{linkBase}:{}),apiCapabilities:{idempotency:true,durableRecovery:true,credentialSessions:true,purchaseDuePayment:true,saleDuePayment:true,chunkedRestore:{maxBytes:16*1024*1024,partChars:128*1024},driveBackup:true,backupEncryption:!!backupKey}}}));
     const initializing=body.action==='owner.initialize';
     if(snapshot.requiresSetup&&!initializing)return finish(reply({ok:false,error:'The owner must initialize this fresh database first.'}),'rejected');
     if(initializing&&!snapshot.requiresSetup)return finish(reply({ok:false,error:'The owner account is already initialized.'}),'rejected');
     const engineStarted=clock();
-    const runtime=createRuntime(snapshot,{deltaOnly:protocol===2,internal});
+    const runtime=createRuntime(snapshot,{deltaOnly:protocol===2,internal,linkBase});
     const result=initializing?runtime.initialize(body.payload||{}):runtime.execute(body);
     m.engineMs+=clock()-engineStarted;
     globalThis.__karvioTrace?.(hintKey(body.action,body.payload),result.touched,snapshot.loadedTables,result.missing,result.read,result.unread);
