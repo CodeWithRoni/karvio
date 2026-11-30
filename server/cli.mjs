@@ -6,10 +6,11 @@
 //   node cli.mjs shop:setup-key <shop>         new setup key (only before the Administrator account exists)
 //   node cli.mjs migrate                       bring every shop database up to date (run on each deploy)
 //   node cli.mjs admin:password <name>         create a super admin (admin.<base domain>) or change its password
+//   node cli.mjs admin:2fa-off <name>          turn off two-step sign-in (lost phone)
 import pg from 'pg';
 import {createPool, migrate} from './lib/db.mjs';
 import {createShop, initControl, listShops, setSetupKey, setStatus, newSetupKey} from './lib/shops.mjs';
-import {setAdminPassword, startSubscription} from './lib/billing.mjs';
+import {setAdminPassword, startSubscription, totpReset} from './lib/billing.mjs';
 
 // Typed without showing on screen (and never passed on the command line, where it would land in the shell history).
 async function askHidden(question) {
@@ -87,8 +88,15 @@ async function main() {
       console.log(`Admin "${name}" can now sign in at https://admin.${base}`);
       break;
     }
+    case 'admin:2fa-off': {
+      const name = String(args[0] || '').toLowerCase();
+      if (!name) throw new Error('Usage: admin:2fa-off <name>');
+      await totpReset(control, name);
+      console.log(`Two-step sign-in is off for "${name}". Sign in with the password, then turn it on again in Settings.`);
+      break;
+    }
     default:
-      console.log('Commands: init | shop:create <shop> "<name>" | shop:list | shop:pause <shop> | shop:resume <shop> | shop:setup-key <shop> | migrate | admin:password <name>');
+      console.log('Commands: init | shop:create <shop> "<name>" | shop:list | shop:pause <shop> | shop:resume <shop> | shop:setup-key <shop> | migrate | admin:password <name> | admin:2fa-off <name>');
       process.exitCode = command ? 1 : 0;
   }
 }

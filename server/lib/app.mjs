@@ -9,6 +9,7 @@ import {createPool, rpcFor} from './db.mjs';
 import {parseCron} from './cron.mjs';
 import {createAdmin} from './admin.mjs';
 import {pauseExpired, subscriptionOf} from './billing.mjs';
+import {runReminders} from './reminders.mjs';
 
 const CORS = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS'};
 const json = (status, data) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}});
@@ -25,7 +26,7 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
   const pending = new Set();
   const track = work => { const p = Promise.resolve(work).catch(e => console.error('Background work failed', e?.message)); pending.add(p); p.finally(() => pending.delete(p)); return p; };
   let shops = new Map(), loadedAt = 0, loading = null;
-  const admin = createAdmin({control, connection, secure: scheme === 'https', onShopsChanged: () => { loadedAt = 0; }});
+  const admin = createAdmin({control, connection, secure: scheme === 'https', fetchImpl, onShopsChanged: () => { loadedAt = 0; }});
 
   async function loadShops(force = false) {
     if (!force && Date.now() - loadedAt < 30000) return shops;
@@ -108,6 +109,10 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
       const paused = await pauseExpired(control);
       if (paused.length) console.log('Paused for non-payment:', paused.join(', '));
     } catch (e) { console.error('Expiry check failed', e.message); }
+    try {
+      const r = await runReminders(control, {now: date, fetchImpl});
+      if (r.sent?.length) console.log('Renewal SMS:', r.sent.map(x => `${x.subdomain} (${x.days}d): ${x.status}`).join(', '));
+    } catch (e) { console.error('Renewal SMS failed', e.message); }
     const list = [...(await loadShops(true)).values()].filter(s => s.status === 'active');
     for (const shop of list) {
       const t = tenantFor(shop);

@@ -19,7 +19,12 @@ const BASE = 'karvio.test', ADMIN = `admin.${BASE}`, USER = `boss${run}`, PW = '
 const SHOP = `a${run}`, SHOP2 = `b${run}`, PASSWORD = 'owner-password-123';
 await initControl(control);
 await initControl(control); // twice: every step is safe to repeat
-const app = createApp({control, baseDomain: BASE, log: () => {}});
+// A fake SMS gateway: records what it was asked to send.
+const smsSent = [];
+const fakeFetch = async (url) => { const u = new URL(url); if (u.hostname === 'sms.example.com') { smsSent.push(Object.fromEntries(u.searchParams)); return new Response(u.searchParams.get('contacts') === '8801700000009' ? '1007' : 'SMS SUBMITTED'); } return globalThis.fetch(url); };
+const app = createApp({control, baseDomain: BASE, log: () => {}, fetch: fakeFetch});
+const {codeAt, stepOf} = await import('../../server/lib/totp.mjs');
+const {smsNumber, parseDays, fill} = await import('../../server/lib/reminders.mjs');
 const today = (await control.query(`select (now() at time zone 'Asia/Dhaka')::date::text d`)).rows[0].d;
 const plusDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const plusMonths = (d, n) => { const [y, m, dd] = d.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, dd)); if (t.getUTCDate() !== dd) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
@@ -147,11 +152,119 @@ try {
   assert.equal((await admin('overview')).plans.find(p => p.code === 'monthly').price, 1600);
   await admin('plans.save', {plans}); await admin('settings.save', {settings: before});
 
+  // ---- Dashboard numbers: 12 months of income and shops, this and last month.
+  ov = await admin('overview');
+  assert.equal(ov.series.length, 12);
+  assert.equal(ov.series[11].month, today.slice(0, 7));
+  assert.ok(ov.series[11].income >= 13500 && ov.series[11].shops >= 2);
+  assert.ok('last_month_received' in ov.totals && 'due_amount' in ov.totals && 'new_this_month' in ov.totals);
+  assert.ok(ov.server && ov.server.memory.total > 0 && ov.backups, 'server and backup status on the dashboard');
+
+  // ---- One shop's page: usage read from its own database.
+  const detail = await admin('shop.detail', {subdomain: SHOP});
+  assert.equal(detail.shop.subdomain, SHOP); assert.equal(detail.shop.db_name, undefined, 'database name stays on the server');
+  assert.equal(detail.usage.users, 1); assert.equal(detail.usage.set_up, true); assert.equal(detail.usage.branches, 1);
+  assert.equal(detail.usage.drive.connected, false); assert.ok(detail.usage.db_bytes > 0);
+  assert.ok(detail.payments.length >= 2);
+  await admin('shop.note', {subdomain: SHOP, note: 'Owner prefers bKash'});
+  assert.equal((await admin('overview')).shops.find(s => s.subdomain === SHOP).note, 'Owner prefers bKash');
+
+  // ---- Every payment, filters, Excel and the receipt.
+  const all = await admin('payments.list', {});
+  assert.ok(all.count >= 3 && all.rows[0].receipt.startsWith('KR-'));
+  const onlyBank = await admin('payments.list', {method: 'Bank'});
+  assert.ok(onlyBank.rows.length >= 1 && onlyBank.rows.every(p => p.method === 'Bank'));
+  assert.equal((await admin('payments.list', {subdomain: SHOP2})).rows.every(p => p.subdomain === SHOP2), true);
+  assert.equal((await admin('payments.list', {from: '2000-01-01', to: '2000-01-31'})).count, 0);
+  const get = async (path, withCookie = true) => app.handle(new Request(`https://${ADMIN}${path}`, {headers: {Host: ADMIN, ...(withCookie ? {Cookie: cookie} : {})}}));
+  assert.equal((await get('/admin/payments.xlsx', false)).status, 401, 'downloads need the sign-in');
+  const x = await get('/admin/payments.xlsx?method=Bank');
+  assert.equal(x.status, 200); assert.match(x.headers.get('content-type'), /spreadsheetml/);
+  const xb = Buffer.from(await x.arrayBuffer());
+  assert.equal(xb.subarray(0, 2).toString(), 'PK', 'a real .xlsx (zip)');
+  assert.ok(xb.includes(Buffer.from('Shop &lt;b&gt;A&lt;/b&gt;')), 'names are escaped inside the sheet');
+  const rc = await get(`/admin/receipt/${onlyBank.rows[0].id}`);
+  assert.equal(rc.status, 200);
+  const html = await rc.text();
+  assert.match(html, /PAYMENT RECEIPT/); assert.match(html, new RegExp(onlyBank.rows[0].receipt));
+  assert.ok(!html.includes('<b>A</b>'), 'shop names are escaped on the receipt');
+  assert.equal((await get('/admin/receipt/99999999')).status, 404);
+  assert.equal((await get('/admin/receipt/1;drop')).status, 404);
+  assert.equal((await get('/assets/karvio-mark.png', false)).status, 200, 'logo and fonts load before sign-in');
+  assert.equal((await get('/assets/fonts/manrope-latin-400-normal.woff2', false)).headers.get('content-type'), 'font/woff2');
+  assert.equal((await get('/assets/../lib/db.mjs', false)).status, 404);
+
+  // ---- Server page.
+  const srv = await admin('server');
+  assert.ok(srv.status.cpus >= 1 && srv.shops.some(s => s.subdomain === SHOP) && 'db_bytes' in srv.shops[0]);
+
+  // ---- SMS reminders: settings, preview, test, the daily run (once per shop and date).
+  assert.equal(smsNumber('01711-000000'), '8801711000000'); assert.equal(smsNumber('+8801711000000', 'local'), '01711000000'); assert.equal(smsNumber('12345'), '');
+  assert.deepEqual(parseDays('7, 3,1,1,99'), [7, 3, 1]);
+  assert.equal(fill('{shop} {x}', {shop: 'A'}), 'A {x}');
+  await assert.rejects(admin('sms.save', {settings: {sms_url: 'http://sms.example.com/?to={number}&m={message}'}}), /https/);
+  await assert.rejects(admin('sms.save', {settings: {sms_url: 'https://sms.example.com/?m={message}'}}), /\{number\}/);
+  await assert.rejects(admin('sms.save', {settings: {sms_days: '7, x'}}), /Days before/);
+  await assert.rejects(admin('sms.save', {settings: {sms_send_hour: 24}}), /0 to 23/);
+  let sm = await admin('sms.save', {settings: {sms_enabled: true, sms_days: '3, 1', sms_url: 'https://sms.example.com/api?api_key={api_key}&contacts={number}&senderid={sender_id}&msg={message}&type={sms_type}', sms_api_key: 'secret-key-1', sms_sender_id: 'KARVIO'}});
+  assert.equal(sm.sms_api_key_set, true); assert.equal(sm.sms_days, '3,1'); assert.ok(!JSON.stringify(sm).includes('secret-key-1'), 'the API key never goes back to the page');
+  sm = await admin('sms.save', {settings: {sms_api_key: ''}});
+  assert.equal(sm.sms_api_key_set, true, 'an empty key keeps the saved one');
+  assert.match((await admin('sms.preview', {template: 'Hi {shop}, {days} days, {amount}'})).message, /^Hi Star Computer, 3 days, Tk /);
+  let test = await admin('sms.test', {phone: '01711000000', message: 'hello'});
+  assert.equal(test.status, 'sent'); assert.equal(smsSent.at(-1).contacts, '8801711000000'); assert.equal(smsSent.at(-1).api_key, 'secret-key-1'); assert.equal(smsSent.at(-1).msg, 'hello');
+  test = await admin('sms.test', {phone: '01700000009'});
+  assert.equal(test.status, 'failed', 'gateway error codes count as failed');
+  assert.equal((await admin('sms.test', {phone: '123'})).status, 'skipped');
+  await admin('shop.update', {subdomain: SHOP, paid_until: plusDays(today, 3), phone: '01711222333'});
+  await admin('shop.update', {subdomain: SHOP2, paid_until: plusDays(today, 2)});
+  const smsBefore = smsSent.length;
+  const run1 = await admin('sms.run');
+  assert.deepEqual(run1.sent.filter(r => r.subdomain === SHOP), [{subdomain: SHOP, days: 3, status: 'sent'}]);
+  assert.ok(!run1.sent.some(r => r.subdomain === SHOP2), 'only on the chosen days');
+  assert.match(smsSent.at(-1).msg, /Shop <b>A<\/b>: your Karvio subscription ends on /);
+  await admin('sms.run');
+  assert.equal(smsSent.filter((_, i) => i >= smsBefore).filter(m => m.contacts === '8801711222333').length, 1, 'never twice for the same date');
+  assert.equal((await admin('shop.detail', {subdomain: SHOP})).reminders[0].status, 'sent');
+  // The scheduler: once a day after the chosen hour (Bangladesh time).
+  await control.query(`update admin_settings set value='' where key='sms_last_run'`);
+  await control.query(`delete from sms_reminders where subdomain=$1`, [SHOP]);
+  const {runReminders} = await import('../../server/lib/reminders.mjs');
+  assert.equal((await runReminders(control, {now: new Date(`${today}T02:00:00Z`), fetchImpl: fakeFetch})).skipped, 'too early', '08:00 in Dhaka');
+  assert.ok((await runReminders(control, {now: new Date(`${today}T05:00:00Z`), fetchImpl: fakeFetch})).sent.some(r => r.subdomain === SHOP));
+  assert.equal((await runReminders(control, {now: new Date(`${today}T06:00:00Z`), fetchImpl: fakeFetch})).skipped, 'done today');
+  await admin('sms.save', {settings: {sms_enabled: false}});
+  assert.equal((await admin('sms.run')).skipped, 'off');
+
+  // ---- Two-step sign-in.
+  assert.equal((await admin('totp.status')).enabled, false);
+  const setup = await admin('totp.begin');
+  assert.match(setup.url, /^otpauth:\/\/totp\//); assert.match(setup.qr, /^<svg/); assert.equal(setup.secret.length, 32);
+  await assert.rejects(admin('totp.confirm', {code: '000000'}), /not right/);
+  await admin('totp.confirm', {code: codeAt(setup.secret, stepOf())});
+  assert.equal((await admin('totp.status')).enabled, true);
+  const login2 = async (code, ip = '192.0.2.50') => admin('login', {username: USER, password: PW, code}, {raw: true, headers: {'X-Forwarded-For': ip}});
+  let res = await login2('');
+  assert.equal(res.status, 401); assert.equal((await res.json()).need_code, true, 'password alone is not enough');
+  res = await login2('123456', '192.0.2.51');
+  assert.equal(res.status, 401); assert.match((await res.json()).error, /not right/);
+  const wrongPw = await admin('login', {username: USER, password: 'wrong-wrong', code: codeAt(setup.secret, stepOf() + 1)}, {raw: true, headers: {'X-Forwarded-For': '192.0.2.52'}});
+  assert.equal(wrongPw.status, 401); assert.equal((await wrongPw.json()).need_code, undefined, 'a wrong password never reveals that 2FA is on');
+  const goodCode = codeAt(setup.secret, stepOf() + 1);
+  res = await login2(goodCode, '192.0.2.53');
+  assert.equal(res.status, 200, 'password + code signs in');
+  res = await login2(goodCode, '192.0.2.54');
+  assert.equal(res.status, 401, 'the same code cannot be used twice');
+  await assert.rejects(admin('totp.disable', {code: '000000'}), /not right/);
+  await billing.totpReset(control, USER);
+  cookie = (await admin('login', {username: USER, password: PW}, {raw: true, headers: {'X-Forwarded-For': '192.0.2.55'}})).headers.get('set-cookie').split(';')[0];
+  assert.equal((await admin('totp.status')).enabled, false, 'admin:2fa-off turns it off from the server');
+
   // ---- Sign out ends the session.
   await admin('logout');
   await assert.rejects(admin('overview'), e => e.status === 401);
   await app.close();
-  console.log('Admin panel: sign-in, lockout, new shops, trial, payments, renew notice, auto-pause and resume, plans passed');
+  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders, auto-pause and resume, plans, server status passed');
 } finally {
   for (const sub of [SHOP, SHOP2]) {
     const db = (await control.query('select db_name from shops where subdomain=$1', [sub])).rows[0]?.db_name;

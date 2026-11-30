@@ -3,6 +3,7 @@
 // `grace_days` more, then pauses itself until the next payment.
 import {randomBytes, scrypt as scryptCb, timingSafeEqual, createHash} from 'node:crypto';
 import {promisify} from 'node:util';
+import {verify as verifyTotp} from './totp.mjs';
 
 const scrypt = promisify(scryptCb);
 const TODAY = `(now() at time zone 'Asia/Dhaka')::date`;
@@ -46,6 +47,26 @@ create table if not exists admins(
  password_hash text not null,
  created_at timestamptz not null default now()
 );
+alter table admins add column if not exists totp_secret text;
+alter table admins add column if not exists totp_pending text;
+alter table admins add column if not exists totp_enabled boolean not null default false;
+alter table admins add column if not exists totp_last_step bigint not null default -1;
+insert into admin_settings values ('sms_enabled','0'),('sms_days','7,3,1'),('sms_url',''),('sms_api_key',''),('sms_sender_id',''),
+ ('sms_number_format','intl'),('sms_template','{shop}: your Karvio subscription ends on {date}. Please pay {amount} to keep using Karvio. Thank you.'),
+ ('sms_send_hour','10'),('sms_last_run','')
+on conflict (key) do nothing;
+create table if not exists sms_reminders(
+ id bigserial primary key,
+ subdomain text not null references shops(subdomain) on delete cascade,
+ paid_until date not null,
+ days_before integer not null,
+ phone text not null,
+ message text not null,
+ status text not null,
+ response text,
+ created_at timestamptz not null default now(),
+ unique (subdomain, paid_until, days_before)
+);
 create table if not exists admin_sessions(
  token_hash text primary key,
  username text not null references admins(username) on delete cascade,
@@ -55,7 +76,13 @@ create table if not exists admin_sessions(
 
 export async function initBilling(control) { await control.query(BILLING_SQL); }
 
-const settingsOf = async q => Object.fromEntries((await q.query('select key, value from admin_settings')).rows.map(r => [r.key, Number(r.value)]));
+const NUMERIC = ['grace_days', 'trial_days', 'warn_days'];
+const settingsOf = async q => Object.fromEntries((await q.query('select key, value from admin_settings')).rows
+  .filter(r => NUMERIC.includes(r.key)).map(r => [r.key, Number(r.value)]));
+/** Text settings (SMS reminders). The API key is only ever returned as "set" / "not set". */
+export async function textSettings(control) {
+  return Object.fromEntries((await control.query('select key, value from admin_settings')).rows.filter(r => !NUMERIC.includes(r.key)).map(r => [r.key, r.value]));
+}
 const money = v => Math.round(Number(v) * 100) / 100;
 const iso = d => d ? (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d).slice(0, 10)) : null;
 
@@ -69,6 +96,8 @@ export async function overview(control) {
   const plans = (await control.query('select code, label, months, price::float8 as price from plans order by sort, months')).rows;
   const month = (await control.query(`select coalesce(sum(amount),0)::float8 as total, count(*)::int as n from payments
     where date_trunc('month', paid_on) = date_trunc('month', ${TODAY})`)).rows[0];
+  const prev = (await control.query(`select coalesce(sum(amount),0)::float8 as total from payments
+    where date_trunc('month', paid_on) = date_trunc('month', ${TODAY}) - interval '1 month'`)).rows[0];
   const warn = settings.warn_days ?? 7;
   return {
     today: iso((await control.query(`select ${TODAY} as d`)).rows[0].d),
@@ -76,8 +105,12 @@ export async function overview(control) {
       active: shops.filter(s => s.status === 'active').length,
       due_soon: shops.filter(s => s.status === 'active' && s.days_left !== null && s.days_left <= warn).length,
       paused: shops.filter(s => s.status !== 'active').length,
-      month_received: money(month.total), month_payments: month.n,
+      month_received: money(month.total), month_payments: month.n, last_month_received: money(prev.total),
+      due_amount: money(shops.filter(s => s.status === 'active' && s.days_left !== null && s.days_left >= 0 && s.days_left <= warn)
+        .reduce((sum, s) => sum + (plans.find(p => p.code === s.plan)?.price || 0), 0)),
+      new_this_month: (await control.query(`select count(*)::int n from shops where date_trunc('month', (created_at at time zone 'Asia/Dhaka')::date) = date_trunc('month', ${TODAY})`)).rows[0].n,
     },
+    series: await monthlySeries(control),
     shops, plans, settings,
   };
 }
@@ -192,6 +225,49 @@ export async function subscriptionOf(control, subdomain) {
   return {paid_until: iso(r.paid_until), days_left: days, warn: days <= (s.warn_days ?? 7), grace_days: s.grace_days ?? 3};
 }
 
+/** The last 12 months (Bangladesh calendar): money received, payments, and how many shops existed at month end. */
+export async function monthlySeries(control) {
+  return (await control.query(`with m as (
+      select generate_series(date_trunc('month', ${TODAY}) - interval '11 months', date_trunc('month', ${TODAY}), interval '1 month')::date as month)
+    select to_char(m.month, 'YYYY-MM') as month,
+      coalesce((select sum(amount) from payments p where date_trunc('month', p.paid_on) = m.month), 0)::float8 as income,
+      (select count(*) from payments p where date_trunc('month', p.paid_on) = m.month)::int as payments,
+      (select count(*) from shops s where (s.created_at at time zone 'Asia/Dhaka')::date < (m.month + interval '1 month'))::int as shops
+    from m order by m.month`)).rows;
+}
+
+const RECEIPT = id => 'KR-' + String(id).padStart(6, '0');
+/** Every payment, newest first, with filters. */
+export async function listPayments(control, {from, to, method, subdomain, limit = 200, offset = 0} = {}) {
+  const where = [], args = [];
+  const add = (sql, v) => { args.push(v); where.push(sql.replace('?', '$' + args.length)); };
+  if (from && /^\d{4}-\d{2}-\d{2}$/.test(from)) add('p.paid_on >= ?::date', from);
+  if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) add('p.paid_on <= ?::date', to);
+  if (method) add('p.method = ?', String(method));
+  if (subdomain) add('p.subdomain = ?', String(subdomain));
+  const w = where.length ? 'where ' + where.join(' and ') : '';
+  const lim = Math.min(Math.max(Number(limit) || 200, 1), 5000), off = Math.max(Number(offset) || 0, 0);
+  const rows = (await control.query(`select p.id, p.subdomain, s.name as shop, p.amount::float8 as amount, p.method, p.plan, p.months,
+      p.from_date, p.to_date, p.paid_on, p.note, p.recorded_by, p.created_at
+    from payments p join shops s on s.subdomain=p.subdomain ${w} order by p.paid_on desc, p.id desc limit ${lim} offset ${off}`, args)).rows
+    .map(p => ({...p, receipt: RECEIPT(p.id), from_date: iso(p.from_date), to_date: iso(p.to_date), paid_on: iso(p.paid_on)}));
+  const sum = (await control.query(`select coalesce(sum(p.amount),0)::float8 as total, count(*)::int as n from payments p ${w}`, args)).rows[0];
+  return {rows, total: money(sum.total), count: sum.n};
+}
+
+export async function paymentReceipt(control, id) {
+  if (!/^\d{1,12}$/.test(String(id))) return null;
+  const p = (await control.query(`select p.id, p.subdomain, s.name as shop, s.phone, p.amount::float8 as amount, p.method, p.plan,
+      pl.label as plan_label, p.months, p.from_date, p.to_date, p.paid_on, p.note, p.recorded_by, p.created_at
+    from payments p join shops s on s.subdomain=p.subdomain left join plans pl on pl.code=p.plan where p.id=$1`, [id])).rows[0];
+  return p ? {...p, receipt: RECEIPT(p.id), from_date: iso(p.from_date), to_date: iso(p.to_date), paid_on: iso(p.paid_on)} : null;
+}
+
+export async function shopReminders(control, subdomain, limit = 20) {
+  return (await control.query(`select paid_until, days_before, phone, status, response, created_at from sms_reminders
+    where subdomain=$1 order by id desc limit $2`, [subdomain, limit])).rows.map(r => ({...r, paid_until: iso(r.paid_until)}));
+}
+
 // ---- Super admin sign-in (scrypt passwords, 12-hour sessions stored hashed).
 const sha = s => createHash('sha256').update(s).digest('hex');
 export async function hashPassword(pw) {
@@ -214,18 +290,96 @@ export async function setAdminPassword(control, username, password) {
   await control.query('delete from admin_sessions where username=$1', [username]);
 }
 const DUMMY = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toString('base64');
-export async function adminLogin(control, username, password) {
-  const row = (await control.query('select username, password_hash from admins where username=$1', [String(username || '').toLowerCase()])).rows[0];
+/**
+ * Password, then (when two-step sign-in is on) the 6-digit code. Returns {token, username}, {need_code: true}
+ * (password right, code missing or wrong) or null (wrong password).
+ */
+export async function adminLogin(control, username, password, code) {
+  const row = (await control.query('select username, password_hash, totp_enabled, totp_secret, totp_last_step from admins where username=$1', [String(username || '').toLowerCase()])).rows[0];
   const ok = await checkPassword(password, row?.password_hash || DUMMY); // same work whether or not the user exists
   if (!row || !ok) return null;
+  if (row.totp_enabled) {
+    const step = verifyTotp(row.totp_secret, code, {lastStep: Number(row.totp_last_step)});
+    if (step === null) return {need_code: true, wrong_code: !!String(code || '').trim()};
+    // A code works once: refuse it if it is replayed, even within its 30 seconds.
+    const used = await control.query('update admins set totp_last_step=$2 where username=$1 and totp_last_step < $2', [row.username, step]);
+    if (!used.rowCount) return {need_code: true, wrong_code: true};
+  }
   const token = randomBytes(32).toString('base64url');
   await control.query(`delete from admin_sessions where expires_at < now()`);
   await control.query(`insert into admin_sessions(token_hash, username, expires_at) values($1,$2, now() + interval '12 hours')`, [sha(token), row.username]);
   return {token, username: row.username};
 }
+
+/** Two-step sign-in: start (new secret, not yet on), confirm with a code (on), or turn off (needs a code). */
+export async function totpStatus(control, username) {
+  const r = (await control.query('select totp_enabled from admins where username=$1', [username])).rows[0];
+  return {enabled: !!r?.totp_enabled};
+}
+export async function totpBegin(control, username, secret) {
+  await control.query('update admins set totp_pending=$2 where username=$1', [username, secret]);
+}
+export async function totpConfirm(control, username, code) {
+  const r = (await control.query('select totp_pending from admins where username=$1', [username])).rows[0];
+  if (!r?.totp_pending) throw new Error('Start again: the setup has expired');
+  const step = verifyTotp(r.totp_pending, code);
+  if (step === null) throw new Error('That code is not right. Check the time on your phone and try the newest code.');
+  await control.query('update admins set totp_secret=totp_pending, totp_pending=null, totp_enabled=true, totp_last_step=$2 where username=$1', [username, step]);
+}
+export async function totpDisable(control, username, code) {
+  const r = (await control.query('select totp_secret, totp_last_step from admins where username=$1 and totp_enabled', [username])).rows[0];
+  if (!r) return;
+  if (verifyTotp(r.totp_secret, code, {lastStep: Number(r.totp_last_step)}) === null) throw new Error('That code is not right');
+  await control.query('update admins set totp_enabled=false, totp_secret=null, totp_pending=null, totp_last_step=-1 where username=$1', [username]);
+}
+/** Lost phone: from the server only (karvio admin:2fa-off <name>). */
+export async function totpReset(control, username) {
+  const r = await control.query('update admins set totp_enabled=false, totp_secret=null, totp_pending=null, totp_last_step=-1 where username=$1', [username]);
+  if (!r.rowCount) throw new Error(`No admin "${username}"`);
+  await control.query('delete from admin_sessions where username=$1', [username]);
+}
+
 export async function adminSession(control, token) {
   if (!token || token.length > 100) return null;
   return (await control.query('select username from admin_sessions where token_hash=$1 and expires_at > now()', [sha(token)])).rows[0]?.username || null;
 }
 export async function adminLogout(control, token) { if (token) await control.query('delete from admin_sessions where token_hash=$1', [sha(token)]); }
 export async function hasAdmin(control) { return (await control.query('select 1 from admins limit 1')).rowCount > 0; }
+
+/** SMS reminder settings from the admin panel. An empty API key keeps the saved one. */
+export async function saveTextSettings(control, input = {}) {
+  const set = async (k, v) => control.query('update admin_settings set value=$2 where key=$1', [k, String(v)]);
+  if (input.sms_enabled !== undefined) await set('sms_enabled', input.sms_enabled ? '1' : '0');
+  if (input.sms_days !== undefined) {
+    const days = [...new Set(String(input.sms_days).split(/[,\s]+/).filter(Boolean).map(Number))];
+    if (!days.length || days.some(n => !Number.isInteger(n) || n < 0 || n > 60)) throw new Error('Days before: whole numbers 0-60, separated by commas (e.g. 7, 3, 1)');
+    await set('sms_days', days.sort((a, b) => b - a).join(','));
+  }
+  if (input.sms_url !== undefined) {
+    const u = String(input.sms_url).trim();
+    if (u && (!/^https:\/\/[^\s]+$/i.test(u) || u.length > 600)) throw new Error('Gateway URL must start with https://');
+    if (u && !u.includes('{number}')) throw new Error('Gateway URL must contain {number} and {message}');
+    if (u && !u.includes('{message}')) throw new Error('Gateway URL must contain {number} and {message}');
+    await set('sms_url', u);
+  }
+  if (input.sms_api_key) await set('sms_api_key', String(input.sms_api_key).trim().slice(0, 300));
+  if (input.sms_api_key_clear) await set('sms_api_key', '');
+  if (input.sms_sender_id !== undefined) await set('sms_sender_id', String(input.sms_sender_id).trim().slice(0, 40));
+  if (input.sms_number_format !== undefined) await set('sms_number_format', input.sms_number_format === 'local' ? 'local' : 'intl');
+  if (input.sms_template !== undefined) {
+    const t = String(input.sms_template).trim();
+    if (!t || t.length > 480) throw new Error('Message: 1-480 characters');
+    await set('sms_template', t);
+  }
+  if (input.sms_send_hour !== undefined) {
+    const h = Number(input.sms_send_hour);
+    if (!Number.isInteger(h) || h < 0 || h > 23) throw new Error('Send time: an hour from 0 to 23');
+    await set('sms_send_hour', String(h));
+  }
+}
+export async function publicTextSettings(control) {
+  const s = await textSettings(control);
+  return {sms_enabled: s.sms_enabled === '1', sms_days: s.sms_days, sms_url: s.sms_url, sms_api_key_set: !!s.sms_api_key,
+    sms_sender_id: s.sms_sender_id, sms_number_format: s.sms_number_format, sms_template: s.sms_template,
+    sms_send_hour: Number(s.sms_send_hour || 10), sms_last_run: s.sms_last_run || ''};
+}

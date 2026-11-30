@@ -35,6 +35,18 @@ What replaces Supabase pieces:
 Create your sign-in once on the server (the password is typed, never shown or saved in history):
 `sudo -u karvio karvio admin:password <name>`
 
+Pages: Dashboard (income for 12 months, shops, renewals, server and backup status), Shops (with each shop's own
+page: usage, payments, receipts, notes, SMS log), Payments (filters, Excel download, printable receipts),
+Plans, Server (disk, memory, CPU, nightly copies and Google Drive backup of every shop) and Settings. Light and
+dark themes, English and Bangla.
+
+Two-step sign-in: Settings → Two-step sign-in → scan the QR code with Google Authenticator (or Microsoft
+Authenticator, Authy). Lost phone: `sudo -u karvio karvio admin:2fa-off <name>` on the server.
+
+Renewal SMS: Settings → Renewal SMS. The gateway is set like Karvio's own SMS settings (a https URL with
+`{api_key}`, `{sender_id}`, `{number}`, `{message}`). Every day after the chosen hour, shop owners whose
+paid-until date is one of the chosen days away get one SMS (never twice for the same date).
+
 The panel lists every shop with its plan, paid-until date and status, and records payments (bKash, Nagad,
 bank, cash…). A payment moves the paid-until date forward by the plan's months. Settings: plan prices, free
 trial days (new shops without a first payment), warning days (the shop's Administrator sees "renew soon") and
