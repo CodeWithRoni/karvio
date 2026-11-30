@@ -18,7 +18,8 @@ const MAX_BODY = 32 * 1024 * 1024;
 
 const control = new pg.Pool({database: env.KARVIO_CONTROL_DB || 'karvio_control', max: 2, idleTimeoutMillis: 30000, application_name: 'karvio-control'});
 control.on('error', () => {});
-const app = createApp({control, baseDomain, backupKeyEnv: env.KARVIO_BACKUP_KEY || '', devShop: env.KARVIO_DEV_SHOP || '', scheme: env.KARVIO_SCHEME || 'https', releasesRepo: env.KARVIO_RELEASES_REPO || 'CodeWithRoni/karvio'});
+const app = createApp({control, baseDomain, backupKeyEnv: env.KARVIO_BACKUP_KEY || '', devShop: env.KARVIO_DEV_SHOP || '', scheme: env.KARVIO_SCHEME || 'https', releasesRepo: env.KARVIO_RELEASES_REPO || 'CodeWithRoni/karvio',
+  warmCertificates: (env.KARVIO_SCHEME || 'https') === 'https' && !env.KARVIO_DEV_SHOP});
 
 async function toRequest(req) {
   const chunks = []; let size = 0;

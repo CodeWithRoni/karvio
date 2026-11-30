@@ -9,6 +9,7 @@ import {createPool, rpcFor} from './db.mjs';
 import {parseCron} from './cron.mjs';
 import {createAdmin} from './admin.mjs';
 import {createSite} from './site.mjs';
+import {warmCertificate} from './tlswarm.mjs';
 import {pauseExpired, subscriptionOf} from './billing.mjs';
 import {runReminders} from './reminders.mjs';
 
@@ -21,13 +22,15 @@ const json = (status, data) => new Response(JSON.stringify(data), {status, heade
  *  tick(date)                   runs due cron jobs and queued calls of every active shop (call once a minute)
  *  close()                      waits for background work and closes every pool
  */
-export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3, releasesRepo = 'CodeWithRoni/karvio'}) {
+export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3, releasesRepo = 'CodeWithRoni/karvio', warmCertificates = false}) {
   const base = String(baseDomain || '').toLowerCase();
   const tenants = new Map(); // subdomain → tenant
   const pending = new Set();
   const track = work => { const p = Promise.resolve(work).catch(e => console.error('Background work failed', e?.message)); pending.add(p); p.finally(() => pending.delete(p)); return p; };
   let shops = new Map(), loadedAt = 0, loading = null;
-  const admin = createAdmin({control, connection, secure: scheme === 'https', fetchImpl, onShopsChanged: () => { loadedAt = 0; }});
+  const admin = createAdmin({control, connection, secure: scheme === 'https', fetchImpl, onShopsChanged: () => { loadedAt = 0; },
+    // A new shop's certificate is made now, so its first visitor does not wait for it.
+    warmShop: warmCertificates && base ? sub => warmCertificate(`${sub}.${base}`) : async () => false});
 
   const site = createSite({control, fetchImpl, repo: releasesRepo});
 

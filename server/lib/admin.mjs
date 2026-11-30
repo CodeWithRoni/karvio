@@ -30,7 +30,7 @@ const security = {
 const json = (status, data, extra = {}) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json', ...security, ...extra}});
 const cookieOf = req => (String(req.headers.get('cookie') || '').split(/;\s*/).find(c => c.startsWith(COOKIE + '=')) || '').slice(COOKIE.length + 1);
 
-export function createAdmin({control, connection = {}, secure = true, onShopsChanged = () => {}, fetchImpl = globalThis.fetch}) {
+export function createAdmin({control, connection = {}, secure = true, onShopsChanged = () => {}, fetchImpl = globalThis.fetch, warmShop = async () => false}) {
   let page = null;
   const assetCache = new Map();
   const attempts = new Map(); // ip → {n, until}: 8 wrong passwords lock that address for 15 minutes
@@ -107,7 +107,9 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         // Opened from a website trial request: that request is now done.
         if (body.trial_id) await billing.setTrialStatus(control, body.trial_id, 'done', who).catch(() => {});
         onShopsChanged();
-        return {subdomain, setup_key: shop.setupKey, paid_until: payment?.paid_until};
+        // Before the setup key is shown: the shop's HTTPS certificate (a few seconds, at most half a minute).
+        const https_ready = await warmShop(subdomain).catch(() => false);
+        return {subdomain, setup_key: shop.setupKey, paid_until: payment?.paid_until, https_ready};
       }
       case 'shop.update': await billing.updateShop(control, body); onShopsChanged(); return {};
       case 'shop.pause': await billing.pauseShop(control, String(body.subdomain || ''), true); onShopsChanged(); return {};

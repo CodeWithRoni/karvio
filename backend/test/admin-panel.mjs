@@ -280,6 +280,7 @@ try {
   const c3 = (await admin('overview')).shops.find(s => s.subdomain === SHOP3);
   assert.equal(c3.lifetime, true); assert.equal(c3.paid_until, null); assert.equal(c3.days_left, null);
   assert.equal(created3.paid_until, null);
+  assert.equal(created3.https_ready, false, 'no certificate warm-up outside the VPS');
   assert.equal((await admin('payments.list', {subdomain: SHOP3})).rows[0].months, 0, 'the payment is kept, no months added');
   await app.tick(new Date());
   assert.equal((await admin('overview')).shops.find(s => s.subdomain === SHOP3).status, 'active');
