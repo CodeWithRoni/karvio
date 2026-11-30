@@ -230,6 +230,13 @@ try {
   await assert.rejects(admin('plans.save', {plans: []}), /at least one plan/);
   assert.equal((await admin('overview')).plans.length, plans.length, 'nothing changed after a refused save');
 
+  // ---- Website app links.
+  const linksBefore = await admin('apps.links');
+  assert.deepEqual(Object.keys(linksBefore).sort(), ['android', 'ios', 'linux', 'mac', 'windows']);
+  await assert.rejects(admin('apps.save', {links: {mac: 'ftp://x.example.com/k.dmg'}}), /https/);
+  assert.equal((await admin('apps.save', {links: {mac: 'https://x.example.com/k.dmg'}})).mac, 'https://x.example.com/k.dmg');
+  await admin('apps.save', {links: linksBefore});
+
   // ---- Dashboard numbers: 12 months of income and shops, this and last month.
   ov = await admin('overview');
   assert.equal(ov.series.length, 12);

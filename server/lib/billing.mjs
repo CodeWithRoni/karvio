@@ -81,7 +81,8 @@ alter table admins add column if not exists totp_enabled boolean not null defaul
 alter table admins add column if not exists totp_last_step bigint not null default -1;
 insert into admin_settings values ('sms_enabled','0'),('sms_days','7,3,1'),('sms_url',''),('sms_api_key',''),('sms_sender_id',''),
  ('sms_number_format','intl'),('sms_template','{shop}: your Karvio subscription ends on {date}. Please pay {amount} to keep using Karvio. Thank you.'),
- ('sms_send_hour','10'),('sms_last_run',''),('sms_provider','url'),('sms_ocs_base','')
+ ('sms_send_hour','10'),('sms_last_run',''),('sms_provider','url'),('sms_ocs_base',''),
+ ('app_link_windows',''),('app_link_android',''),('app_link_ios',''),('app_link_mac',''),('app_link_linux','')
 on conflict (key) do nothing;
 create table if not exists sms_reminders(
  id bigserial primary key,
@@ -480,7 +481,28 @@ export async function publicOffer(control) {
   const plans = (await control.query('select code, label, months, price::float8 as price from plans order by sort, months')).rows
     .map(p => ({...p, per_month: Math.round(p.price / p.months)}));
   const s = await settingsOf(control);
-  return {plans, trial_days: s.trial_days ?? 7};
+  const t = await textSettings(control);
+  // App download links set in the admin panel (Settings → Website app links); empty = no link.
+  const apps = Object.fromEntries(APP_KEYS.map(k => [k, t['app_link_' + k] || '']).filter(([, v]) => v));
+  return {plans, trial_days: s.trial_days ?? 7, apps};
+}
+export const APP_KEYS = ['windows', 'android', 'ios', 'mac', 'linux'];
+export async function appLinks(control) {
+  const t = await textSettings(control);
+  return Object.fromEntries(APP_KEYS.map(k => [k, t['app_link_' + k] || '']));
+}
+/** Each link: empty, or a public https address (a file, a Google Drive or Play Store page …). */
+export async function saveAppLinks(control, links = {}) {
+  for (const k of APP_KEYS) {
+    if (links[k] === undefined) continue;
+    const v = String(links[k] || '').trim();
+    if (v) {
+      let u; try { u = new URL(v); } catch { throw new Error(`${k}: enter a full link starting with https://`); }
+      if (u.protocol !== 'https:' || u.username || u.password || v.length > 500) throw new Error(`${k}: enter a full link starting with https://`);
+    }
+    await control.query(`insert into admin_settings(key, value) values($1,$2) on conflict (key) do update set value=excluded.value`, ['app_link_' + k, v]);
+  }
+  return appLinks(control);
 }
 /** A free-trial request from the website. Returns {id} or throws a message the visitor can read. */
 export async function addTrialRequest(control, {shop_name, phone, subdomain, ip}) {

@@ -1,5 +1,5 @@
 // The public website at <base domain> (karvio.bd): one page (site/index.html) and a small JSON API under /site.
-//  GET  /site/info          plans and free-trial length (from the admin panel) and the latest app downloads
+//  GET  /site/info          plans and free-trial length (from the admin panel)
 //  POST /site/trial         a free-trial request; it appears in the admin panel under "Trial requests"
 //  GET  /site/shop?name=…   whether <name>.<base domain> is a shop (for "Go to my shop")
 import fs from 'node:fs';
@@ -19,40 +19,10 @@ const security = {
 };
 const json = (status, data, extra = {}) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...security, ...extra}});
 
-// Which release file is which button.
-const APP_FILES = [
-  ['windows', /-win-x64\.exe$/i], ['android', /\.apk$/i], ['ios', /\.ipa$/i],
-  ['mac_arm64', /-mac-arm64\.dmg$/i], ['mac_x64', /-mac-x64\.dmg$/i], ['linux', /\.deb$/i],
-];
-
-export function createSite({control, fetchImpl = globalThis.fetch, repo = 'CodeWithRoni/karvio', now = () => Date.now()}) {
-  let page = null, apps = null, appsAt = 0, appsLoading = null;
+export function createSite({control, now = () => Date.now()}) {
+  let page = null;
   const assetCache = new Map();
   const tries = new Map(); // ip → {n, until}: 5 trial requests an hour from one address
-  const releasesPage = `https://github.com/${repo}/releases/latest`;
-
-  async function latestApps() {
-    const fresh = apps && now() - appsAt < (apps.ok ? 30 : 5) * 60000;
-    if (fresh) return apps;
-    appsLoading ||= (async () => {
-      try {
-        const r = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, {headers: {Accept: 'application/vnd.github+json', 'User-Agent': 'karvio-site'}, signal: AbortSignal.timeout(8000)});
-        if (!r.ok) throw new Error('GitHub ' + r.status);
-        const rel = await r.json();
-        const links = {};
-        for (const a of rel.assets || []) for (const [key, re] of APP_FILES) if (!links[key] && re.test(a.name)) links[key] = {url: a.browser_download_url, size: a.size};
-        apps = {ok: true, version: String(rel.tag_name || '').replace(/^v/, ''), links, page: rel.html_url || releasesPage};
-      } catch (e) {
-        // Keep the last good answer; without one the buttons open the releases page.
-        apps = apps?.ok ? {...apps, stale: true} : {ok: false, version: '', links: {}, page: releasesPage};
-        if (!apps.ok) console.error('Latest release lookup failed', e.message);
-      }
-      appsAt = now();
-      return apps;
-    })().finally(() => { appsLoading = null; });
-    return appsLoading;
-  }
-
   async function handle(request) {
     const url = new URL(request.url), path = url.pathname;
     if (request.method === 'GET' && (path === '/' || path === '/index.html')) {
@@ -67,8 +37,8 @@ export function createSite({control, fetchImpl = globalThis.fetch, repo = 'CodeW
       return new Response(assetCache.get(rel), {headers: {'Content-Type': ASSET_TYPES[rel.slice(rel.lastIndexOf('.'))], 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff'}});
     }
     if (request.method === 'GET' && path === '/site/info') {
-      const [offer, app] = await Promise.all([billing.publicOffer(control), latestApps()]);
-      return json(200, {ok: true, data: {...offer, apps: app}}, {'Cache-Control': 'public, max-age=60'});
+      // The apps are handed out by Karvio support, so there are no download links here.
+      return json(200, {ok: true, data: await billing.publicOffer(control)}, {'Cache-Control': 'public, max-age=60'});
     }
     if (request.method === 'GET' && path === '/site/shop') {
       const name = String(url.searchParams.get('name') || '').trim().toLowerCase();
@@ -102,5 +72,5 @@ export function createSite({control, fetchImpl = globalThis.fetch, repo = 'CodeW
     }
     return json(404, {ok: false, error: 'not_found'});
   }
-  return {handle, latestApps};
+  return {handle};
 }

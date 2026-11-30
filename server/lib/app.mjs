@@ -23,7 +23,7 @@ const json = (status, data) => new Response(JSON.stringify(data), {status, heade
  *  tick(date)                   runs due cron jobs and queued calls of every active shop (call once a minute)
  *  close()                      waits for background work and closes every pool
  */
-export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3, releasesRepo = 'CodeWithRoni/karvio', warmCertificates = false, backupDir, dumpImpl}) {
+export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3, warmCertificates = false, backupDir, dumpImpl}) {
   const base = String(baseDomain || '').toLowerCase();
   const tenants = new Map(); // subdomain → tenant
   const pending = new Set();
@@ -36,7 +36,7 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
     closeShop: async sub => { const t = tenants.get(sub); tenants.delete(sub); shops.delete(sub); if (t) await t.pool.end().catch(() => {}); },
     backupDir, dumpImpl});
 
-  const site = createSite({control, fetchImpl, repo: releasesRepo});
+  const site = createSite({control});
 
   async function loadShops(force = false) {
     if (!force && Date.now() - loadedAt < 30000) return shops;

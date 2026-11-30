@@ -1,5 +1,5 @@
-// The public website (server/site): the page, plans and trial length from the admin panel, the latest app
-// downloads, free-trial requests (and the admin side of them) and "Go to my shop" — against a real PostgreSQL.
+// The public website (server/site): the page, plans and trial length from the admin panel, the app list
+// (no downloads: Karvio support hands the apps out), free-trial requests (and the admin side of them) and "Go to my shop" — against a real PostgreSQL.
 // Skips like admin-panel.mjs when there is none.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -20,20 +20,8 @@ const BASE = 'karvio.test', ADMIN = `admin.${BASE}`, USER = `site${run}`, PW = '
 const SUB = `t${run}`, SUB2 = `u${run}`, OPENED = `o${run}`;
 await initControl(control);
 
-// GitHub's "latest release" answer, as far as the website needs it.
-let githubCalls = 0, githubDown = false;
-const fakeFetch = async url => {
-  if (String(url).startsWith('https://api.github.com/repos/test/karvio/releases/latest')) {
-    githubCalls++;
-    if (githubDown) return new Response('{}', {status: 503});
-    return Response.json({tag_name: 'v9.8.7', html_url: 'https://github.com/test/karvio/releases/tag/v9.8.7', assets: [
-      'Karvio-9.8.7-win-x64.exe', 'Karvio-9.8.7-android.apk', 'Karvio-9.8.7-ios-unsigned.ipa', 'Karvio-9.8.7-mac-arm64.dmg',
-      'Karvio-9.8.7-mac-x64.dmg', 'Karvio-9.8.7-linux-amd64.deb', 'SHA256SUMS.txt',
-    ].map(name => ({name, size: 1, browser_download_url: `https://dl.example/${name}`}))});
-  }
-  return globalThis.fetch(url);
-};
-const app = createApp({control, baseDomain: BASE, log: () => {}, fetch: fakeFetch, releasesRepo: 'test/karvio'});
+let outside = 0;
+const app = createApp({control, baseDomain: BASE, log: () => {}, fetch: async () => { outside++; return new Response('', {status: 500}); }});
 const get = (path, host = BASE) => app.handle(new Request(`https://${host}${path}`, {headers: {Host: host}}));
 let ipN = 0;
 const trial = async (body, {ip, headers = {}} = {}) => {
@@ -60,8 +48,9 @@ try {
     assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
     const html = await page.text();
     assert.match(html, /Run your whole shop from one place/);
-    for (const text of ['Lifetime free updates', 'Google Drive', 'admin@karvio.bd', '+880 1913-354321', 'wa.me/8801913354321', 'iPhone', 'Linux', 'macOS'])
+    for (const text of ['Lifetime free updates', 'Google Drive', 'admin@karvio.bd', '+880 1913-354321', 'wa.me/8801913354321', 'iPhone', 'Linux', 'macOS', 'Getting the app'])
       assert.ok(html.includes(text), 'page shows ' + text);
+    assert.ok(!/github|\.exe|\.apk|\.dmg|releases/i.test(html), 'no download links on the page');
   }
   assert.equal((await get('/assets/karvio-mark.png')).status, 200);
   assert.equal((await get('/assets/fonts/manrope-latin-400-normal.woff2')).status, 200);
@@ -77,22 +66,17 @@ try {
   assert.deepEqual(info.plans.map(p => p.code), plans.map(p => p.code));
   for (const p of info.plans) assert.equal(p.per_month, Math.round(p.price / p.months));
   assert.equal(info.trial_days, (await control.query(`select value from admin_settings where key='trial_days'`)).rows[0].value * 1);
-  assert.equal(info.apps.version, '9.8.7');
-  assert.deepEqual(Object.keys(info.apps.links).sort(), ['android', 'ios', 'linux', 'mac_arm64', 'mac_x64', 'windows']);
-  assert.equal(info.apps.links.windows.url, 'https://dl.example/Karvio-9.8.7-win-x64.exe');
-  await get('/site/info');
-  assert.equal(githubCalls, 1, 'the release is looked up once, then remembered');
-  // GitHub down: the last good answer stays; with none, the buttons open the releases page.
-  githubDown = true;
-  const cold = createApp({control, baseDomain: BASE, log: () => {}, fetch: fakeFetch, releasesRepo: 'test/karvio'});
-  const errLog = console.error; console.error = () => {};
-  const coldInfo = (await (await cold.handle(new Request(`https://${BASE}/site/info`, {headers: {Host: BASE}}))).json()).data;
-  console.error = errLog;
-  assert.equal(coldInfo.apps.ok, false);
-  assert.equal(coldInfo.apps.page, 'https://github.com/test/karvio/releases/latest');
-  assert.ok(coldInfo.plans.length, 'prices still show without GitHub');
-  await cold.close();
-  githubDown = false;
+  // App links come from the admin panel; empty ones are left out (the button then does nothing).
+  const before = await billing.appLinks(control);
+  try {
+    await billing.saveAppLinks(control, {windows: '', android: '', ios: '', mac: '', linux: ''});
+    assert.deepEqual((await (await get('/site/info')).json()).data.apps, {}, 'no links set: no download links');
+    await assert.rejects(billing.saveAppLinks(control, {windows: 'http://example.com/a.exe'}), /https/);
+    await assert.rejects(billing.saveAppLinks(control, {android: 'not a link'}), /https/);
+    await billing.saveAppLinks(control, {windows: ' https://files.example.com/Karvio.exe ', android: 'https://drive.google.com/file/d/abc/view'});
+    assert.deepEqual((await (await get('/site/info')).json()).data.apps, {windows: 'https://files.example.com/Karvio.exe', android: 'https://drive.google.com/file/d/abc/view'});
+  } finally { await billing.saveAppLinks(control, before); }
+  assert.equal(outside, 0, 'the website asks no outside service');
 
   // ---- Free-trial requests: checked, stored once, limited per address.
   assert.equal((await trial({shop_name: '', phone: '01711000000', subdomain: SUB})).error, 'name');
@@ -149,7 +133,7 @@ try {
   assert.equal(await shopQ('../etc'), false);
 
   await app.close();
-  console.log('Website: page, plans, app downloads, free-trial requests and their admin page, go to my shop passed');
+  console.log('Website: page, plans, app links from the admin panel, free-trial requests and their admin page, go to my shop passed');
 } finally {
   const db = (await control.query('select db_name from shops where subdomain=$1', [OPENED])).rows[0]?.db_name;
   await control.query('delete from payments where subdomain=$1', [OPENED]).catch(() => {});

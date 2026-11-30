@@ -134,16 +134,17 @@ input:focus{outline:2px solid var(--focus);outline-offset:1px}
 /* apps */
 .apps{display:grid;gap:14px;grid-template-columns:repeat(5,minmax(0,1fr))}
 .app{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:22px 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);text-decoration:none;font:inherit;cursor:pointer}
-.app:hover{border-color:var(--aqua)}
+button.app:hover,a.app:hover{border-color:var(--aqua)}
+a.app .get{font-style:normal;font-size:12px;font-weight:700;color:var(--fiber-ink);background:var(--fiber);border-radius:99px;padding:2px 10px;margin-top:2px}
+div.app{cursor:default}
 .app .icon{width:30px;height:30px;color:var(--aqua)}
 .app b{font-size:16px}
 .app span{font-size:13px;color:var(--muted)}
-.app .split2{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
-.app .split2 a{font-size:13px;font-weight:700;padding:4px 9px;border-radius:8px;border:1px solid var(--line);text-decoration:none;color:var(--text)}
-.app .split2 a:hover{border-color:var(--aqua)}
 .help{margin-top:16px;padding:18px 22px}
 .help ol{margin:8px 0 0;padding-left:20px;color:var(--muted)}
 .help ol li{margin:4px 0}
+.getapp{margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:16px 20px}
+.getapp p{color:var(--muted);font-size:15px}
 /* footer */
 footer{background:var(--deep);border-top:1px solid var(--line);padding:46px 0 30px}
 footer .cols{display:flex;justify-content:space-between;gap:30px;flex-wrap:wrap}
@@ -313,13 +314,13 @@ footer .copy{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);f
 
  <section id="download">
   <div class="wrap">
-   <div class="sec-head"><span class="kicker" data-t="dl_kicker">Download</span><h2 data-t="dl_title">Get the apps</h2><p id="dlLead" data-t="dl_lead">Install Karvio on your computer and phone. Sign in with your shop's address.</p></div>
+   <div class="sec-head"><span class="kicker" data-t="dl_kicker">Download</span><h2 data-t="dl_title">Get the apps</h2><p data-t="dl_lead">Karvio runs on your computer and phone. Sign in with your shop's address.</p></div>
    <div class="apps">
-    <a class="app" id="appWin" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l7-1v7H3zM12 4.2l9-1.2v8.5h-9zM3 12.5h7v7l-7-1zM12 12.5h9V21l-9-1.2z"/></svg><b>Windows</b><span data-t="win_d">Windows 10 and 11</span></a>
-    <a class="app" id="appAndroid" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M8 9a4 4 0 0 1 8 0M8 4l1.5 2M16 4l-1.5 2M9.5 13v.01M14.5 13v.01"/></svg><b>Android</b><span data-t="and_d">Phones and tablets</span></a>
+    <div class="app" data-app="windows"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l7-1v7H3zM12 4.2l9-1.2v8.5h-9zM3 12.5h7v7l-7-1zM12 12.5h9V21l-9-1.2z"/></svg><b>Windows</b><span data-t="win_d">Windows 10 and 11</span></div>
+    <div class="app" data-app="android"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M8 9a4 4 0 0 1 8 0M8 4l1.5 2M16 4l-1.5 2M9.5 13v.01M14.5 13v.01"/></svg><b>Android</b><span data-t="and_d">Phones and tablets</span></div>
     <button type="button" class="app" id="appIos"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg><b>iPhone / iPad</b><span data-t="ios_d">Add to Home Screen</span></button>
-    <div class="app"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg><b>macOS</b><span class="split2"><a id="appMacArm" href="#" data-t="mac_arm">Apple chip</a><a id="appMacX64" href="#" data-t="mac_intel">Intel</a></span></div>
-    <a class="app" id="appLinux" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg><b>Linux</b><span data-t="lin_d">Ubuntu, Debian (.deb)</span></a>
+    <div class="app" data-app="mac"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg><b>macOS</b><span data-t="mac_d">Apple chip and Intel</span></div>
+    <div class="app" data-app="linux"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg><b>Linux</b><span data-t="lin_d">Ubuntu, Debian (.deb)</span></div>
    </div>
    <div class="card help" id="iosHelp" hidden>
     <h3 data-t="ios_title">Karvio on iPhone and iPad</h3>
@@ -329,6 +330,8 @@ footer .copy{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);f
      <li data-t="ios_3">Karvio now opens from your home screen like an app.</li>
     </ol>
    </div>
+   <div class="card getapp"><div><b data-t="get_title">Getting the app</b><p data-t="get_text">We install it for you, or send it to you. Call or WhatsApp us.</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="tel:+8801913354321"><span data-t="call">Call</span></a><a class="btn primary" href="https://wa.me/8801913354321" target="_blank" rel="noopener">WhatsApp</a></div></div>
    <p class="muted small" style="margin-top:16px" data-t="mac_note">On a Mac, the first time you open Karvio: right-click the app and choose Open.</p>
   </div>
  </section>
@@ -381,8 +384,8 @@ const BN = {
  e_name:'দোকানের নাম লিখুন',e_phone:'সঠিক মোবাইল নম্বর লিখুন, যেমন 01XXXXXXXXX',e_address:'ঠিকানা: ছোট হাতের ইংরেজি অক্ষর, সংখ্যা আর ড্যাশ (www, admin চলবে না)',e_taken:'এই ঠিকানায় আগেই একটি দোকান আছে। অন্য ঠিকানা দিন।',e_too_many:'অনেকবার চেষ্টা হয়েছে। এক ঘণ্টা পরে আবার চেষ্টা করুন, অথবা কল করুন।',e_net:'পাঠানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।',
  go_title:'আমার দোকানে যান',go_lead:'আগে থেকেই Karvio ব্যবহার করছেন? দোকানের ঠিকানা লিখুন।',go_label:'দোকানের ঠিকানা',go_btn:'যান',go_empty:'দোকানের ঠিকানা লিখুন',go_none:'এই নামে কোনো দোকান পাওয়া যায়নি। বানান দেখুন।',
  q_title:'কোনো প্রশ্ন?',q_lead:'কল বা WhatsApp করুন। Karvio দেখিয়ে দিতে পেরে আমরা খুশি হব।',call:'কল করুন',
- dl_kicker:'ডাউনলোড',dl_title:'অ্যাপ নিন',dl_lead:'কম্পিউটার আর মোবাইলে Karvio ইনস্টল করুন। দোকানের ঠিকানা দিয়ে লগইন করুন।',dl_ver:'ভার্সন {v} · কম্পিউটার আর মোবাইলে Karvio ইনস্টল করুন, তারপর দোকানের ঠিকানা দিয়ে লগইন করুন।',
- win_d:'Windows 10 আর 11',and_d:'ফোন আর ট্যাবলেট',ios_d:'Home Screen-এ যোগ করুন',mac_arm:'Apple চিপ',mac_intel:'Intel',lin_d:'Ubuntu, Debian (.deb)',
+ dl_kicker:'ডাউনলোড',dl_btn:'ডাউনলোড',dl_title:'অ্যাপ নিন',dl_lead:'Karvio কম্পিউটার আর মোবাইলে চলে। দোকানের ঠিকানা দিয়ে লগইন করুন।',get_title:'অ্যাপ কীভাবে পাবেন',get_text:'আমরা ইনস্টল করে দিই, অথবা আপনাকে পাঠিয়ে দিই। কল বা WhatsApp করুন।',mac_d:'Apple চিপ আর Intel',
+ win_d:'Windows 10 আর 11',and_d:'ফোন আর ট্যাবলেট',ios_d:'Home Screen-এ যোগ করুন',lin_d:'Ubuntu, Debian (.deb)',
  ios_title:'iPhone আর iPad-এ Karvio',ios_1:'Safari-তে আপনার দোকানের ঠিকানা (yourshop.karvio.bd) খুলুন।',ios_2:'Share বাটন চাপুন, তারপর “Add to Home Screen”।',ios_3:'এখন Home Screen থেকে Karvio অ্যাপের মতোই খুলবে।',
  mac_note:'Mac-এ প্রথমবার খোলার সময়: অ্যাপে right-click করে Open বেছে নিন।',
  foot_about:'বাংলাদেশের কম্পিউটার আর ইলেকট্রনিক্স দোকানের জন্য দোকান পরিচালনার সফটওয়্যার।',foot_made:'বাংলাদেশে তৈরি',
@@ -395,7 +398,6 @@ const EN = {
  price_fail:'Prices could not be loaded right now. Call or WhatsApp us.',f_send:'Request free trial',sending:'Sending…',
  e_name:'Enter your shop name',e_phone:'Enter a valid mobile number, like 01XXXXXXXXX',e_address:'Address: lower-case English letters, numbers and dashes (not www or admin)',e_taken:'There is already a shop at this address. Choose another.',e_too_many:'Too many tries. Try again in an hour, or call us.',e_net:'Could not send. Check the internet and try again.',
  go_empty:'Type your shop’s address',go_none:'No shop with this name. Check the spelling.',go_label:'Shop address',
- dl_ver:'Version {v} · Install Karvio on your computer and phone, then sign in with your shop’s address.',
 };
 const original = new Map();
 document.querySelectorAll('[data-t]').forEach(el => original.set(el, el.innerHTML));
@@ -429,7 +431,6 @@ function applyText() {
   const monthly = info?.plans?.find(p => p.months === 1);
   const from = monthly ? monthly.price : info?.plans?.length ? Math.min(...info.plans.map(p => p.per_month)) : 0;
   if (from) $('#heroNote').innerHTML = t('hero_note_from', {d: trialDays(), p: esc(tk(from))});
-  if (info?.apps?.version) $('#dlLead').textContent = t('dl_ver', {v: info.apps.version});
   document.querySelectorAll('.base').forEach(el => { el.textContent = '.' + base; });
   renderPlans();
 }
@@ -452,18 +453,30 @@ function renderPlans() {
   }).join('');
 }
 
-function setApps() {
-  const a = info?.apps || {}, links = a.links || {}, page = a.page || 'https://github.com/CodeWithRoni/karvio/releases/latest';
-  const set = (id, key) => { const el = $(id); el.href = links[key]?.url || page; if (!links[key]) { el.target = '_blank'; el.rel = 'noopener'; } };
-  set('#appWin', 'windows'); set('#appAndroid', 'android'); set('#appMacArm', 'mac_arm64'); set('#appMacX64', 'mac_x64'); set('#appLinux', 'linux');
-}
 
 /* language, theme, menu */
 $('#langBtn').onclick = () => { lang = lang === 'bn' ? 'en' : 'bn'; store.set('karvio_site_lang', lang); applyText(); };
 $('#themeBtn').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; store.set('karvio_site_theme', theme); applyText(); };
 $('#menuBtn').onclick = () => { const open = $('#nav').classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', String(open)); };
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) { $('#nav').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); } });
-$('#appIos').onclick = () => { const h = $('#iosHelp'); h.hidden = !h.hidden; if (!h.hidden) h.scrollIntoView({block: 'nearest'}); };
+$('#appIos').onclick = () => {
+  const link = info?.apps?.ios;
+  if (link) { window.open(link, '_blank', 'noopener'); return; }
+  const h = $('#iosHelp'); h.hidden = !h.hidden; if (!h.hidden) h.scrollIntoView({block: 'nearest'});
+};
+/* App links set in the admin panel: those cards become links (the same elements move in, so the language switch still works). */
+function setApps() {
+  const links = info?.apps || {};
+  document.querySelectorAll('div.app[data-app]').forEach(card => {
+    const url = links[card.dataset.app];
+    if (!url) return;
+    const a = document.createElement('a');
+    a.className = 'app'; a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.dataset.app = card.dataset.app;
+    while (card.firstChild) a.appendChild(card.firstChild);
+    const mark = document.createElement('em'); mark.className = 'get'; mark.dataset.t = 'dl_btn'; mark.textContent = 'Download'; original.set(mark, mark.innerHTML); a.appendChild(mark);
+    card.replaceWith(a);
+  });
+}
 $('#year').textContent = new Date().getFullYear();
 
 /* free-trial form */
@@ -503,8 +516,8 @@ $('#goForm').onsubmit = async e => {
 };
 
 applyText();
-fetch('/site/info').then(r => r.json()).then(j => { info = j.ok ? j.data : {plans: [], trial_days: 7, apps: {}}; setApps(); applyText(); })
-  .catch(() => { info = {plans: [], trial_days: 7, apps: {}}; setApps(); applyText(); });
+fetch('/site/info').then(r => r.json()).then(j => { info = j.ok ? j.data : {plans: [], trial_days: 7}; setApps(); applyText(); })
+  .catch(() => { info = {plans: [], trial_days: 7}; applyText(); });
 </script>
 </body>
 </html>
