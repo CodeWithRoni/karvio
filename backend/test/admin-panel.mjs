@@ -21,7 +21,20 @@ await initControl(control);
 await initControl(control); // twice: every step is safe to repeat
 // A fake SMS gateway: records what it was asked to send.
 const smsSent = [];
-const fakeFetch = async (url) => { const u = new URL(url); if (u.hostname === 'sms.example.com') { smsSent.push(Object.fromEntries(u.searchParams)); return new Response(u.searchParams.get('contacts') === '8801700000009' ? '1007' : 'SMS SUBMITTED'); } return globalThis.fetch(url); };
+// A fake OneCodeSoft (Bulk SMS API v3): POST JSON with a bearer key; HTTP 200 with status "error" when it fails.
+const ocsCalls = [];
+const ocsFetch = async (u, init = {}) => {
+  const auth = init.headers?.Authorization || '';
+  ocsCalls.push({path: u.pathname, method: init.method, auth, type: init.headers?.['Content-Type'], body: init.body ? JSON.parse(init.body) : null});
+  if (auth !== 'Bearer ocs-key-1') return Response.json({status: 'error', message: 'Unauthenticated.'}, {status: 401});
+  if (u.pathname === '/api/v3/balance') return Response.json({status: 'success', data: {balance: '120.50', estimate_sms: 344}});
+  if (u.pathname !== '/api/v3/send-sms') return new Response('not found', {status: 404});
+  const b = JSON.parse(init.body);
+  if (b.number === '8801700000009') return Response.json({status: 'error', message: 'Insufficient balance. Required 0.70, available 0.35.'});
+  if (b.number === '8801700000008') return Response.json({status: 'success', data: {results: [{to: b.number, status: 'blocked'}]}});
+  return Response.json({status: 'success', message: 'SMS request processed.', data: {results: [{to: b.number, status: 'sent'}]}});
+};
+const fakeFetch = async (url, init) => { const u = new URL(url); if (u.hostname === 'sms-ocs.example.com') return ocsFetch(u, init); if (u.hostname === 'sms.example.com') { smsSent.push(Object.fromEntries(u.searchParams)); return new Response(u.searchParams.get('contacts') === '8801700000009' ? '1007' : 'SMS SUBMITTED'); } return globalThis.fetch(url); };
 const app = createApp({control, baseDomain: BASE, log: () => {}, fetch: fakeFetch});
 const {codeAt, stepOf} = await import('../../server/lib/totp.mjs');
 const {smsNumber, parseDays, fill} = await import('../../server/lib/reminders.mjs');
@@ -222,7 +235,7 @@ try {
   await assert.rejects(admin('sms.save', {settings: {sms_url: 'https://sms.example.com/?m={message}'}}), /\{number\}/);
   await assert.rejects(admin('sms.save', {settings: {sms_days: '7, x'}}), /Days before/);
   await assert.rejects(admin('sms.save', {settings: {sms_send_hour: 24}}), /0 to 23/);
-  let sm = await admin('sms.save', {settings: {sms_enabled: true, sms_days: '3, 1', sms_url: 'https://sms.example.com/api?api_key={api_key}&contacts={number}&senderid={sender_id}&msg={message}&type={sms_type}', sms_api_key: 'secret-key-1', sms_sender_id: 'KARVIO'}});
+  let sm = await admin('sms.save', {settings: {sms_enabled: true, sms_days: '3, 1', sms_provider: 'url', sms_number_format: 'intl', sms_url: 'https://sms.example.com/api?api_key={api_key}&contacts={number}&senderid={sender_id}&msg={message}&type={sms_type}', sms_api_key: 'secret-key-1', sms_sender_id: 'KARVIO'}});
   assert.equal(sm.sms_api_key_set, true); assert.equal(sm.sms_days, '3,1'); assert.ok(!JSON.stringify(sm).includes('secret-key-1'), 'the API key never goes back to the page');
   sm = await admin('sms.save', {settings: {sms_api_key: ''}});
   assert.equal(sm.sms_api_key_set, true, 'an empty key keeps the saved one');
@@ -249,6 +262,28 @@ try {
   assert.equal((await runReminders(control, {now: new Date(`${today}T02:00:00Z`), fetchImpl: fakeFetch})).skipped, 'too early', '08:00 in Dhaka');
   assert.ok((await runReminders(control, {now: new Date(`${today}T05:00:00Z`), fetchImpl: fakeFetch})).sent.some(r => r.subdomain === SHOP));
   assert.equal((await runReminders(control, {now: new Date(`${today}T06:00:00Z`), fetchImpl: fakeFetch})).skipped, 'done today');
+  // OneCodeSoft (Bulk SMS API v3): POST JSON, the key as a bearer token, numbers as 8801XXXXXXXXX.
+  assert.equal((await admin('sms.balance')).error, 'Balance is only available for OneCodeSoft');
+  await assert.rejects(admin('sms.save', {settings: {sms_provider: 'onecodesoft', sms_ocs_base: 'http://sms-ocs.example.com/api'}}), /https/);
+  sm = await admin('sms.save', {settings: {sms_provider: 'onecodesoft', sms_ocs_base: 'https://sms-ocs.example.com/api/v3/send-sms/', sms_api_key: 'ocs-key-1', sms_sender_id: '', sms_number_format: 'local'}});
+  assert.equal(sm.sms_provider, 'onecodesoft'); assert.equal(sm.sms_ocs_base, 'https://sms-ocs.example.com/api', 'a pasted endpoint becomes the base URL');
+  assert.ok(!JSON.stringify(sm).includes('ocs-key-1'));
+  test = await admin('sms.test', {phone: '01711 000000', message: 'হ্যালো'});
+  assert.equal(test.status, 'sent');
+  assert.deepEqual(ocsCalls.at(-1), {path: '/api/v3/send-sms', method: 'POST', auth: 'Bearer ocs-key-1', type: 'application/json', body: {number: '8801711000000', message: 'হ্যালো'}}, 'no senderid when empty; always 880 numbers');
+  await admin('sms.save', {settings: {sms_sender_id: 'KARVIO'}});
+  await admin('sms.test', {phone: '01711000000', message: 'x'});
+  assert.equal(ocsCalls.at(-1).body.senderid, 'KARVIO');
+  test = await admin('sms.test', {phone: '01700000009'});
+  assert.equal(test.status, 'failed', 'HTTP 200 with status "error" is a failure'); assert.match(test.response, /Insufficient balance/);
+  assert.equal((await admin('sms.test', {phone: '01700000008'})).status, 'failed', 'a blocked number is a failure');
+  assert.deepEqual(await admin('sms.balance'), {balance: 120.5, estimate_sms: 344});
+  await admin('sms.save', {settings: {sms_api_key: 'wrong-key'}});
+  assert.equal((await admin('sms.test', {phone: '01711000000'})).status, 'failed', 'a wrong key fails');
+  assert.match((await admin('sms.balance')).error, /Unauthenticated/);
+  await admin('sms.save', {settings: {sms_provider: 'url', sms_api_key: 'secret-key-1', sms_number_format: 'intl'}});
+  assert.equal((await admin('sms.test', {phone: '01711000000', message: 'back'})).status, 'sent');
+  assert.equal(smsSent.at(-1).msg, 'back', 'switching back uses the GET link again');
   await admin('sms.save', {settings: {sms_enabled: false}});
   assert.equal((await admin('sms.run')).skipped, 'off');
 
@@ -313,7 +348,7 @@ try {
   await admin('logout');
   await assert.rejects(admin('overview'), e => e.status === 401);
   await app.close();
-  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders, auto-pause and resume, no-end-date shops (also from the start), adding and removing plans, server status passed');
+  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders (GET link and OneCodeSoft, balance), auto-pause and resume, no-end-date shops (also from the start), adding and removing plans, server status passed');
 } finally {
   for (const sub of [SHOP, SHOP2, SHOP3]) {
     const db = (await control.query('select db_name from shops where subdomain=$1', [sub])).rows[0]?.db_name;

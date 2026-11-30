@@ -5,7 +5,7 @@ import {createPool} from './db.mjs';
 import {createShop, newSetupKey, setSetupKey, validSubdomain} from './shops.mjs';
 import * as billing from './billing.mjs';
 import {serverStatus, diskBackups, shopUsage, allDrive} from './insights.mjs';
-import {sendSms, runReminders, reminderText} from './reminders.mjs';
+import {sendSms, runReminders, reminderText, ocsBalance} from './reminders.mjs';
 import {newSecret, otpauthUrl} from './totp.mjs';
 import {xlsx} from './xlsx.mjs';
 import QRCode from 'qrcode';
@@ -79,6 +79,7 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         return {message: reminderText({...s, sms_template: body.template || s.sms_template}, {name: 'Star Computer', subdomain: 'starcomputer', paid_until: new Date(Date.now() + 3 * 864e5 + 6 * 3600e3).toISOString().slice(0, 10)}, plan, 3)};
       }
       case 'sms.run': return runReminders(control, {fetchImpl, force: true});
+      case 'sms.balance': return ocsBalance(await billing.textSettings(control), {fetchImpl});
       case 'totp.status': return billing.totpStatus(control, who);
       case 'totp.begin': {
         const secret = newSecret();

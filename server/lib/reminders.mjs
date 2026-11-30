@@ -1,8 +1,8 @@
 // SMS to shop owners before their Karvio subscription ends. Once a day (after `sms_send_hour`, Bangladesh time)
 // every active shop with an owner phone whose paid-until date is exactly one of `sms_days` away gets one SMS.
 // Each (shop, paid-until date, days) is sent at most once, so a restart or a second server never repeats it.
-// The gateway is set in the admin panel the same way as in Karvio's own SMS settings: a URL with {api_key},
-// {sender_id}, {number}, {message} and {sms_type}, called with GET.
+// The gateway is set in the admin panel: either a URL with {api_key}, {sender_id}, {number}, {message} and
+// {sms_type}, called with GET (BulkSMSBD, MRAM…), or OneCodeSoft's Bulk SMS API v3 (POST JSON, bearer key).
 import {createEngine} from '../../supabase/functions/karvio-api/engine.mjs';
 import {textSettings} from './billing.mjs';
 
@@ -35,10 +35,49 @@ function safeGatewayUrl(raw) {
   return url;
 }
 
+const isOcs = s => s.sms_provider === 'onecodesoft';
+const ocsUrl = (s, path) => safeGatewayUrl(String(s.sms_ocs_base || '').replace(/\/+$/, '') + path);
+const ocsHeaders = s => ({Authorization: 'Bearer ' + (s.sms_api_key || ''), Accept: 'application/json'});
+
+/** OneCodeSoft Bulk SMS API v3: POST <base>/v3/send-sms, JSON {number, message, senderid}, the key as a bearer token. */
+async function sendOcs(settings, number, message, fetchImpl) {
+  if (!settings.sms_ocs_base) return {status: 'skipped', response: 'No OneCodeSoft base URL set'};
+  if (!settings.sms_api_key) return {status: 'skipped', response: 'No API key set'};
+  let url;
+  try { url = ocsUrl(settings, '/v3/send-sms'); } catch (e) { return {status: 'failed', response: e.message}; }
+  const body = {number, message, ...(String(settings.sms_sender_id || '').trim() ? {senderid: String(settings.sms_sender_id).trim()} : {})};
+  try {
+    const res = await fetchImpl(url, {method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: {...ocsHeaders(settings), 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const text = (await res.text()).slice(0, 300);
+    return {status: !res.ok || replyFailed(text) ? 'failed' : 'sent', response: text};
+  } catch (e) {
+    return {status: 'unknown', response: 'No answer from the gateway: ' + String(e.message || e).slice(0, 150)};
+  }
+}
+
+/** OneCodeSoft account balance: {balance, estimate_sms} or {error}. */
+export async function ocsBalance(settings, {fetchImpl = globalThis.fetch} = {}) {
+  if (!isOcs(settings)) return {error: 'Balance is only available for OneCodeSoft'};
+  if (!settings.sms_ocs_base || !settings.sms_api_key) return {error: 'Save the OneCodeSoft base URL and API key first'};
+  try {
+    const res = await fetchImpl(ocsUrl(settings, '/v3/balance'), {method: 'GET', redirect: 'error', signal: AbortSignal.timeout(12000), headers: ocsHeaders(settings)});
+    const text = await res.text();
+    let j = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+    if (res.ok && j && String(j.status).toLowerCase() !== 'error' && j.data && j.data.balance !== undefined)
+      return {balance: Number(j.data.balance), estimate_sms: j.data.estimate_sms === undefined ? null : Number(j.data.estimate_sms)};
+    return {error: String(j?.message || `The gateway answered ${res.status}`).slice(0, 200)};
+  } catch (e) {
+    return {error: 'No answer from the gateway: ' + String(e.message || e).slice(0, 150)};
+  }
+}
+
 /** Send one SMS through the admin's gateway. {status: sent|failed|unknown, response}. */
 export async function sendSms(settings, phone, message, {fetchImpl = globalThis.fetch} = {}) {
-  const number = smsNumber(phone, settings.sms_number_format || 'intl');
+  // OneCodeSoft wants 8801XXXXXXXXX.
+  const number = smsNumber(phone, isOcs(settings) ? 'intl' : settings.sms_number_format || 'intl');
   if (!number) return {status: 'skipped', response: 'Not a Bangladeshi mobile number'};
+  if (isOcs(settings)) return sendOcs(settings, number, message, fetchImpl);
   if (!settings.sms_url) return {status: 'skipped', response: 'No SMS gateway set'};
   const vars = {api_key: settings.sms_api_key || '', sender_id: settings.sms_sender_id || '', number, message,
     sms_type: /[^\x00-\x7f]/.test(message) ? 'unicode' : 'text'};

@@ -54,7 +54,7 @@ alter table admins add column if not exists totp_enabled boolean not null defaul
 alter table admins add column if not exists totp_last_step bigint not null default -1;
 insert into admin_settings values ('sms_enabled','0'),('sms_days','7,3,1'),('sms_url',''),('sms_api_key',''),('sms_sender_id',''),
  ('sms_number_format','intl'),('sms_template','{shop}: your Karvio subscription ends on {date}. Please pay {amount} to keep using Karvio. Thank you.'),
- ('sms_send_hour','10'),('sms_last_run','')
+ ('sms_send_hour','10'),('sms_last_run',''),('sms_provider','url'),('sms_ocs_base','')
 on conflict (key) do nothing;
 create table if not exists sms_reminders(
  id bigserial primary key,
@@ -399,6 +399,13 @@ export async function saveTextSettings(control, input = {}) {
     if (!days.length || days.some(n => !Number.isInteger(n) || n < 0 || n > 60)) throw new Error('Days before: whole numbers 0-60, separated by commas (e.g. 7, 3, 1)');
     await set('sms_days', days.sort((a, b) => b - a).join(','));
   }
+  if (input.sms_provider !== undefined) await set('sms_provider', input.sms_provider === 'onecodesoft' ? 'onecodesoft' : 'url');
+  if (input.sms_ocs_base !== undefined) {
+    // OneCodeSoft: the base URL from its dashboard (Dashboard › API), e.g. https://sms.ocs-api.top/api
+    const b = String(input.sms_ocs_base).trim().replace(/\/+$/, '').replace(/\/v3(\/(send-sms|balance))?$/i, '');
+    if (b && (!/^https:\/\/[^\s{}]+$/i.test(b) || b.length > 300)) throw new Error('OneCodeSoft base URL must start with https://');
+    await set('sms_ocs_base', b);
+  }
   if (input.sms_url !== undefined) {
     const u = String(input.sms_url).trim();
     if (u && (!/^https:\/\/[^\s]+$/i.test(u) || u.length > 600)) throw new Error('Gateway URL must start with https://');
@@ -423,7 +430,8 @@ export async function saveTextSettings(control, input = {}) {
 }
 export async function publicTextSettings(control) {
   const s = await textSettings(control);
-  return {sms_enabled: s.sms_enabled === '1', sms_days: s.sms_days, sms_url: s.sms_url, sms_api_key_set: !!s.sms_api_key,
+  return {sms_enabled: s.sms_enabled === '1', sms_days: s.sms_days, sms_provider: s.sms_provider === 'onecodesoft' ? 'onecodesoft' : 'url', sms_ocs_base: s.sms_ocs_base || '',
+    sms_url: s.sms_url, sms_api_key_set: !!s.sms_api_key,
     sms_sender_id: s.sms_sender_id, sms_number_format: s.sms_number_format, sms_template: s.sms_template,
     sms_send_hour: Number(s.sms_send_hour || 10), sms_last_run: s.sms_last_run || ''};
 }
