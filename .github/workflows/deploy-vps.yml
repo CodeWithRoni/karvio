@@ -1,5 +1,5 @@
 name: Deploy to VPS
-# Sends a tested version to the Karvio VPS (every shop at <shop>.karvio.com.bd). Nothing reaches the VPS on its own:
+# Sends a tested version to the Karvio VPS (every shop at <shop>.karvio.bd). Nothing reaches the VPS on its own:
 # GitHub → Actions → "Deploy to VPS" → Run workflow. Leave "commit" empty for the newest main that passed
 # "Deploy Karvio to GitHub Pages" (the tests and the Supabase/GitHub Pages check), or give a commit that passed it.
 # The VPS copies every shop database first, then updates (server/deploy/update.sh). Undo there with karvio-rollback.

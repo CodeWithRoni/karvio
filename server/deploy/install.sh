@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Karvio on a fresh Ubuntu 24.04 VPS, in one step. Run as root on the VPS:
 #   curl -fsSL https://raw.githubusercontent.com/CodeWithRoni/karvio/main/server/deploy/install.sh | bash -s -- <domain> <email>
-# e.g. ... | bash -s -- karvio.com.bd you@example.com   (the email only gets Let's Encrypt certificate notices)
+# e.g. ... | bash -s -- karvio.bd you@example.com   (the email only gets Let's Encrypt certificate notices)
 # It sets up the server (PostgreSQL, Node.js, Caddy, firewall, swap, nightly dumps), downloads Karvio from
 # GitHub, builds it and starts it. Safe to run again. Later updates: karvio-update
 set -euo pipefail
@@ -13,7 +13,7 @@ SRC=/srv/karvio-src
 
 [ "$(id -u)" = 0 ] || { echo "Run this as root (log in as root, or use sudo)."; exit 1; }
 if [ -z "$DOMAIN" ] || [ -z "$EMAIL" ]; then
-  echo "Usage: bash install.sh <domain> <email>   e.g. bash install.sh karvio.com.bd you@example.com"; exit 1
+  echo "Usage: bash install.sh <domain> <email>   e.g. bash install.sh karvio.bd you@example.com"; exit 1
 fi
 DOMAIN="$(echo "$DOMAIN" | tr 'A-Z' 'a-z')"
 echo "$DOMAIN" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || { echo "Domain looks wrong: $DOMAIN"; exit 1; }

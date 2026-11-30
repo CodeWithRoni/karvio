@@ -1,7 +1,7 @@
 {
   "name": "karvio",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.3.1",
   "author": {
     "name": "Karvio",
     "email": "CodeWithRoni@users.noreply.github.com"
@@ -154,5 +154,5 @@
     "url": "https://github.com/CodeWithRoni/karvio.git"
   },
   "desktopName": "karvio.desktop",
-  "karvioShopDomain": "karvio.com.bd"
+  "karvioShopDomain": "karvio.bd"
 }

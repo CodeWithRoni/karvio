@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # One-time setup of a fresh Ubuntu 24.04 VPS for Karvio. Run as root:
-#   KARVIO_BASE_DOMAIN=karvioerp.com KARVIO_ADMIN_EMAIL=you@example.com bash setup-ubuntu.sh
+#   KARVIO_BASE_DOMAIN=karvio.bd KARVIO_ADMIN_EMAIL=you@example.com bash setup-ubuntu.sh
 # Installs PostgreSQL 16, Node.js 22 and Caddy, adds 2 GB swap, a firewall, the karvio user,
 # the database roles and the shop list. The database password is generated here and only
 # written to /etc/karvio/karvio.env — it is never printed.
 set -euo pipefail
-: "${KARVIO_BASE_DOMAIN:?set KARVIO_BASE_DOMAIN, e.g. karvioerp.com}"
+: "${KARVIO_BASE_DOMAIN:?set KARVIO_BASE_DOMAIN, e.g. karvio.bd}"
 : "${KARVIO_ADMIN_EMAIL:?set KARVIO_ADMIN_EMAIL, used for certificate notices}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a

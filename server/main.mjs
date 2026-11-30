@@ -1,5 +1,5 @@
 // Karvio server entry point (systemd runs `node main.mjs`). Settings come from /etc/karvio/karvio.env:
-//   KARVIO_BASE_DOMAIN   e.g. karvioerp.com — shops live at <shop>.karvioerp.com
+//   KARVIO_BASE_DOMAIN   e.g. karvio.bd — shops live at <shop>.karvio.bd
 //   KARVIO_PORT          default 8787 (Caddy forwards /api here; listen on localhost only)
 //   PGHOST, PGPORT, PGUSER, PGPASSWORD   the PostgreSQL login (role "karvio")
 //   KARVIO_CONTROL_DB    default karvio_control (the shop list)
@@ -11,7 +11,7 @@ import {createApp} from './lib/app.mjs';
 
 const env = process.env;
 const baseDomain = (env.KARVIO_BASE_DOMAIN || '').trim().toLowerCase();
-if (!baseDomain && !env.KARVIO_DEV_SHOP) { console.error('Set KARVIO_BASE_DOMAIN (for example karvioerp.com)'); process.exit(1); }
+if (!baseDomain && !env.KARVIO_DEV_SHOP) { console.error('Set KARVIO_BASE_DOMAIN (for example karvio.bd)'); process.exit(1); }
 const port = Number(env.KARVIO_PORT || 8787), host = env.KARVIO_HOST || '127.0.0.1';
 const MAX_BODY = 32 * 1024 * 1024;
 

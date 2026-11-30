@@ -1,4 +1,5 @@
 # /etc/caddy/Caddyfile — HTTPS for www.karvioerp.com and every <shop>.karvioerp.com.
+# (karvioerp.com below is a placeholder: setup-ubuntu.sh and update.sh replace it with your domain, e.g. karvio.bd.)
 # Certificates come from Let's Encrypt automatically. A shop's certificate is requested the first
 # time someone opens its address, and only if the Karvio server says the shop exists.
 {

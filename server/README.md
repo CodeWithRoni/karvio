@@ -1,6 +1,6 @@
 # Karvio on your own VPS (Node.js + PostgreSQL)
 
-One VPS serves every shop. Each shop has its own address (`computerplus.karvioerp.com`) and **its own PostgreSQL
+One VPS serves every shop. Each shop has its own address (`computerplus.karvio.bd`) and **its own PostgreSQL
 database** (`karvio_shop_computerplus`); shops never share data, sign-ins or backup keys. The API code is the same
 code that runs on Supabase (`supabase/functions/karvio-api`), and the database is built from the same
 `supabase/migrations`.
@@ -24,13 +24,13 @@ What replaces Supabase pieces:
 1. DNS for the domain (DNS only, no proxy): `A  @  <VPS IP>`, `A  www  <VPS IP>`, `A  *  <VPS IP>`.
 2. Log in to the VPS as root (`ssh root@<VPS IP>`) and run:
    ```
-   curl -fsSL https://raw.githubusercontent.com/CodeWithRoni/karvio/main/server/deploy/install.sh | bash -s -- karvio.com.bd <your email>
+   curl -fsSL https://raw.githubusercontent.com/CodeWithRoni/karvio/main/server/deploy/install.sh | bash -s -- karvio.bd <your email>
    ```
    It installs PostgreSQL 16, Node.js 22, Caddy, the firewall, swap and nightly dumps, downloads Karvio from
    GitHub, builds it on the server and starts it.
 3. Create your admin sign-in: `sudo -u karvio karvio admin:password <your-name>`
 
-## Super admin panel (`https://admin.karvioerp.com`)
+## Super admin panel (`https://admin.karvio.bd`)
 
 Create your sign-in once on the server (the password is typed, never shown or saved in history):
 `sudo -u karvio karvio admin:password <name>`
@@ -49,9 +49,9 @@ From the panel: "New shop". Or on the server:
 sudo -u karvio karvio shop:create computerplus "Computer Plus"
 ```
 
-It prints a one-time **setup key**. The owner opens `https://computerplus.karvioerp.com`, chooses
+It prints a one-time **setup key**. The owner opens `https://computerplus.karvio.bd`, chooses
 "Set up", enters the key and their password. Then in Settings → Database they add their own Google keys
-for Drive backup (the redirect address shown there is `https://computerplus.karvioerp.com/api`).
+for Drive backup (the redirect address shown there is `https://computerplus.karvio.bd/api`).
 
 Other commands: `karvio shop:list`, `karvio shop:pause <shop>` (unpaid: the shop sees a paused message),
 `karvio shop:resume <shop>`, `karvio shop:setup-key <shop>`, `karvio migrate`.

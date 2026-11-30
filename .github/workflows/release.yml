@@ -3,7 +3,7 @@
 #   Windows .exe (NSIS installer) · macOS .dmg (Intel + Apple Silicon) · Linux .deb
 #   Android .apk · iOS .ipa (unsigned — sign it before installing)
 # Which server the apps use ("backend"):
-#   vps       one app for every shop: the first screen asks for the shop's address (<shop>.karvio.com.bd)
+#   vps       one app for every shop: the first screen asks for the shop's address (<shop>.karvio.bd)
 #   supabase  the shop's Supabase project, as before
 # Tag pushes use the repository variable APPS_BACKEND, or vps.
 # Android: with the secrets ANDROID_SIGNING_P12 (base64 of a PKCS#12 key, see server/deploy/android-signing-key.sh)
@@ -179,7 +179,7 @@ jobs:
           ls -la out
           NOTES_FILE="RELEASE-$VERSION.md"
           if [ ! -f "$NOTES_FILE" ]; then
-            if [ "$APPS_BACKEND" = supabase ]; then WHERE="an existing shop account"; else WHERE="your shop's Karvio address (yourshop.karvio.com.bd) and account"; fi
+            if [ "$APPS_BACKEND" = supabase ]; then WHERE="an existing shop account"; else WHERE="your shop's Karvio address (yourshop.karvio.bd) and account"; fi
             echo "Karvio $TAG — online-only installers. Internet access and $WHERE are required. iOS is unsigned; desktop apps are unsigned." > "$NOTES_FILE"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then

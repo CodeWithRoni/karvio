@@ -1,5 +1,5 @@
-// Apps for shops on the Karvio server (desktop and mobile builds with VITE_SHOP_DOMAIN, e.g. karvio.com.bd):
-// the first screen asks for the shop's address (computerplus → https://computerplus.karvio.com.bd/api).
+// Apps for shops on the Karvio server (desktop and mobile builds with VITE_SHOP_DOMAIN, e.g. karvio.bd):
+// the first screen asks for the shop's address (computerplus → https://computerplus.karvio.bd/api).
 export const SHOP_DOMAIN = (import.meta.env.VITE_SHOP_DOMAIN || '').trim().toLowerCase().replace(/^\.+|\.+$/g, '');
 export const shopApiUrl = (shop) => `https://${shop}.${SHOP_DOMAIN}/api`;
 /** The shop name in a saved address on SHOP_DOMAIN ("computerplus"), or ''. */
