@@ -44,6 +44,7 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         data.drive = await allDrive(control, shops, {connection, fresh: !!body.fresh}).catch(() => ({}));
         data.backups = await diskBackups(shops).catch(() => ({available: false}));
         data.server = await serverStatus(control).catch(() => null);
+        data.trials_new = await billing.countNewTrials(control).catch(() => 0);
         return data;
       }
       case 'shop.detail': {
@@ -101,6 +102,8 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         await billing.startSubscription(control, {subdomain, plan: body.plan, phone: body.phone, note: body.note, trial: !(Number(body.amount) > 0)});
         let payment = null;
         if (Number(body.amount) > 0) payment = await billing.recordPayment(control, {subdomain, amount: body.amount, method: body.method || 'Cash', plan: body.plan, by: who});
+        // Opened from a website trial request: that request is now done.
+        if (body.trial_id) await billing.setTrialStatus(control, body.trial_id, 'done', who).catch(() => {});
         onShopsChanged();
         return {subdomain, setup_key: shop.setupKey, paid_until: payment?.paid_until};
       }
@@ -120,6 +123,8 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         if (r.resumed) onShopsChanged();
         return r;
       }
+      case 'trials.list': return billing.trialRequests(control, {status: body.status || 'new'});
+      case 'trials.set': await billing.setTrialStatus(control, body.id, String(body.status || ''), who); return {};
       case 'plans.save': await billing.savePlans(control, body.plans); return {};
       case 'settings.save': await billing.saveSettings(control, body.settings || {}); return {};
       default: throw new Error('Unknown action');

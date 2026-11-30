@@ -8,6 +8,7 @@ import {keyResolver} from '../../supabase/functions/karvio-api/backupCrypto.mjs'
 import {createPool, rpcFor} from './db.mjs';
 import {parseCron} from './cron.mjs';
 import {createAdmin} from './admin.mjs';
+import {createSite} from './site.mjs';
 import {pauseExpired, subscriptionOf} from './billing.mjs';
 import {runReminders} from './reminders.mjs';
 
@@ -20,13 +21,15 @@ const json = (status, data) => new Response(JSON.stringify(data), {status, heade
  *  tick(date)                   runs due cron jobs and queued calls of every active shop (call once a minute)
  *  close()                      waits for background work and closes every pool
  */
-export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3}) {
+export function createApp({control, connection = {}, baseDomain, backupKeyEnv = '', fetch: fetchImpl = globalThis.fetch, devShop = '', log = logRequest, scheme = 'https', poolSize = 3, releasesRepo = 'CodeWithRoni/karvio'}) {
   const base = String(baseDomain || '').toLowerCase();
   const tenants = new Map(); // subdomain → tenant
   const pending = new Set();
   const track = work => { const p = Promise.resolve(work).catch(e => console.error('Background work failed', e?.message)); pending.add(p); p.finally(() => pending.delete(p)); return p; };
   let shops = new Map(), loadedAt = 0, loading = null;
   const admin = createAdmin({control, connection, secure: scheme === 'https', fetchImpl, onShopsChanged: () => { loadedAt = 0; }});
+
+  const site = createSite({control, fetchImpl, repo: releasesRepo});
 
   async function loadShops(force = false) {
     if (!force && Date.now() - loadedAt < 30000) return shops;
@@ -76,6 +79,9 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
       const sub = subdomainOf(domain);
       return sub && (await loadShops()).has(sub) ? json(200, {ok: true}) : json(404, {ok: false});
     }
+    const host = String(request.headers.get('host') || url.host).toLowerCase().replace(/:\d+$/, '');
+    // The public website (karvio.bd; Caddy sends www.karvio.bd there).
+    if (base && (host === base || host === 'www.' + base)) return site.handle(request);
     const sub = subdomainOf(request.headers.get('host') || url.host);
     if (sub === 'admin') return admin.handle(request);
     // The shop's own users see "renew soon" from this; it says nothing beyond the dates.
@@ -148,5 +154,5 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
     await Promise.allSettled([...tenants.values()].map(t => t.pool.end()));
   }
 
-  return {handle, tick, close, loadShops, tenants, pending, admin};
+  return {handle, tick, close, loadShops, tenants, pending, admin, site};
 }

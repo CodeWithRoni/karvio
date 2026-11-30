@@ -5,6 +5,7 @@
 //   KARVIO_CONTROL_DB    default karvio_control (the shop list)
 //   KARVIO_BACKUP_KEY    optional; otherwise each shop's database makes its own backup key
 //   KARVIO_DEV_SHOP      development only: the shop served at http://localhost
+//   KARVIO_RELEASES_REPO GitHub repo whose latest release the website's download buttons use (default CodeWithRoni/karvio)
 import http from 'node:http';
 import pg from 'pg';
 import {createApp} from './lib/app.mjs';
@@ -17,7 +18,7 @@ const MAX_BODY = 32 * 1024 * 1024;
 
 const control = new pg.Pool({database: env.KARVIO_CONTROL_DB || 'karvio_control', max: 2, idleTimeoutMillis: 30000, application_name: 'karvio-control'});
 control.on('error', () => {});
-const app = createApp({control, baseDomain, backupKeyEnv: env.KARVIO_BACKUP_KEY || '', devShop: env.KARVIO_DEV_SHOP || '', scheme: env.KARVIO_SCHEME || 'https'});
+const app = createApp({control, baseDomain, backupKeyEnv: env.KARVIO_BACKUP_KEY || '', devShop: env.KARVIO_DEV_SHOP || '', scheme: env.KARVIO_SCHEME || 'https', releasesRepo: env.KARVIO_RELEASES_REPO || 'CodeWithRoni/karvio'});
 
 async function toRequest(req) {
   const chunks = []; let size = 0;

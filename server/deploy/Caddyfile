@@ -1,4 +1,4 @@
-# /etc/caddy/Caddyfile — HTTPS for www.karvioerp.com and every <shop>.karvioerp.com.
+# /etc/caddy/Caddyfile — HTTPS for karvioerp.com (the website) and every <shop>.karvioerp.com.
 # (karvioerp.com below is a placeholder: setup-ubuntu.sh and update.sh replace it with your domain, e.g. karvio.bd.)
 # Certificates come from Let's Encrypt automatically. A shop's certificate is requested the first
 # time someone opens its address, and only if the Karvio server says the shop exists.
@@ -9,14 +9,19 @@
 	}
 }
 
-# The main site.
+# The main website (plans, free-trial requests, app downloads): served by the Karvio server.
 karvioerp.com {
-	redir https://www.karvioerp.com{uri} permanent
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	handle /internal/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8787
+	}
 }
 www.karvioerp.com {
-	root * /srv/karvio/site
-	encode zstd gzip
-	file_server
+	redir https://karvioerp.com{uri} permanent
 }
 
 # The super admin panel (shops, plans, payments): served entirely by the Karvio server.

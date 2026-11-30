@@ -37,7 +37,7 @@ KARVIO_BRANCH="$BRANCH" bash "$SRC/server/deploy/update.sh"
 cat <<EOF
 
 Karvio is installed.
-  Main site:    https://www.$DOMAIN
+  Website:      https://$DOMAIN
   Admin panel:  https://admin.$DOMAIN
   Shops:        https://<shop>.$DOMAIN
 HTTPS starts working once the domain's DNS points here.

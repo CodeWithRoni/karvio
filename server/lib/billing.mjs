@@ -73,7 +73,19 @@ create table if not exists admin_sessions(
  username text not null references admins(username) on delete cascade,
  expires_at timestamptz not null,
  created_at timestamptz not null default now()
-);`;
+);
+create table if not exists trial_requests(
+ id bigserial primary key,
+ shop_name text not null check (length(shop_name) between 1 and 120),
+ phone text not null check (length(phone) between 6 and 30),
+ subdomain text not null check (subdomain ~ '^[a-z0-9-]{1,32}$'),
+ status text not null default 'new' check (status in ('new','done','dismissed')),
+ ip text,
+ handled_by text,
+ handled_at timestamptz,
+ created_at timestamptz not null default now()
+);
+create index if not exists trial_requests_status on trial_requests(status, id desc);`;
 
 export async function initBilling(control) { await control.query(BILLING_SQL); }
 
@@ -390,4 +402,41 @@ export async function publicTextSettings(control) {
   return {sms_enabled: s.sms_enabled === '1', sms_days: s.sms_days, sms_url: s.sms_url, sms_api_key_set: !!s.sms_api_key,
     sms_sender_id: s.sms_sender_id, sms_number_format: s.sms_number_format, sms_template: s.sms_template,
     sms_send_hour: Number(s.sms_send_hour || 10), sms_last_run: s.sms_last_run || ''};
+}
+
+/** What the public website shows: plans (cheapest per month first) and the free-trial length. */
+export async function publicOffer(control) {
+  const plans = (await control.query('select code, label, months, price::float8 as price from plans order by sort, months')).rows
+    .map(p => ({...p, per_month: Math.round(p.price / p.months)}));
+  const s = await settingsOf(control);
+  return {plans, trial_days: s.trial_days ?? 7};
+}
+/** A free-trial request from the website. Returns {id} or throws a message the visitor can read. */
+export async function addTrialRequest(control, {shop_name, phone, subdomain, ip}) {
+  const name = String(shop_name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  const tel = String(phone || '').replace(/[^0-9+]/g, '').slice(0, 30);
+  const sub = String(subdomain || '').trim().toLowerCase();
+  if (!name) throw new Error('name');
+  if (!/^(\+?880|0)1[3-9][0-9]{8}$/.test(tel)) throw new Error('phone');
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(sub)) throw new Error('address');
+  if ((await control.query('select 1 from shops where subdomain=$1', [sub])).rowCount) throw new Error('taken');
+  // The same request twice (a double click, or coming back later) is one request.
+  const dup = (await control.query(`select id from trial_requests where status='new' and (subdomain=$1 or phone=$2) limit 1`, [sub, tel])).rows[0];
+  if (dup) return {id: Number(dup.id), duplicate: true};
+  const r = await control.query('insert into trial_requests(shop_name, phone, subdomain, ip) values($1,$2,$3,$4) returning id', [name, tel, sub, String(ip || '').slice(0, 64)]);
+  return {id: Number(r.rows[0].id)};
+}
+export async function trialRequests(control, {status = 'new', limit = 200} = {}) {
+  const where = status === 'all' ? '' : 'where t.status=$2';
+  const args = status === 'all' ? [Math.min(Number(limit) || 200, 500)] : [Math.min(Number(limit) || 200, 500), String(status)];
+  return (await control.query(`select t.id::int, t.shop_name, t.phone, t.subdomain, t.status, t.handled_by, t.handled_at, t.created_at,
+      exists(select 1 from shops s where s.subdomain=t.subdomain) as taken
+    from trial_requests t ${where} order by t.id desc limit $1`, args)).rows;
+}
+export async function countNewTrials(control) { return (await control.query(`select count(*)::int n from trial_requests where status='new'`)).rows[0].n; }
+export async function setTrialStatus(control, id, status, by) {
+  if (!['new', 'done', 'dismissed'].includes(status)) throw new Error('Unknown status');
+  const r = await control.query(`update trial_requests set status=$2, handled_by=case when $2='new' then null else $3 end,
+    handled_at=case when $2='new' then null else now() end where id=$1`, [Number(id) || 0, status, by]);
+  if (!r.rowCount) throw new Error('Request not found');
 }

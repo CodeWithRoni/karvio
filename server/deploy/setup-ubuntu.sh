@@ -41,9 +41,8 @@ ufw --force enable
 
 # Karvio user and folders.
 id karvio >/dev/null 2>&1 || useradd --system --create-home --home-dir /srv/karvio --shell /bin/bash karvio
-mkdir -p /srv/karvio/{releases,app,site,logs,backups} /etc/karvio
+mkdir -p /srv/karvio/{releases,app,logs,backups} /etc/karvio
 chown -R karvio:karvio /srv/karvio
-[ -f /srv/karvio/site/index.html ] || echo '<!doctype html><meta charset="utf-8"><title>Karvio ERP</title><h1>Karvio ERP</h1>' > /srv/karvio/site/index.html
 
 # PostgreSQL: tuning, roles, shop list.
 install -m 644 "$HERE/postgresql-2gb.conf" /etc/postgresql/16/main/conf.d/karvio.conf
