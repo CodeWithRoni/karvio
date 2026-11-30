@@ -205,15 +205,39 @@ export async function pauseShop(control, subdomain, paused) {
 }
 
 export async function savePlans(control, plans) {
-  if (!Array.isArray(plans) || !plans.length) throw new Error('No plans');
+  if (!Array.isArray(plans) || !plans.length) throw new Error('Keep at least one plan');
+  if (plans.length > 20) throw new Error('At most 20 plans');
   const client = await control.connect();
   try {
     await client.query('begin');
+    const existing = new Set((await client.query('select code from plans')).rows.map(r => r.code));
+    const kept = new Set();
+    let sort = 0;
     for (const p of plans) {
-      const price = money(p.price), months = Number(p.months);
-      if (!(price >= 0) || !Number.isInteger(months) || months < 1 || months > 60 || !String(p.label || '').trim()) throw new Error('Each plan needs a name, 1-60 months and a price');
-      const r = await client.query('update plans set label=$2, months=$3, price=$4 where code=$1', [p.code, String(p.label).trim().slice(0, 40), months, price]);
-      if (!r.rowCount) throw new Error(`No plan "${p.code}"`);
+      const price = money(p.price), months = Number(p.months), label = String(p.label || '').trim().slice(0, 40);
+      if (!(price >= 0) || !Number.isInteger(months) || months < 1 || months > 60 || !label) throw new Error('Each plan needs a name, 1-60 months and a price');
+      sort++;
+      if (p.code) {
+        if (!existing.has(p.code)) throw new Error(`No plan "${p.code}"`);
+        await client.query('update plans set label=$2, months=$3, price=$4, sort=$5 where code=$1', [p.code, label, months, price, sort]);
+        kept.add(p.code);
+      } else {
+        // A new plan: its code comes from the name (letters and digits), made unique.
+        const stem = (label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 14) || `plan-${months}m`).replace(/-+$/, '');
+        let code = stem, n = 2;
+        while (existing.has(code) || kept.has(code)) code = `${stem.slice(0, 16)}-${n++}`;
+        await client.query('insert into plans(code,label,months,price,sort) values($1,$2,$3,$4,$5)', [code, label, months, price, sort]);
+        kept.add(code);
+      }
+    }
+    // Plans left out are removed, unless a shop or a payment still uses them.
+    for (const code of existing) {
+      if (kept.has(code)) continue;
+      const used = (await client.query(`select (select count(*) from shops where plan=$1)::int shops, (select count(*) from payments where plan=$1)::int pays`, [code])).rows[0];
+      const label = (await client.query('select label from plans where code=$1', [code])).rows[0]?.label || code;
+      if (used.shops) throw Object.assign(new Error(`"${label}" is used by ${used.shops} shop(s). Move them to another plan first.`), {plan_in_use: label});
+      if (used.pays) throw Object.assign(new Error(`"${label}" has past payments, so it cannot be removed. Rename it instead.`), {plan_in_use: label});
+      await client.query('delete from plans where code=$1', [code]);
     }
     await client.query('commit');
   } catch (e) { await client.query('rollback').catch(() => {}); throw e; }

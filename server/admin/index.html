@@ -48,6 +48,9 @@ button.sm,.btn.sm{padding:5px 10px;font-size:13px}
 .brand img{width:32px;height:32px;border-radius:8px}
 .brand b{font-size:18px;font-weight:800;letter-spacing:-.3px}
 .tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.6px;padding:2px 6px;border-radius:5px;background:var(--aqua);color:#04262b;line-height:1.4}
+.planrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.9fr) minmax(0,1.2fr) auto;gap:10px;align-items:end}
+.planrow .rm{margin-bottom:14px;padding:8px}
+@media (max-width:520px){.planrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:10px}.planrow .field:first-child{grid-column:1/-1}}
 .nav{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:10px;color:var(--muted);text-decoration:none;font-weight:600;border:0;background:none;width:100%;text-align:left}
 .nav:hover{background:var(--wash);color:var(--text);border:0}
 .nav.on{background:var(--fiber);color:var(--fiber-ink)}
@@ -235,6 +238,7 @@ const L = {
   edit_shop:'Edit shop',fix_date:'Paid until (fix a mistake)',lifetime:'No end date (always on)',lifetime_hint:'Never paused for payment and no renewal SMS. Payments are still recorded.',always_on:'Always on',lifetime_pay:'This shop has no end date: the payment is recorded, the date stays empty.',err_until:'Choose the paid-until date, or tick “No end date”',
   err_name:'Enter the shop name',err_addr:'Address: lower-case English letters, digits and dashes',err_amount:'Enter the amount received',err_first:'First payment: a number, or leave it empty',err_days:'Days: whole numbers from 0 to 60',err_plan:'Each plan needs a name, 1–60 months and a price',err_code:'Enter the 6-digit code',err_phone:'Enter a mobile number',err_login:'Enter your username and password',err_hour:'Send after: an hour from 0 to 23',
   t_payment:'Payment saved',t_paused:'Shop paused',t_resumed:'Shop resumed',t_saved:'Saved',t_sms:'SMS: {s}',t_sent:'{n} reminder(s) sent',t_none:'No reminders due today',t_2fa_on:'Two-step sign-in is on',t_2fa_off:'Two-step sign-in is off',
+  never_expire:'Never expire (no end date)',never_short:'Never expire',payment_opt:'Payment received (optional)',add_plan:'Add plan',remove_plan:'Remove plan',err_one_plan:'Keep at least one plan',new_plan_hint:'New plans appear on the website and in the shop forms after you save.',
   trials:'Trial requests',trials_sub:'Free-trial requests from the {d} website',st_new:'New',st_done:'Shop opened',st_dismissed:'Dismissed',dismiss:'Dismiss',restore:'Restore',requested:'Requested',contact:'Contact',call:'Call',whatsapp:'WhatsApp',addr_taken:'This address is already a shop — choose another when you open it.',no_trials:'No requests here. Visitors send them from the free-trial form on {d}.',t_dismissed:'Request dismissed',t_restored:'Request moved back to New',
   no_net:'Could not reach the server. Check the internet connection.',no_answer:'The server did not answer. Try again.',just_now:'just now',
  },
@@ -269,6 +273,7 @@ const L = {
   edit_shop:'দোকান সম্পাদনা',fix_date:'মেয়াদ (ভুল ঠিক করতে)',lifetime:'মেয়াদ নেই (সবসময় চালু)',lifetime_hint:'পেমেন্টের জন্য কখনো বন্ধ হবে না, রিনিউয়ের SMS-ও যাবে না। পেমেন্ট নিলে হিসাব থাকবে।',always_on:'সবসময় চালু',lifetime_pay:'এই দোকানের মেয়াদ নেই: পেমেন্টের হিসাব থাকবে, তারিখ ফাঁকাই থাকবে।',err_until:'মেয়াদের তারিখ দিন, নয়তো “মেয়াদ নেই” টিক দিন',
   err_name:'দোকানের নাম দিন',err_addr:'ঠিকানা: ছোট হাতের ইংরেজি অক্ষর, সংখ্যা আর ড্যাশ',err_amount:'পাওয়া টাকার পরিমাণ দিন',err_first:'প্রথম পেমেন্ট: সংখ্যা, নয়তো ফাঁকা রাখুন',err_days:'দিন: ০ থেকে ৬০-এর পূর্ণ সংখ্যা',err_plan:'প্রতিটি প্ল্যানে নাম, ১–৬০ মাস আর দাম লাগবে',err_code:'৬ অঙ্কের কোড দিন',err_phone:'মোবাইল নম্বর দিন',err_login:'ইউজারনেম আর পাসওয়ার্ড দিন',err_hour:'কখন পাঠাবে: ০ থেকে ২৩-এর মধ্যে ঘণ্টা',
   t_payment:'পেমেন্ট সেভ হয়েছে',t_paused:'দোকান বন্ধ হয়েছে',t_resumed:'দোকান চালু হয়েছে',t_saved:'সেভ হয়েছে',t_sms:'SMS: {s}',t_sent:'{n}টি রিমাইন্ডার গেছে',t_none:'আজ কোনো রিমাইন্ডার নেই',t_2fa_on:'দুই ধাপের লগইন চালু হয়েছে',t_2fa_off:'দুই ধাপের লগইন বন্ধ হয়েছে',
+  never_expire:'মেয়াদ নেই (কখনো শেষ হবে না)',never_short:'মেয়াদ নেই',payment_opt:'পাওয়া টাকা (ঐচ্ছিক)',add_plan:'প্ল্যান যোগ করুন',remove_plan:'প্ল্যান বাদ দিন',err_one_plan:'অন্তত একটি প্ল্যান রাখুন',new_plan_hint:'সেভ করার পর নতুন প্ল্যান ওয়েবসাইটে আর দোকানের ফর্মে দেখাবে।',
   trials:'ট্রায়ালের অনুরোধ',trials_sub:'{d} ওয়েবসাইট থেকে আসা ফ্রি ট্রায়ালের অনুরোধ',st_new:'নতুন',st_done:'দোকান খোলা হয়েছে',st_dismissed:'বাদ দেওয়া',dismiss:'বাদ দিন',restore:'ফিরিয়ে আনুন',requested:'অনুরোধের সময়',contact:'যোগাযোগ',call:'কল',whatsapp:'WhatsApp',addr_taken:'এই ঠিকানায় আগেই দোকান আছে — খোলার সময় অন্য ঠিকানা দিন।',no_trials:'এখানে কোনো অনুরোধ নেই। {d}-এর ফ্রি ট্রায়াল ফর্ম থেকে অনুরোধ আসে।',t_dismissed:'অনুরোধ বাদ দেওয়া হয়েছে',t_restored:'অনুরোধ আবার “নতুন”-এ এসেছে',
   no_net:'সার্ভারে পৌঁছানো যাচ্ছে না। ইন্টারনেট দেখুন।',no_answer:'সার্ভার উত্তর দেয়নি। আবার চেষ্টা করুন।',just_now:'এইমাত্র',
  },
@@ -440,7 +445,7 @@ async function pageDashboard(_, seq) {
   const vs = diff === null ? `<span class="muted">${t('no_last')}</span>` : diff === 0 ? t('same_last') : `<span class="${diff > 0 ? 'up' : 'down'}">${t('vs_last', {p: (diff > 0 ? '+' : '') + diff + '%'})}</span>`;
   const unpaid = ov.shops.filter(x => x.status !== 'active' && x.pause_reason === 'expired').length;
   const upcoming = ov.shops.filter(x => x.status === 'active' && x.days_left !== null && x.days_left <= 30).sort((a, b) => a.days_left - b.days_left).slice(0, 7);
-  const planCounts = ov.plans.map(p => ({p, n: ov.shops.filter(x => x.plan === p.code).length})), pmax = Math.max(1, ...planCounts.map(x => x.n));
+  const planCounts = ov.plans.map(p => ({p, n: ov.shops.filter(x => !x.lifetime && x.plan === p.code).length})).concat(ov.shops.some(x => x.lifetime) ? [{p: {label: '∞ ' + t('never_short'), price: null}, n: ov.shops.filter(x => x.lifetime).length}] : []), pmax = Math.max(1, ...planCounts.map(x => x.n));
   const drive = ov.drive || {}, driveOn = ov.shops.filter(x => drive[x.subdomain]?.connected).length;
   const B = ov.backups || {}, S = ov.server;
   if (!setMain(seq, `
@@ -460,7 +465,7 @@ async function pageDashboard(_, seq) {
   </div>
   <div class="grid g3 mt">
     <div class="card"><h2>${t('shops_growth')}</h2>${s.length ? lineChart(s) : ''}</div>
-    <div class="card"><h2>${t('by_plan')}</h2>${planCounts.map(x => `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px;gap:8px"><span>${esc(x.p.label)} <span class="muted">· ${tk(x.p.price)}</span></span><b>${x.n}</b></div><div class="bar-track" style="margin-top:5px"><div class="bar-fill" style="width:${x.n / pmax * 100}%;background:var(--aqua)"></div></div></div>`).join('')}</div>
+    <div class="card"><h2>${t('by_plan')}</h2>${planCounts.map(x => `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px;gap:8px"><span>${esc(x.p.label)}${x.p.price === null ? '' : ` <span class="muted">· ${tk(x.p.price)}</span>`}</span><b>${x.n}</b></div><div class="bar-track" style="margin-top:5px"><div class="bar-fill" style="width:${x.n / pmax * 100}%;background:var(--aqua)"></div></div></div>`).join('')}</div>
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2>${t('server')}</h2><a class="small" href="#/server">${t('open_server')}</a></div>
       ${S ? (S.disk ? meter(t('disk'), S.disk.used_percent, `${bytes(S.disk.total - S.disk.free)} / ${bytes(S.disk.total)}`) : '') + meter(t('memory'), S.memory.used_percent, `${bytes(S.memory.total - S.memory.available)} / ${bytes(S.memory.total)}`) + meter(t('cpu'), S.cpu_percent, S.load.join(' · ')) : '<div class="muted">—</div>'}
       <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:13px;display:grid;gap:3px">
@@ -484,7 +489,7 @@ async function pageShops(_, seq) {
       .sort(shopsView.sort === 'due' ? (a, b) => String(a.paid_until || '9999').localeCompare(String(b.paid_until || '9999')) : shopsView.sort === 'new' ? (a, b) => String(b.created_at).localeCompare(String(a.created_at)) : (a, b) => a.name.localeCompare(b.name));
     $('#shopTable').innerHTML = list.length ? `<div class="tablewrap"><table><thead><tr><th>${t('shop')}</th><th class="hide-sm">${t('plan')}</th><th>${t('paid_until')}</th><th>${t('status')}</th><th class="r">${t('actions')}</th></tr></thead><tbody>
       ${list.map(s => { const [c] = statusOf(s); return `<tr class="link" data-open="${esc(s.subdomain)}"><td><div class="shopname">${esc(s.name)}</div><a class="addr" href="https://${esc(s.subdomain)}.${esc(base)}" target="_blank" rel="noopener" data-stop>${esc(s.subdomain)}.${esc(base)}</a></td>
-        <td class="hide-sm">${planLabel(s.plan)}</td>
+        <td class="hide-sm">${shopPlan(s)}</td>
         <td class="nowrap">${s.lifetime ? `<span class="c-aqua">∞ ${t('always_on')}</span>` : s.paid_until ? day(s.paid_until) : `<span class="muted">${t('no_end')}</span>`}${s.days_left !== null && s.days_left !== undefined ? `<div class="small ${c === 'c-ok' || s.status !== 'active' ? 'muted' : c}">${leftText(s.days_left)}</div>` : ''}</td>
         <td>${pill(s)}</td>
         <td class="r nowrap"><button type="button" class="sm" data-pay="${esc(s.subdomain)}">${t('payment')}</button> ${s.status === 'active' ? `<button type="button" class="sm" data-pause="${esc(s.subdomain)}">${t('pause')}</button>` : `<button type="button" class="sm" data-resume="${esc(s.subdomain)}">${t('resume')}</button>`}</td></tr>`; }).join('')}
@@ -534,7 +539,7 @@ async function pageShop(sub, seq) {
     </div>
     <div class="grid">
       <div class="card"><h2>${t('details')}</h2><dl class="kv">
-        <dt>${t('plan')}</dt><dd>${planLabel(s.plan)}</dd>
+        <dt>${t('plan')}</dt><dd>${shopPlan(s)}</dd>
         <dt>${t('phone')}</dt><dd>${s.phone ? `<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>` : '—'}</dd>
         <dt>${t('created')}</dt><dd>${day(dhakaDate(s.created_at))}</dd>
         <dt>${t('db_size')}</dt><dd>${u.db_bytes ? bytes(u.db_bytes) : '—'}</dd>
@@ -619,19 +624,37 @@ async function pageTrials(_, seq) {
 /* ---------- Plans ---------- */
 async function pagePlans(_, seq) {
   const st = ov.settings;
+  const row = (p, i) => `<div class="planrow" data-code="${esc(p.code || '')}"><div class="field"><label for="l${i}">${t('plan_name')}</label><input id="l${i}" data-k="label" value="${esc(p.label)}" maxlength="40"></div><div class="field"><label for="m${i}">${t('months')}</label><input id="m${i}" data-k="months" inputmode="numeric" value="${esc(p.months)}"></div><div class="field"><label for="p${i}">${t('price')}</label><input id="p${i}" data-k="price" inputmode="decimal" value="${esc(p.price)}"></div><button type="button" class="ghost danger rm" data-rm title="${esc(t('remove_plan'))}" aria-label="${esc(t('remove_plan'))}">${ic('x')}</button></div>`;
   if (!setMain(seq, `<div class="head"><div><h1>${t('plans')}</h1><div class="sub">${t('plans_hint')}</div></div></div>
   <form id="planForm" novalidate><div class="grid g2" style="align-items:start">
-   <div class="card"><h2>${t('plans')}</h2>${ov.plans.map((p, i) => `<div class="row2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.3fr)"><div class="field"><label for="l${i}">${t('plan_name')}</label><input id="l${i}" name="label${i}" value="${esc(p.label)}" maxlength="40"></div><div class="field"><label for="m${i}">${t('months')}</label><input id="m${i}" name="months${i}" inputmode="numeric" value="${p.months}"></div><div class="field"><label for="p${i}">${t('price')}</label><input id="p${i}" name="price${i}" inputmode="decimal" value="${p.price}"></div></div>`).join('')}</div>
+   <div class="card"><h2>${t('plans')}</h2><div id="planRows">${ov.plans.map(row).join('')}</div>
+    <div class="btns" style="justify-content:space-between;align-items:center;margin-top:4px"><span class="small muted" id="planNote"></span><button type="button" id="addPlan">${ic('plus')}${t('add_plan')}</button></div></div>
    <div class="card"><h2>${t('subs_rules')}</h2>
     <div class="field"><label for="td">${t('trial_days')}</label><input id="td" name="trial_days" inputmode="numeric" value="${st.trial_days ?? 7}"></div>
     <div class="field"><label for="wd">${t('warn_days')}</label><input id="wd" name="warn_days" inputmode="numeric" value="${st.warn_days ?? 7}"></div>
     <div class="field"><label for="gd">${t('grace_days')}</label><input id="gd" name="grace_days" inputmode="numeric" value="${st.grace_days ?? 3}"></div></div>
   </div><div class="err" id="planErr" role="alert"></div><div class="btns"><button class="primary" type="submit">${t('save')}</button></div></form>`)) return;
+  let n = ov.plans.length;
+  const bindRows = () => {
+    const rows = [...document.querySelectorAll('.planrow')];
+    rows.forEach(r => { const b = r.querySelector('[data-rm]'); b.disabled = rows.length === 1; b.onclick = () => { r.remove(); $('#planErr').textContent = ''; bindRows(); }; });
+  };
+  bindRows();
+  $('#addPlan').onclick = () => {
+    $('#planRows').insertAdjacentHTML('beforeend', row({code: '', label: '', months: '', price: ''}, n++));
+    $('#planNote').textContent = t('new_plan_hint');
+    bindRows(); $('#planRows').lastElementChild.querySelector('input').focus();
+  };
+  $('#planForm').oninput = () => { $('#planErr').textContent = ''; };
   $('#planForm').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target), err = $('#planErr'); err.textContent = '';
-    const plans = ov.plans.map((p, i) => ({code: p.code, label: String(f.get('label' + i) || '').trim(), months: Number(f.get('months' + i)), price: Number(String(f.get('price' + i)).replace(/,/g, ''))}));
-    if (plans.some(p => !p.label || !Number.isInteger(p.months) || p.months < 1 || p.months > 60 || !(p.price >= 0) || String(p.price) === '')) { err.textContent = t('err_plan'); return; }
+    const plans = [...document.querySelectorAll('.planrow')].map(r => {
+      const v = k => r.querySelector(`[data-k=${k}]`).value.trim();
+      return {code: r.dataset.code || undefined, label: v('label'), months: Number(v('months')), price: v('price') === '' ? NaN : Number(v('price').replace(/,/g, ''))};
+    });
+    if (!plans.length) { err.textContent = t('err_one_plan'); return; }
+    if (plans.some(p => !p.label || !Number.isInteger(p.months) || p.months < 1 || p.months > 60 || !(p.price >= 0))) { err.textContent = t('err_plan'); return; }
     const settings = {trial_days: Number(f.get('trial_days')), warn_days: Number(f.get('warn_days')), grace_days: Number(f.get('grace_days'))};
     if (['trial_days', 'warn_days', 'grace_days'].some(k => String(f.get(k)).trim() === '' || !Number.isInteger(settings[k]) || settings[k] < 0 || settings[k] > 60)) { err.textContent = t('err_days'); return; }
     await busy(e.submitter, async () => { await api('plans.save', {plans}); await api('settings.save', {settings}); toast(t('t_saved')); await reload(); }).catch(er => { err.textContent = er.message; });
@@ -752,7 +775,10 @@ function dialog(html, submit, {after, focus} = {}) {
   (focus ? f.querySelector(focus) : f.querySelector('input:not([type=hidden]),select,textarea'))?.focus();
   if (after) after(f);
 }
-const planOptions = sel => ov.plans.map(p => `<option value="${esc(p.code)}" ${p.code === sel ? 'selected' : ''}>${esc(p.label)} · ${tk(p.price)}</option>`).join('');
+const NEVER = '__never';
+const planOptions = (sel, never = false) => ov.plans.map(p => `<option value="${esc(p.code)}" ${p.code === sel ? 'selected' : ''}>${esc(p.label)} · ${tk(p.price)}</option>`).join('')
+  + (never ? `<option value="${NEVER}" ${sel === NEVER ? 'selected' : ''}>∞ ${esc(t('never_expire'))}</option>` : '');
+const shopPlan = s => s.lifetime ? `<span class="c-aqua">∞ ${esc(t('never_short'))}</span>` : planLabel(s.plan);
 const methodOptions = () => METHODS.map(m => `<option>${m}</option>`).join('');
 
 function newShop(pre = {}) {
@@ -760,8 +786,8 @@ function newShop(pre = {}) {
   dialog(`<h2 id="dlgTitle">${t('new_shop')}</h2>
     <div class="field"><label for="n1">${t('shop_name')}</label><input id="n1" name="name" maxlength="120" value="${esc(pre.name || '')}"></div>
     <div class="field"><label for="n2">${t('address')}</label><div class="suffix"><input id="n2" name="subdomain" maxlength="32" value="${esc(pre.subdomain || '')}" placeholder="starcomputer" autocapitalize="off" autocomplete="off" spellcheck="false"><span class="muted small">.${esc(base)}</span></div></div>
-    <div class="row2"><div class="field"><label for="n3">${t('plan')}</label><select id="n3" name="plan">${planOptions(ov.plans[0]?.code)}</select></div><div class="field"><label for="n4">${t('phone')}</label><input id="n4" name="phone" maxlength="30" inputmode="tel" placeholder="01XXXXXXXXX" value="${esc(pre.phone || '')}"></div></div>
-    <div class="row2"><div class="field"><label for="n5">${t('first_payment', {n: ov.settings.trial_days ?? 7})}</label><input id="n5" name="amount" inputmode="decimal" placeholder="0"></div><div class="field"><label for="n6">${t('method')}</label><select id="n6" name="method">${methodOptions()}</select></div></div>
+    <div class="row2"><div class="field"><label for="n3">${t('plan')}</label><select id="n3" name="plan">${planOptions(ov.plans[0]?.code, true)}</select></div><div class="field"><label for="n4">${t('phone')}</label><input id="n4" name="phone" maxlength="30" inputmode="tel" placeholder="01XXXXXXXXX" value="${esc(pre.phone || '')}"></div></div>
+    <div class="row2"><div class="field"><label for="n5" id="n5l">${t('first_payment', {n: ov.settings.trial_days ?? 7})}</label><input id="n5" name="amount" inputmode="decimal" placeholder="0"></div><div class="field"><label for="n6">${t('method')}</label><select id="n6" name="method">${methodOptions()}</select></div></div>
     <div class="btns"><button value="cancel">${t('cancel')}</button><button class="primary" value="ok">${t('create_shop')}</button></div>`,
   async f => {
     const name = String(f.get('name') || '').trim(), subdomain = String(f.get('subdomain') || '').trim().toLowerCase();
@@ -771,12 +797,15 @@ function newShop(pre = {}) {
     if (amount && !(Number(amount) > 0)) throw new Error(t('err_first'));
     const msg = $('#dlgErr'); msg.textContent = t('creating'); msg.style.color = 'var(--muted)';
     try {
-      const r = await api('shop.create', {name, subdomain, plan: f.get('plan'), phone: f.get('phone'), amount: amount || 0, method: f.get('method'), trial_id: pre.trial_id || undefined});
+      const r = await api('shop.create', {name, subdomain, plan: f.get('plan'), phone: f.get('phone'), amount: amount || 0, method: f.get('method'), trial_id: pre.trial_id || undefined,
+        ...(f.get('plan') === NEVER ? {plan: ov.plans[0]?.code, lifetime: true} : {})});
       showKey(t('ready', {n: name}), `https://${r.subdomain}.${base}`, r.setup_key);
       ov = await api('overview').catch(() => ov);
       return 'stay';
     } finally { if ($('#dlgErr')) $('#dlgErr').style.color = ''; }
-  });
+  }, {after: () => {
+    $('#n3').onchange = () => { $('#n5l').textContent = $('#n3').value === NEVER ? t('payment_opt') : t('first_payment', {n: ov.settings.trial_days ?? 7}); };
+  }});
 }
 function showKey(title, address, key) {
   dialog(`<h2 id="dlgTitle">${esc(title)}</h2><p class="small" style="margin:0">${t('address')}: <a href="${esc(address)}" target="_blank" rel="noopener">${esc(address)}</a></p>
@@ -821,7 +850,7 @@ function pauseDialog(sub, pause) {
 function editDialog(sub, s) {
   dialog(`<h2 id="dlgTitle">${t('edit_shop')}</h2>
     <div class="row2"><div class="field"><label for="e1">${t('shop_name')}</label><input id="e1" name="name" value="${esc(s.name)}" maxlength="120"></div><div class="field"><label for="e2">${t('phone')}</label><input id="e2" name="phone" value="${esc(s.phone || '')}" maxlength="30" inputmode="tel"></div></div>
-    <div class="row2"><div class="field"><label for="e3">${t('plan')}</label><select id="e3" name="plan">${planOptions(s.plan)}</select></div><div class="field"><label for="e4">${t('fix_date')}</label><input id="e4" name="paid_until" type="date" value="${esc(s.paid_until || '')}" ${s.lifetime ? 'disabled' : ''}></div></div>
+    <div class="row2"><div class="field"><label for="e3">${t('plan')}</label><select id="e3" name="plan">${planOptions(s.lifetime ? NEVER : s.plan, true)}</select></div><div class="field"><label for="e4">${t('fix_date')}</label><input id="e4" name="paid_until" type="date" value="${esc(s.paid_until || '')}" ${s.lifetime ? 'disabled' : ''}></div></div>
     <label class="switch field" style="margin-bottom:2px"><input type="checkbox" id="e5" name="lifetime" ${s.lifetime ? 'checked' : ''}> ${t('lifetime')}</label>
     <div class="small muted">${t('lifetime_hint')}</div>
     <div class="btns"><button value="cancel">${t('cancel')}</button><button class="primary" value="ok">${t('save')}</button></div>`,
@@ -829,10 +858,13 @@ function editDialog(sub, s) {
     if (!String(f.get('name') || '').trim()) throw new Error(t('err_name'));
     const lifetime = $('#e5').checked, until = $('#e4').value;
     if (!lifetime && !until) throw new Error(t('err_until'));
-    await api('shop.update', {subdomain: sub, name: f.get('name'), phone: f.get('phone'), plan: f.get('plan'), lifetime, ...(lifetime ? {} : {paid_until: until})});
+    await api('shop.update', {subdomain: sub, name: f.get('name'), phone: f.get('phone'), plan: f.get('plan') === NEVER ? (s.plan || ov.plans[0]?.code) : f.get('plan'), lifetime, ...(lifetime ? {} : {paid_until: until})});
     toast(t('t_saved')); reload().catch(fail);
   }, {after: () => {
+    $('#e3').onchange = () => { const never = $('#e3').value === NEVER; if (never !== $('#e5').checked) { $('#e5').checked = never; $('#e5').onchange({target: $('#e5')}); } };
     $('#e5').onchange = e => {
+      if (!e.target.checked && $('#e3').value === NEVER) $('#e3').value = planOf(s.plan) ? s.plan : ov.plans[0]?.code;
+      if (e.target.checked) $('#e3').value = NEVER;
       const d = $('#e4'); d.disabled = e.target.checked;
       if (!e.target.checked && !d.value) { const p = planOf($('#e3').value) || ov.plans[0]; const [y, m, dd] = dhakaToday().split('-').map(Number); const dt = new Date(Date.UTC(y, m - 1 + p.months, dd)); if (dt.getUTCDate() !== dd) dt.setUTCDate(0); d.value = dt.toISOString().slice(0, 10); }
     };

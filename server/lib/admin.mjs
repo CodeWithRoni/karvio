@@ -100,6 +100,8 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         const shop = await createShop({control, connection, subdomain, name: body.name});
         // Paid at once: the paid months start today. Otherwise the free trial.
         await billing.startSubscription(control, {subdomain, plan: body.plan, phone: body.phone, note: body.note, trial: !(Number(body.amount) > 0)});
+        // "Never expire": no end date, never paused for payment, no renewal SMS.
+        if (body.lifetime === true) await billing.updateShop(control, {subdomain, lifetime: true});
         let payment = null;
         if (Number(body.amount) > 0) payment = await billing.recordPayment(control, {subdomain, amount: body.amount, method: body.method || 'Cash', plan: body.plan, by: who});
         // Opened from a website trial request: that request is now done.

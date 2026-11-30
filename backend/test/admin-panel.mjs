@@ -16,7 +16,7 @@ const billing = await import('../../server/lib/billing.mjs');
 
 const run = Math.random().toString(36).slice(2, 7);
 const BASE = 'karvio.test', ADMIN = `admin.${BASE}`, USER = `boss${run}`, PW = 'super-secret-pass-1';
-const SHOP = `a${run}`, SHOP2 = `b${run}`, PASSWORD = 'owner-password-123';
+const SHOP = `a${run}`, SHOP2 = `b${run}`, SHOP3 = `c${run}`, PASSWORD = 'owner-password-123';
 await initControl(control);
 await initControl(control); // twice: every step is safe to repeat
 // A fake SMS gateway: records what it was asked to send.
@@ -151,6 +151,22 @@ try {
   assert.equal((await admin('overview')).settings.warn_days, 10);
   assert.equal((await admin('overview')).plans.find(p => p.code === 'monthly').price, 1600);
   await admin('plans.save', {plans}); await admin('settings.save', {settings: before});
+  // Adding and removing plans.
+  await admin('plans.save', {plans: [...plans, {label: 'Weekly Special!', months: 3, price: 2500}, {label: 'Weekly Special!', months: 2, price: 1800}]});
+  let added = (await admin('overview')).plans;
+  assert.equal(added.length, plans.length + 2);
+  const [w1, w2] = added.slice(-2);
+  assert.equal(w1.code, 'weekly-special'); assert.equal(w2.code, 'weekly-special-2', 'codes stay unique');
+  assert.deepEqual(added.slice(0, plans.length).map(p => p.code), plans.map(p => p.code), 'order kept');
+  assert.equal((await (await app.handle(new Request(`https://${BASE}/site/info`, {headers: {Host: BASE}}))).json()).data.plans.length, plans.length + 2, 'the website shows new plans');
+  await admin('plans.save', {plans: [...plans, w2, w1]});
+  assert.deepEqual((await admin('overview')).plans.slice(-2).map(p => p.code), [w2.code, w1.code], 'reordered');
+  await admin('plans.save', {plans});
+  assert.equal((await admin('overview')).plans.length, plans.length, 'removed');
+  const usedPlan = (await admin('overview')).shops.find(s => s.subdomain === SHOP).plan;
+  await assert.rejects(admin('plans.save', {plans: plans.filter(p => p.code !== usedPlan)}), /used by \d+ shop/);
+  await assert.rejects(admin('plans.save', {plans: []}), /at least one plan/);
+  assert.equal((await admin('overview')).plans.length, plans.length, 'nothing changed after a refused save');
 
   // ---- Dashboard numbers: 12 months of income and shops, this and last month.
   ov = await admin('overview');
@@ -259,6 +275,15 @@ try {
   b2 = (await admin('overview')).shops.find(s => s.subdomain === SHOP2);
   assert.equal(b2.lifetime, false); assert.equal(b2.paid_until, plusDays(today, 30));
 
+  // A new shop that never expires: no end date from the start, even with a first payment.
+  const created3 = await admin('shop.create', {name: 'Forever Shop', subdomain: SHOP3, plan: plans[0].code, lifetime: true, amount: 5000, method: 'Cash'});
+  const c3 = (await admin('overview')).shops.find(s => s.subdomain === SHOP3);
+  assert.equal(c3.lifetime, true); assert.equal(c3.paid_until, null); assert.equal(c3.days_left, null);
+  assert.equal(created3.paid_until, null);
+  assert.equal((await admin('payments.list', {subdomain: SHOP3})).rows[0].months, 0, 'the payment is kept, no months added');
+  await app.tick(new Date());
+  assert.equal((await admin('overview')).shops.find(s => s.subdomain === SHOP3).status, 'active');
+
   // ---- Two-step sign-in.
   assert.equal((await admin('totp.status')).enabled, false);
   const setup = await admin('totp.begin');
@@ -287,9 +312,9 @@ try {
   await admin('logout');
   await assert.rejects(admin('overview'), e => e.status === 401);
   await app.close();
-  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders, auto-pause and resume, no-end-date shops, plans, server status passed');
+  console.log('Admin panel: sign-in, 2FA, lockout, shops, trial, payments, receipts, Excel, renew notice, SMS reminders, auto-pause and resume, no-end-date shops (also from the start), adding and removing plans, server status passed');
 } finally {
-  for (const sub of [SHOP, SHOP2]) {
+  for (const sub of [SHOP, SHOP2, SHOP3]) {
     const db = (await control.query('select db_name from shops where subdomain=$1', [sub])).rows[0]?.db_name;
     await control.query('delete from shops where subdomain=$1', [sub]).catch(() => {});
     if (db) await control.query(`drop database if exists ${db} with (force)`).catch(e => console.error('cleanup', e.message));
