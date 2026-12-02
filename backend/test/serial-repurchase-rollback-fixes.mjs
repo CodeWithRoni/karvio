@@ -91,6 +91,6 @@ let fresh=q('repair.get',{id:job.id});assert.equal(fresh.available_advance,0);as
 denied('repair.deliver',{id:job.id,payments:[]},token,/advance/i);denied('repair.deliver',{id:job.id,expected_credit:500,payments:[]},token,/advance/i);
 let delivered=q('repair.deliver',{id:job.id,expected_credit:0,payments:[{account_id:cash,amount:500}]});assert.equal(delivered.status,'Delivered');assert.equal(delivered.sale.due,0);assert.equal(delivered.sale.credit_used,0);
 reset();c=q('customer.save',{name:'Available advance',phones:'01711110003'});job=q('repair.save',{ technician_id: repairTech.id, send_tech_sms: false,customer_id:c.id,device:'Phone',problem:'Fault',charge:500,advance:300,account_id:cash,parts:[]});
-delivered=q('repair.deliver',{id:job.id,expected_credit:300,payments:[{account_id:cash,amount:100}],next_payment_date:'2026-12-01'});assert.equal(delivered.sale.due,100);assert.equal(delivered.sale.credit_used,300);
+delivered=q('repair.deliver',{id:job.id,expected_credit:300,payments:[{account_id:cash,amount:100}],next_payment_date:new Date(Date.now()+7*864e5).toISOString().slice(0,10)});assert.equal(delivered.sale.due,100);assert.equal(delivered.sale.credit_used,300);
 console.log('All 9 urgent bug regressions passed, including denied-write rollback and valid operations (local hosted runtime only).');
 

@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { api, getToken, setToken, onAuthExpired } from './api';
 import { deviceLabel } from './device';
+import { loadAccent, saveAccent } from './accent';
+import { loadFont, saveFont } from './font';
 
 const localYmd = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5);
@@ -22,6 +24,8 @@ const loadTheme = () => { try { return localStorage.getItem('erp_theme') || 'dar
 
 export const useStore = create((set, get) => ({
   theme: loadTheme(),
+  font: loadFont(), // ERP font: this user's font, weight and italic on this device
+  accent: loadAccent(), // ERP Color: this user's colour on this device ('' = Karvio yellow)
   token: getToken(),
   user: null,
   perms: [],
@@ -39,6 +43,9 @@ export const useStore = create((set, get) => ({
   bootError: '',
   toasts: [],
 
+  setFont(v) { set({ font: saveFont(get().user?.username, { ...get().font, ...v }) }); },
+  setAccent(hex) { set({ accent: saveAccent(get().user?.username, hex) }); },
+  setTheme(t) { if (t !== 'dark' && t !== 'light') return; try { localStorage.setItem('erp_theme', t); } catch {} set({ theme: t }); },
   toggleTheme() {
     const t = get().theme === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('erp_theme', t); } catch {}

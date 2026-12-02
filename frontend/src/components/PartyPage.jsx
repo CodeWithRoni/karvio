@@ -15,6 +15,7 @@ import { ReverseDialog } from './widgets';
 import { excelParties, pdfParties, printParties } from '../lib/partyDocs';
 import DueReminder from './DueReminder';
 import DateInput from './DateInput';
+import PartyIO from './PartyIO';
 
 const CFG = {
   customer: {
@@ -53,7 +54,7 @@ export default function PartyPage({ kind, mode = 'directory' }) {
         {!money_ && (canManage || (kind === 'customer' && can('pos'))) && <Btn kind="primary" onClick={() => setEdit({ name: '', phones: [''], addresses: [''], address: '', opening_balance: 0, note: '' })}>Add {kind}</Btn>}
       </PageHead>
       <ErrorBox error={list.error} onRetry={list.reload} />
-      <PartyList kind={kind} mode={mode} filter={filter} rows={rows} loading={list.loading} onOpen={canManage ? (r) => nav(`${path}/${r.id}`) : undefined} />
+      <PartyList kind={kind} mode={mode} filter={filter} rows={rows} loading={list.loading} onOpen={canManage ? (r) => nav(`${path}/${r.id}`) : undefined} onImported={!money_ && canManage ? refreshAll : undefined} />
       {edit && <PartyForm kind={kind} initial={edit} onClose={() => setEdit(null)} onSaved={refreshAll} />}
       {id && canManage && money_ && <PartyDetail kind={kind} id={id} onClose={() => nav(path)} onChanged={list.reload} />}
       {id && canManage && !money_ && !edit && <PartyProfile kind={kind} id={id} list={list.data} onClose={() => nav(path)} onEdit={startEdit} onMoney={() => nav(`${c.moneyPath}/${id}`)} onDeleted={() => { nav(path); refreshAll(); }} />}
@@ -104,7 +105,7 @@ async function exportParties(kind, ids, how) {
 }
 
 /** Directory: search, 20 per page by default (20 / 50 / 100 / custom), tick parties to export their details and full ledger. */
-function PartyList({ kind, mode, filter, rows, loading, onOpen }) {
+function PartyList({ kind, mode, filter, rows, loading, onOpen, onImported }) {
   const c = CFG[kind], money_ = mode === 'money';
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -134,6 +135,7 @@ function PartyList({ kind, mode, filter, rows, loading, onOpen }) {
       <div className="dt-bar">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone or address" aria-label={`Search ${kind}s`} style={{ maxWidth: 340 }} />
         <span className="spacer" />
+        {onImported && <PartyIO kind={kind} rows={shown} onImported={onImported} />}
         {money_ && <div className="pl-export">
           <span className="muted">{ids.length ? `${ids.length} selected` : `Tick ${kind}s to export`}</span>
           {ids.length > 0 && <button className="link" onClick={() => setSel({})}>Clear</button>}

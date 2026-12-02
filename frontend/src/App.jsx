@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useStore } from './lib/store';
 import { endpoint } from './lib/api';
+import { loadAccent, applyAccent } from './lib/accent';
+import { loadFont, applyFont } from './lib/font';
 import Layout from './components/Layout';
 import { Loading, Toasts, Btn } from './components/ui';
 import Login from './pages/Login';
@@ -55,6 +57,7 @@ const Reports = page(() => import('./pages/Reports'));
 const Users = page(() => import('./pages/Users'));
 const Activity = page(() => import('./pages/Activity'));
 const Settings = page(() => import('./pages/Settings'));
+const ErpColor = page(() => import('./pages/ErpColor'));
 const PublicInvoice = lazy(() => import('./pages/PublicInvoice'));
 const PublicQuote = lazy(() => import('./pages/PublicQuote'));
 
@@ -105,6 +108,12 @@ export default function App() {
   useEffect(() => { const h = () => { setPub(linkToken()); setPubQuote(quoteToken()); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  // ERP Color: each user's own colour on this device, switched at sign-in.
+  const accent = useStore((st) => st.accent), who = user?.username;
+  useEffect(() => { useStore.setState({ accent: loadAccent(who), font: loadFont(who) }); }, [who]);
+  useEffect(() => { applyAccent(accent); }, [accent]);
+  const font = useStore((st) => st.font);
+  useEffect(() => { applyFont(font); }, [font]);
   useEffect(() => { if (!pub && !pubQuote && token && !user && endpoint()) boot().catch(() => {}); }, [pub, pubQuote, token, user, boot]);
   useEffect(() => { if (user && !pub && !pubQuote) preloadPages(); }, [user, pub, pubQuote]);
 
@@ -176,6 +185,7 @@ export default function App() {
               <Route path="users" element={<Guard perm="users"><Users /></Guard>} />
               <Route path="activity" element={<Guard perm="users"><Activity /></Guard>} />
               <Route path="settings" element={<Settings />} />
+              <Route path="erp-color" element={<ErpColor />} />
               <Route path="*" element={<UnknownRoute />} />
             </Route>
           </Routes>

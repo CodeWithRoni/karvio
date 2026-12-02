@@ -1575,6 +1575,34 @@ function supplierSave_(p, user) {
   return combined ? syncCombined_('supplier', ins, true) : ins;
 }
 
+/** Customers / Suppliers from an Excel or CSV file. rows = [{name, phones, address, opening_balance, note}];
+ * a row already in the list (same name and phone), a phone another customer has, or a bad row is skipped and reported. */
+function partyImport_(p, user, kind) {
+  var rows = Array.isArray(p.rows) ? p.rows : [];
+  if (!rows.length) fail_('The file has no rows to import');
+  if (rows.length > 2000) fail_('Import up to 2000 rows at a time');
+  var table = kind === 'customer' ? 'Customers' : 'Suppliers', added = 0, skipped = [];
+  var keysOf = function (phones) { return parseList_(phones).map(phoneKey_).filter(function (k) { return k.length >= 6; }).sort().join(','); };
+  rows.forEach(function (r, i) {
+    try {
+      var name = String(r.name || '').trim(); if (!name) fail_('Name is empty');
+      var phones = parseList_(String(r.phones || r.phone || '').replace(/[;\/\n]+/g, ','));
+      var phoneKeys = keysOf(phones.join(','));
+      if (all_(table).some(function (x) { return x.active && nameKey_(x.name) === nameKey_(name) && keysOf(x.phones) === phoneKeys; })) fail_('Already in the list');
+      var ob = String(r.opening_balance === undefined || r.opening_balance === null ? '' : r.opening_balance).replace(/[,\s৳]|tk/gi, '');
+      if (ob !== '' && !isFinite(Number(ob))) fail_('Opening balance is not a number');
+      var x = { name: name, phones: phones, note: String(r.note || '').trim(), opening_balance: ob === '' ? 0 : Number(ob) };
+      if (kind === 'customer') { x.addresses = String(r.address || '').trim() ? [String(r.address).trim()] : []; customerSave_(x, user); }
+      else { x.address = String(r.address || '').trim(); supplierSave_(x, user); }
+      added++;
+    } catch (e) {
+      skipped.push({ row: i + 2, value: String(r.name || ''), reason: String(e && e.message ? e.message : e).replace(/^DUPLICATE_PHONE:\s*/, '') });
+    }
+  });
+  audit_(user, kind + 's_import', { added: added, skipped: skipped.length });
+  return { added: added, skipped: skipped };
+}
+
 /* ============================================================================
  *  8. ACCOUNTS (cash / bank / MFS)
  * ========================================================================== */
@@ -3635,11 +3663,11 @@ function expenseCategoriesSave_(p, user) {
 }
 function settingsSave_(p, user) {
   var allowed = ['shop_name', 'shop_phone', 'shop_tel', 'shop_email', 'shop_web', 'shop_social', 'shop_address', 'shop_footer', 'currency', 'invoice_prefix', 'receipt_width', 'low_stock_default', 'expense_categories',
-    'sms_enabled', 'sms_method', 'sms_url', 'sms_body', 'sms_body_type', 'sms_api_key', 'sms_sender_id', 'sms_number_format', 'sms_template', 'sms_repair_template', 'sms_technician_template', 'sms_quote_template', 'sms_due_template', 'sms_headers', 'sms_service_tech_template', 'sms_service_done_template', 'sms_service_done_numbers',
+    'sms_enabled', 'sms_method', 'sms_url', 'sms_body', 'sms_body_type', 'sms_api_key', 'sms_sender_id', 'sms_number_format', 'sms_template', 'sms_repair_template', 'sms_technician_template', 'sms_quote_template', 'sms_due_template', 'sms_headers', 'sms_service_tech_template', 'sms_service_customer_template', 'sms_service_done_template', 'sms_service_done_numbers',
     'dashboard_hidden', 'invoice_template', 'invoice_paper', 'invoice_custom_width', 'invoice_custom_height', 'invoice_note',
     'sms_invoice_link', 'invoice_link_base', 'books_locked_until', 'shop_logo', 'invoice_qr', 'daily_summary_enabled', 'daily_summary_phones', 'daily_summary_hour', 'day_close_lock', 'whatsapp_template', 'shift_mode', 'shift_required',
     'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_pathao_store_id', 'courier_pathao_sandbox', 'courier_redx_token', 'courier_redx_sandbox',
-    'sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_done', 'sms_due_template',
+    'sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_customer', 'sms_on_service_done', 'sms_due_template',
     'invoice_link_days', 'quote_link_days', 'sms_repair_done_numbers', 'sms_on_approval', 'sms_approval_template', 'sms_approval_numbers'];
   var vals = Object.assign({}, p.values || {});
   Object.keys(COURIERS).forEach(function (key) {
@@ -3669,7 +3697,7 @@ function settingsSave_(p, user) {
   if (vals.day_close_lock !== undefined) vals.day_close_lock = String(vals.day_close_lock) === 'false' ? 'false' : 'true';
   if (vals.shift_mode !== undefined) vals.shift_mode = vals.shift_mode === 'shared' ? 'shared' : 'cashier';
   if (vals.shift_required !== undefined) vals.shift_required = String(vals.shift_required) === 'true' ? 'true' : 'false';
-  ['sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_done', 'sms_on_approval'].forEach(function (k) { if (vals[k] !== undefined) vals[k] = String(vals[k]) === 'false' ? 'false' : 'true'; });
+  ['sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_customer', 'sms_on_service_done', 'sms_on_approval'].forEach(function (k) { if (vals[k] !== undefined) vals[k] = String(vals[k]) === 'false' ? 'false' : 'true'; });
   if (vals.sms_due_template !== undefined) { vals.sms_due_template = String(vals.sms_due_template || '').trim(); if (vals.sms_due_template.length > 480) fail_('The due reminder message is too long (keep it under 480 letters)'); }
   ['courier_pathao_sandbox', 'courier_redx_sandbox'].forEach(function (k) { if (vals[k] !== undefined) vals[k] = String(vals[k]) === 'true' ? 'true' : 'false'; });
   ['courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_pathao_store_id', 'courier_redx_token'].forEach(function (k) {
@@ -3809,7 +3837,7 @@ function smsAmt_(v) { return (Math.round(num_(v) * 100) / 100).toLocaleString('e
 function smsMessage_(tplKey, vars) { return fillTpl_(getSetting_(tplKey), vars, 'raw'); }
 /** SMS features (Settings → SMS settings): each one can be turned off; all need the gateway switched on. */
 var SMS_FEATURES = { sale: 'Sale invoice SMS', due_reminder: 'Due reminder SMS', quote: 'Quotation SMS', repair_done: 'Repair completed SMS', repair_tech: 'Repair technician SMS',
-  service_tech: 'Service technician SMS', service_done: 'Service done SMS', daily_summary: 'Daily summary SMS', approval: 'Approval request SMS' };
+  service_tech: 'Service technician SMS', service_customer: 'Service — customer told about the technician SMS', service_done: 'Service done SMS', daily_summary: 'Daily summary SMS', approval: 'Approval request SMS' };
 function smsOn_(feature) { return getSetting_('sms_enabled', 'false') === 'true' && getSetting_('sms_on_' + feature, 'true') !== 'false'; }
 function smsNeed_(feature) {
   if (getSetting_('sms_enabled', 'false') !== 'true') fail_('Turn on the SMS gateway first (Settings → SMS gateway)');
@@ -4532,6 +4560,7 @@ var SERVICE_PREFIX = 'SRV-';
 var SERVICE_STATUSES = ['Pending', 'Work done', 'Completed', 'Cancelled'];
 var SERVICE_OPEN = ['Pending', 'Work done'];
 var DEFAULT_SERVICE_TECH_SMS = '{technician}, new service job {job}: {service}. {details}. Customer {name} {phone}. Address: {address}. {shop}';
+var DEFAULT_SERVICE_CUSTOMER_SMS = 'Dear {name}, your service {job} ({service}) has been assigned to our technician {technician}. For any help, contact the technician at {tech_phone}. Thank you for choosing {shop}!';
 var DEFAULT_SERVICE_DONE_SMS = 'Service {job} is done: {service} for {name} {phone} by {technician}. {note}';
 function isServiceJob_(r) { return String(r && r.job_no || '').indexOf(SERVICE_PREFIX) === 0; }
 function serviceTypes_() { var v = null; try { v = JSON.parse(getSetting_('service_types', '[]')); } catch (e) {} return Array.isArray(v) ? v : []; }
@@ -4625,6 +4654,17 @@ function serviceTechSms_(r, tech) {
   if (!String(msg).trim()) return null;
   try { return sendSms_(tech.phone, msg); } catch (e) { return { ok: false, status: 'failed', response: String(e.message || e) }; }
 }
+/** SMS to the customer when a technician is given their service job: who is coming and how to reach them. */
+function serviceCustomerSms_(r, tech) {
+  if (!tech || !smsOn_('service_customer')) return null;
+  if (!r.phone) return { ok: false, status: 'skipped', response: 'The customer has no phone number' };
+  if (!tech.phone) return { ok: false, status: 'skipped', response: tech.name + ' has no phone number (Users & Roles), so the customer was not told' };
+  var shop = getSetting_('shop_name');
+  var msg = fillTpl_(getSetting_('sms_service_customer_template') || DEFAULT_SERVICE_CUSTOMER_SMS, { name: r.customer_name, job: r.job_no, service: r.device, details: r.problem,
+    address: r.accessories, technician: tech.name, tech_phone: tech.phone, shop: shop, shop_phone: getSetting_('shop_phone') }, 'raw');
+  if (!String(msg).trim()) return null;
+  try { return sendSms_(r.phone, msg); } catch (e) { return { ok: false, status: 'failed', response: String(e.message || e) }; }
+}
 /** New service job, or changes to an open one (the customer is fixed once the job exists). */
 function serviceSave_(p, user) {
   serviceManager_(user);
@@ -4648,6 +4688,7 @@ function serviceSave_(p, user) {
     var upd = update_('Repairs', open.id, fields);
     audit_(user, 'service_update', open.job_no);
     var outU = serviceOut_(upd); outU.tech_sms = newTech && p.send_tech_sms !== false ? serviceTechSms_(upd, tech) : null;
+    outU.customer_sms = newTech && p.send_customer_sms !== false ? serviceCustomerSms_(upd, tech) : null;
     return outU;
   }
   var customer = serviceCustomer_(p);
@@ -4662,6 +4703,7 @@ function serviceSave_(p, user) {
   var ins = insert_('Repairs', row);
   audit_(user, 'service_create', ins.job_no);
   var outN = serviceOut_(ins); outN.tech_sms = tech && p.send_tech_sms !== false ? serviceTechSms_(ins, tech) : null;
+  outN.customer_sms = tech && p.send_customer_sms !== false ? serviceCustomerSms_(ins, tech) : null;
   return outN;
 }
 /** The technician (or an admin / manager) says the work is done; an SMS goes to the numbers in Settings → SMS.
@@ -8635,6 +8677,8 @@ var ROUTES = {
   // Purchase staff pick suppliers too (bootstrap already gives them this list without opening balances).
   'suppliers.list':   r_(null, function (p, user) { if (!can_(user, 'suppliers') && !can_(user, 'purchase')) fail_('Permission denied: ' + PERMS.suppliers); return visibleSuppliers_(user); }),
   'supplier.save':    r_('suppliers', supplierSave_, true),
+  'customers.import': r_('customers', function (p, u) { return partyImport_(p, u, 'customer'); }, true),
+  'suppliers.import': r_('suppliers', function (p, u) { return partyImport_(p, u, 'supplier'); }, true),
   'supplier.statement': r_('suppliers', supplierStatement_),
   'supplier.payment': r_('suppliers', supplierPayment_, true),
   'supplier.rebate':  r_('suppliers', supplierRebate_, true),

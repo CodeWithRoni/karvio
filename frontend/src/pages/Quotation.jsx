@@ -197,7 +197,13 @@ function Builder() {
         <Btn kind="primary" onClick={quote} disabled={!filled.length || !pricing.valid}>Print / PDF quote</Btn>
       </PageHead>
       <div className="split">
-        <div className="card">
+        <div className="card pcb-card">
+          {savedId && (
+            <div className="pcb-editing" role="status">
+              <span>Editing the saved quotation for <b>{meta.customer || 'no name'}</b>. Press <b>Save changes</b> to update it.</span>
+              <button type="button" className="link" onClick={() => setSavedId('')}>Save as a new one instead</button>
+            </div>
+          )}
           <div style={{ marginBottom: 10 }}><Tabs tabs={Object.entries(KINDS).map(([k, v]) => [k, v.label])} value={kind} onChange={(k) => switchTo(k)} /></div>
           {lines.map((l, i) => {
             const slot = KINDS[kind].slots.find((s) => s[0] === l.group);
@@ -252,7 +258,7 @@ function Builder() {
   );
 }
 
-/** Every saved quotation (all users, all devices): search, open, print or delete. */
+/** Every saved quotation (all users, all devices): search, edit, print or delete. */
 function SavedQuotes({ saved, loading, error, onClose, onOpen, onPrint, onDelete }) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('all');
@@ -276,7 +282,7 @@ function SavedQuotes({ saved, loading, error, onClose, onOpen, onPrint, onDelete
               <td><span className={`badge ${x.kind === 'cctv' ? 'badge-info' : 'badge-violet'}`}>{KINDS[x.kind || 'pc'].label}</span></td>
               <td>{x.meta.title}</td><td className="r">{x.parts}</td><td className="r num">{money(x.total, false)}</td><td className="muted">{x.updated_by || x.created_by || ''}</td>
               <td className="r pcb-saved-actions">
-                <Btn size="sm" kind="primary" onClick={() => onOpen(x)}>Open</Btn>
+                <Btn size="sm" className="pcb-edit" onClick={() => onOpen(x)} aria-label={`Edit the quotation for ${x.meta.customer || 'no name'}`}>Edit</Btn>
                 <Btn size="sm" onClick={() => onPrint(x)}>Print</Btn>
                 <button className="link" style={{ color: 'var(--bad)' }} onClick={() => onDelete(x)} aria-label={`Delete the quotation for ${x.meta.customer || 'no name'}`}>Delete</button>
               </td>
@@ -285,7 +291,7 @@ function SavedQuotes({ saved, loading, error, onClose, onOpen, onPrint, onDelete
           {!rows.length && <tr><td colSpan={9} className="muted">{loading ? 'Loading…' : error ? error : saved.length ? 'No saved quotation matches.' : 'No quotations saved yet. Fill one in and press Save quotation.'}</td></tr>}
         </tbody>
       </table></div></div>
-      <p className="muted" style={{ margin: '8px 0 0', fontSize: 12.5 }}>Saved on the server: every user sees them on every device, and they stay until someone deletes them. Open one and press Save changes to update it.</p>
+      <p className="muted" style={{ margin: '8px 0 0', fontSize: 12.5 }}>Saved on the server: every user sees them on every device, and they stay until someone deletes them. Press Edit to open one in the builder, change it, then press Save changes.</p>
     </Modal>
   );
 }

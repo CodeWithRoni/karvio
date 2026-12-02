@@ -7,6 +7,7 @@ import '@fontsource/manrope/latin-700.css';
 import '@fontsource/manrope/latin-800.css';
 import '@fontsource/hind-siliguri/bengali-400.css';
 import '@fontsource/hind-siliguri/bengali-600.css';
+import './fonts/fonts.css';
 import './styles.css';
 import { startMobileTables } from './lib/mobileTables';
 

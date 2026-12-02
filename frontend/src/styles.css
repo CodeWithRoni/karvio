@@ -680,7 +680,7 @@ small.margin.bad { color: var(--bad); }
 .pl-table td.clip { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pager { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .pager button { min-width: 34px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
-.pager button.on { background: var(--accent, #f2c230); color: #111; border-color: transparent; }
+.pager button.on { background: var(--accent, #f2c230); color: var(--accent-ink, #111); border-color: transparent; }
 .pager button:disabled { opacity: .4; cursor: not-allowed; }
 .pager .gap { color: var(--muted); padding: 0 2px; }
 .pager .pager-size { width: auto; min-width: 0; height: 32px; padding: 0 8px; margin-left: 8px; }
@@ -2203,7 +2203,7 @@ tr.best td { background: color-mix(in srgb, var(--ok) 9%, transparent); }
 .lv-days input { width: 84px; }
 .lv-life { font-size: 12.5px; font-weight: 600; color: var(--ok, #1f9d55); }
 @media (max-width: 900px) { .inv-top { grid-template-columns: 1fr; } .link-valid { margin-top: 0; } }
-.lv-ctl .seg button.on { background: var(--accent, #f2c230); color: #1b1b1b; }
+.lv-ctl .seg button.on { background: var(--accent, #f2c230); color: var(--accent-ink, #1b1b1b); }
 /* Document viewer: room for a full A4 page (210 mm) on the grey desk, as tall as the window allows */
 .modal-doc { max-width: min(980px, 100%); }
 .modal-doc .modal-body { padding: 10px 12px; }
@@ -2506,3 +2506,85 @@ td.bs-total { font-weight: 700; }
 .ab-check { width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .ab-saved-text { flex: 1; min-width: 200px; display: flex; flex-direction: column; }
 .ab-saved-text small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.party-io .md-tool { height: 34px; padding: 0 10px; }
+.party-io .md-info { width: 30px; height: 30px; }
+
+/* ---------- ERP Color: the user's own colour (lib/accent.js sets --accent and data-accent) ---------- */
+:root[data-accent] { --fiber: var(--accent); --fiber-ink: var(--accent-ink); --focus: var(--accent); }
+:root[data-accent][data-theme='dark'] {
+  --rack: color-mix(in srgb, var(--accent) 6%, #0b1520);
+  --panel: color-mix(in srgb, var(--accent) 8%, #111d29);
+  --panel-2: color-mix(in srgb, var(--accent) 10%, #162535);
+  --line: color-mix(in srgb, var(--accent) 16%, #23364a);
+}
+:root[data-accent][data-theme='light'] {
+  --rack: color-mix(in srgb, var(--accent) 7%, #f2f4f7);
+  --panel: color-mix(in srgb, var(--accent) 2%, #ffffff);
+  --panel-2: color-mix(in srgb, var(--accent) 5%, #f7f9fb);
+  --line: color-mix(in srgb, var(--accent) 16%, #d8dee6);
+}
+.ec-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ec-card h2 { margin-bottom: 12px; }
+.ec-sub { margin: 18px 0 8px; font-size: 13px; color: var(--muted); }
+.ec-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 10px; }
+.ec-swatch { aspect-ratio: 1; border-radius: 12px; border: 2px solid transparent; background: var(--sw); cursor: pointer; display: grid; place-items: center; color: #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.ec-swatch:hover { transform: translateY(-1px); }
+.ec-swatch.on { border-color: var(--text); color: var(--text); }
+.ec-swatch.on svg { filter: drop-shadow(0 0 2px var(--panel)); }
+.ec-custom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ec-custom input[type='color'] { width: 52px; height: 38px; padding: 3px; cursor: pointer; }
+.ec-custom input:not([type='color']) { width: 120px; font-family: ui-monospace, monospace; }
+.ec-preview { display: grid; grid-template-columns: 150px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--rack); }
+.ec-nav { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-right: 1px solid var(--line); background: var(--panel); }
+.ec-nav-item { padding: 7px 10px; border-radius: 8px; font-weight: 600; font-size: 13px; color: var(--muted); }
+.ec-nav-item.on { background: var(--fiber); color: var(--fiber-ink); }
+.ec-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--panel-2); }
+.ec-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ec-check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.ec-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 860px) { .ec-grid { grid-template-columns: 1fr; } .ec-preview { grid-template-columns: 1fr; } .ec-nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; } }
+.select-pop-search { display: flex; flex-direction: column; overflow: hidden; padding: 6px; }
+.select-pop-q { min-height: 34px; margin-bottom: 6px; flex: none; }
+.select-pop-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+.select-pop-list li { height: 30px; line-height: 30px; padding: 0 10px; border-radius: 5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.select-pop-list li.cur { font-weight: 700; color: var(--fiber, var(--aqua)); }
+.select-pop-list li.hi { background: color-mix(in srgb, var(--aqua) 18%, transparent); color: var(--text); }
+.select-pop-list li.off { opacity: .55; cursor: default; }
+/* With an ERP Color chosen, the open page in the menu shows that colour instead of its section colour. */
+:root[data-accent] .nav a.active { background: color-mix(in srgb, var(--accent) 16%, var(--panel-2)); }
+:root[data-accent] .nav a.active::before { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+:root[data-accent] .nav a.active .nav-item-icon { color: var(--accent); }
+/* ERP font (ERP Color page): the chosen weight is the weight of ordinary text; headings and buttons keep their own. */
+:root[data-fw] body { font-weight: var(--fw); }
+:root[data-italic] body *:not(svg):not(svg *) { font-style: italic; }
+.ef-fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ef-font { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.ef-font:hover { border-color: color-mix(in srgb, var(--fiber) 50%, var(--line)); }
+.ef-font.on { border-color: var(--fiber); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fiber) 35%, transparent); }
+.ef-font b { font-size: 18px; font-weight: 600; }
+.ef-font small { color: var(--muted); font-size: 11.5px; font-style: normal; }
+.ef-weights { display: flex; flex-wrap: wrap; gap: 6px; }
+.ef-weights button { min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 13.5px; font-family: inherit; }
+.ef-weights button.on { background: var(--fiber); color: var(--fiber-ink); border-color: transparent; }
+.ef-sample { margin-top: 12px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; font-size: 15px; line-height: 1.6; }
+.ef-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.ec-wide { grid-column: 1 / -1; }
+/* Saved quotations: Edit is the first button, always in Karvio yellow. */
+.btn.pcb-edit { background: #f2c230; color: #1b1b1b; border-color: transparent; font-weight: 700; }
+.btn.pcb-edit:hover { background: #e0ac0b; }
+.pcb-editing { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 9px 12px; border-radius: 9px; font-size: 13px;
+  background: color-mix(in srgb, #f2c230 14%, var(--panel-2)); border: 1px solid color-mix(in srgb, #f2c230 45%, var(--line)); }
+/* Quotation rows follow the width of their card (not the window), so the part picker never shrinks to a stub:
+   wide card — one line; narrower — part and picker on top, warranty · qty · price · total · remove below; narrow — stacked. */
+.pcb-card { container-type: inline-size; }
+.pcb-row { grid-template-columns: 140px minmax(240px, 1fr) 150px 70px 110px 100px 28px; }
+@container (max-width: 900px) {
+  .pcb-row { grid-template-columns: 130px minmax(0, 1fr) 70px 110px minmax(70px, auto) 28px; row-gap: 6px; }
+  .pcb-row > div { grid-column: 2 / -1; }
+  .pcb-row > select { grid-column: 2; }
+}
+@container (max-width: 560px) {
+  .pcb-row { grid-template-columns: 76px minmax(0, 1fr) 28px; }
+  .pcb-row > .g, .pcb-row > input:first-child, .pcb-row > div, .pcb-row > select { grid-column: 1 / -1; }
+  .pcb-row > b.r { display: none; }
+}

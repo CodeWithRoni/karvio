@@ -10,6 +10,9 @@ import PriceList from '../components/PriceList';
 import { Link } from 'react-router-dom';
 import { PageHead, Modal, Btn, ClearFiltersButton, Field, Badge, Select, Empty, useAction, useConfirm, noWheel } from '../components/ui';
 
+/** A–Z by name, so the pickers in the product form are easy to scan. */
+const az = (list) => [...list].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, { sensitivity: 'base', numeric: true }));
+
 const blank = { name: '', sku: '', barcode: '', category_id: '', subcategory_id: '', brand_id: '', unit: 'pcs', roll_length: '', cost_price: '', sale_price: '', wholesale_price: '', low_stock: '', has_warranty: false, warranty_type: 'serial', warranty_days: 0, active: true, service: false, description: '' };
 // Auto name = Brand + Product group + Category + Model + optional # description.
 export const nameKey = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -143,9 +146,9 @@ function ProductForm({ initial, onClose }) {
           hint={dup ? undefined : auto ? 'Fills in automatically: brand, group, category, model, then # short description. Type here to write your own name.' : <>Custom name. <button type="button" className="link" onClick={() => { setAuto(true); setF({ ...f, name: autoName(f) }); }}>Use automatic name</button></>}>
           <input value={f.name} onChange={(e) => { setAuto(false); setF({ ...f, name: e.target.value }); }} placeholder="Select group, category, brand and model — or type a name" aria-label="Product name" aria-invalid={!!dup} autoFocus />
         </Field>
-        <Field label={req('Product group')} error={miss('category_id')}><Select value={f.category_id} onChange={(v) => setPart({ category_id: v, subcategory_id: '' })} options={tops} placeholder="Select a group" /></Field>
-        <Field label={req('Category')} error={miss('subcategory_id')}><Select value={f.subcategory_id} onChange={(v) => setPart({ subcategory_id: v })} options={subs} placeholder={f.category_id ? 'Select a category' : 'Select a group first'} /></Field>
-        <Field label={req('Brand')} error={miss('brand_id')}><Select value={f.brand_id} onChange={(v) => setPart({ brand_id: v })} options={brands} /></Field>
+        <Field label={req('Product group')} error={miss('category_id')}><Select value={f.category_id} onChange={(v) => setPart({ category_id: v, subcategory_id: '' })} options={az(tops)} placeholder="Select a group" data-search /></Field>
+        <Field label={req('Category')} error={miss('subcategory_id')}><Select value={f.subcategory_id} onChange={(v) => setPart({ subcategory_id: v })} options={az(subs)} placeholder={f.category_id ? 'Select a category' : 'Select a group first'} data-search /></Field>
+        <Field label={req('Brand')} error={miss('brand_id')}><Select value={f.brand_id} onChange={(v) => setPart({ brand_id: v })} options={az(brands)} data-search /></Field>
         <Field label={req('SKU / model')} error={miss('sku')}><input value={f.sku} onChange={(e) => setPart({ sku: e.target.value })} placeholder="e.g. Archer C6" /></Field>
         {!f.service && <Field label={req('Selling unit')} error={miss('unit')} hint={isDecimalUnit(f.unit) ? 'Sold in fractions too, e.g. 1.5 — good for cable from bulk rolls.' : 'Add more units under Categories, brands & warranty → Selling units.'}>
           <select value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value, warranty_type: isDecimalUnit(e.target.value) ? 'invoice' : f.warranty_type })}>

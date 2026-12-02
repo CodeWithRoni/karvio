@@ -80,6 +80,17 @@ equal(A('master.import',{kind:'unit',rows:[{name:'Roll',label:'Roll',decimal:'Ye
 equal(A('bootstrap').units.find(u=>u.name==='roll').decimal,true);
 equal(A('master.import',{kind:'warranty_period',rows:[{days:730,label:'2 years'},{days:'abc'}]}).added,1);
 equal(A('master.import',{kind:'brand',rows:[{name:'Asus'},{name:'ASUS'},{name:'Dell'}]}).added,2);
+// Customers / Suppliers from Excel or CSV
+const ci=A('customers.import',{rows:[{name:'Import One',phones:'01799000001',address:'Mirpur',opening_balance:'1,500',note:'old'},{name:'Import Two',phones:'01799000002; 01899000002'},{name:'',phones:'01799000003'},{name:'Copy Phone',phones:'+8801799000001'},{name:'Import One',phones:'01799000001'},{name:'Bad Due',opening_balance:'abc'}]});
+equal([ci.added,ci.skipped.map(x=>x.row)],[2,[4,5,6,7]]);
+assert.match(ci.skipped[1].reason,/^this phone number already belongs to customer Import One/);checks++;
+const c1=A('customers.list',{}).find(x=>x.name==='Import One');
+equal([c1.phones,c1.addresses,c1.opening_balance,c1.note,c1.balance],['01799000001','Mirpur',1500,'old',1500]);
+equal(A('customers.list',{}).find(x=>x.name==='Import Two').phones,'01799000002,01899000002');
+const si=A('suppliers.import',{rows:[{name:'Import Supplier',phones:'01799100001',address:'IDB',opening_balance:'2000'},{name:'import supplier',phones:'01799100001'},{name:'Second Supplier'}]});
+equal([si.added,si.skipped.map(x=>x.row)],[2,[3]]);
+equal(A('suppliers.list',{}).find(x=>x.name==='Import Supplier').balance,2000);
+denied('customers.import',{rows:[]},/no rows/i);
 // Delete customers / suppliers only at zero balance
 const zc=A('customer.save',{name:'Zero Khata',phones:['01700000001']});
 const dc=A('customer.save',{name:'Due Khata',phones:['01700000002'],opening_balance:500});

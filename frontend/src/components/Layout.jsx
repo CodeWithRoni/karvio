@@ -90,6 +90,7 @@ export const NAV = [
   { group: 'Admin' },
   { to: '/users', label: 'Users & Roles', perm: 'users' },
   { to: '/activity', label: 'Activity Log', perm: 'users' },
+  { to: '/erp-color', label: 'ERP Color' },
   { to: '/settings', label: 'Settings' }
 ];
 

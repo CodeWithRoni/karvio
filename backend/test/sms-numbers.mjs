@@ -35,6 +35,19 @@ const cam = (await q('service.type.save', {name: 'Camera fitting', charge: 500})
 await q('user.save', {name: 'Rakib', username: 'rakib', role: 'technician', password: 'rakib-password-1', phone: '01811000001'});
 const rakib = (await q('users.list')).find((u) => u.username === 'rakib');
 const job = await q('service.save', {customer_name: 'Karim', phone: '01819000001', address: 'Mirpur', type_id: cam.id, details: '2 cameras', technician_id: rakib.id});
+// The customer is told who the technician is and how to reach them (again when it goes to another technician).
+ok(job.tech_sms && job.customer_sms && (job.customer_sms.ok || job.customer_sms.status === 'queued'), 'service: technician and customer both get an SMS');
+{ const log = JSON.stringify(await sent());
+  ok(log.includes('Dear Karim, your service ' + job.job_no + ' (Camera fitting) has been assigned to our technician Rakib. For any help, contact the technician at 01811000001. Thank you for choosing'), 'the customer SMS names the technician and number'); }
+await q('user.save', {name: 'Sabbir', username: 'sabbir', role: 'technician', password: 'sabbir-password-1', phone: '01811000002'});
+const sabbir = (await q('users.list')).find((u) => u.username === 'sabbir');
+const moved = await q('service.save', {id: job.id, type_id: cam.id, details: '2 cameras', address: 'Mirpur', technician_id: sabbir.id});
+ok(moved.customer_sms && JSON.stringify(await sent()).includes('assigned to our technician Sabbir. For any help, contact the technician at 01811000002'), 'a new technician: the customer is told again');
+eq((await q('service.save', {id: job.id, type_id: cam.id, details: '2 cameras', address: 'Mirpur', technician_id: sabbir.id, note: 'x'})).customer_sms, null, 'same technician: no SMS again');
+await q('settings.save', {values: {sms_on_service_customer: 'false'}});
+const quiet = await q('service.save', {customer_name: 'Liton', phone: '01819000002', address: 'Uttara', type_id: cam.id, details: '1 camera', technician_id: rakib.id});
+ok(quiet.tech_sms && quiet.customer_sms === null, 'switched off: only the technician gets it');
+await q('settings.save', {values: {sms_on_service_customer: 'true'}});
 const wd = await q('service.status', {id: job.id, status: 'Work done', note: 'done'});
 eq([wd.sms.sent + wd.sms.queued, wd.sms.to, wd.sms.status === 'failed'], [4, 4, false], 'service done: all 4 numbers');
 

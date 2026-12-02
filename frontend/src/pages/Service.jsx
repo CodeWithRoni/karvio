@@ -112,6 +112,7 @@ function JobForm({ job, meta, onClose, onDone }) {
     };
     const r = await run(() => api('service.save', payload), job ? `Service ${job.job_no} saved` : 'Service created — it is Pending');
     smsNote(r.tech_sms, 'the technician');
+    smsNote(r.customer_sms, 'the customer');
     if (!job) useStore.getState().refresh('customers');
     onDone(r);
   };
@@ -133,7 +134,7 @@ function JobForm({ job, meta, onClose, onDone }) {
           </>
         )}
         <Field label="Service"><select value={f.type_id} onChange={(e) => pickType(e.target.value)} aria-label="Service"><option value="">Choose…</option>{active.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
-        <Field label="Technician" hint={!techs.length ? 'Add technicians in Users & roles (role: Technician).' : f.technician_id ? (techPhone ? `Mobile: ${techPhone} — gets the job, customer and address by SMS` : 'No mobile number saved for this person') : 'Not given yet — you can give it later'}>
+        <Field label="Technician" hint={!techs.length ? 'Add technicians in Users & roles (role: Technician).' : f.technician_id ? (techPhone ? `Mobile: ${techPhone} — gets the job, customer and address by SMS; the customer gets the technician's name and number` : 'No mobile number saved for this person, so neither SMS can be sent') : 'Not given yet — you can give it later'}>
           <Select value={f.technician_id} onChange={(v) => set({ technician_id: v })} options={techs} placeholder="Not given yet" aria-label="Technician" />
         </Field>
         <Field label="Work details" wide><textarea value={f.details} onChange={(e) => set({ details: e.target.value })} placeholder="e.g. 4 cameras at the shop front and the store room, DVR in the office" /></Field>

@@ -16,6 +16,14 @@ const optionsOf = (sel) => {
   }
   return out;
 };
+const searchable = (sel) => sel.dataset.search !== undefined;
+const norm = (v) => String(v || '').toLowerCase();
+const filterItems = (all, q) => { // names that start with the search come first, then names that contain it
+  const w = norm(q).trim(); if (!w) return all;
+  const hit = all.filter((x) => !x.group && x.value !== '' && norm(x.label).includes(w));
+  return [...hit.filter((x) => norm(x.label).startsWith(w)), ...hit.filter((x) => !norm(x.label).startsWith(w))];
+};
+const firstPick = (items) => Math.max(0, items.findIndex((x) => !x.group && !x.disabled));
 const setValue = (sel, index) => {
   if (sel.selectedIndex === index) return;
   sel.selectedIndex = index;
@@ -27,10 +35,12 @@ const setValue = (sel, index) => {
  * Opens every ordinary <select> (mouse or Space / Alt+↓ / F4) as a list that shows 10 options and scrolls
  * for the rest. The <select> itself stays the source of truth, so React onChange and form code are unchanged.
  * Touch screens keep the phone's own picker.
+ * A <select data-search> opens with a search box on top, and while it is focused (closed) a letter key jumps to
+ * the next option starting with that letter, round and round (M, M, M … through every name starting with M).
  */
 export default function SelectPopup() {
   const [open, setOpen] = useState(null); // { sel, items, hi, rect }
-  const listRef = useRef(null), typed = useRef({ s: '', t: 0 });
+  const listRef = useRef(null), ulRef = useRef(null), typed = useRef({ s: '', t: 0 });
   const mouse = useRef({ x: -1, y: -1, moved: false }); // only a real mouse move changes the highlight, not the list scrolling under a still pointer
   const state = useRef(open); state.current = open;
 
@@ -40,7 +50,7 @@ export default function SelectPopup() {
       const items = optionsOf(sel);
       if (!items.some((x) => !x.group)) return;
       const hi = Math.max(0, items.findIndex((x) => !x.group && x.index === sel.selectedIndex));
-      setOpen({ sel, items, hi, rect: sel.getBoundingClientRect() });
+      setOpen({ sel, items, all: items, q: '', search: searchable(sel), hi, rect: sel.getBoundingClientRect() });
     };
     const onDown = (e) => {
       const cur = state.current;
@@ -57,6 +67,13 @@ export default function SelectPopup() {
       const cur = state.current;
       if (!cur) {
         if (usable(e.target) && (e.key === ' ' || e.key === 'F4' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')))) { e.preventDefault(); show(e.target); }
+        else if (usable(e.target) && searchable(e.target) && e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          // Letter jump: the next option after the current one that starts with this key; from the top again at the end.
+          e.preventDefault();
+          const sel = e.target, k = e.key.toLowerCase();
+          const hits = optionsOf(sel).filter((x) => !x.group && !x.disabled && x.value !== '' && norm(x.label).trim().startsWith(k)).map((x) => x.index);
+          if (hits.length) setValue(sel, hits.find((i) => i > sel.selectedIndex) ?? hits[0]);
+        }
         return;
       }
       const { items } = cur;
@@ -68,12 +85,13 @@ export default function SelectPopup() {
       if (e.key === 'PageUp') { let h = cur.hi; for (let n = 0; n < VISIBLE_ROWS - 1; n++) h = step(h, -1); return move(h); }
       if (e.key === 'Home') return move(step(-1, 1));
       if (e.key === 'End') return move(step(items.length, -1));
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter' || (e.key === ' ' && !cur.search)) {
         e.preventDefault(); e.stopPropagation();
         const it = items[cur.hi]; if (it && !it.group && !it.disabled) setValue(cur.sel, it.index);
         setOpen(null); cur.sel.focus(); return;
       }
-      if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } setOpen(null); return; }
+      if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } setOpen(null); if (cur.search) cur.sel.focus(); return; }
+      if (cur.search) return; // letters go into the search box
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault(); e.stopPropagation();
         const now = Date.now(), t = typed.current;
@@ -101,26 +119,36 @@ export default function SelectPopup() {
 
   // Keep the highlighted row in view.
   useLayoutEffect(() => {
-    const ul = listRef.current; if (!ul || !open) return;
+    const ul = ulRef.current; if (!ul || !open) return;
     const li = ul.children[open.hi]; if (!li) return;
     if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop - 4;
     else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight + 4;
   }, [open]);
 
   if (!open) return null;
-  const { rect, items, hi, sel } = open;
-  const height = Math.min(items.length, VISIBLE_ROWS) * ROW_H + 8;
+  const { rect, items, hi, sel, search } = open;
+  const height = Math.max(1, Math.min(items.length, VISIBLE_ROWS)) * ROW_H + 8 + (search ? 44 : 0);
   const below = window.innerHeight - rect.bottom - 8, above = rect.top - 8;
   const up = below < height && above > below;
-  const style = { left: Math.max(4, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 160) - 4)), minWidth: rect.width, maxHeight: VISIBLE_ROWS * ROW_H + 8 };
+  const style = { left: Math.max(4, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 160) - 4)), minWidth: Math.max(rect.width, search ? 220 : 0), maxHeight: VISIBLE_ROWS * ROW_H + 8 };
   if (up) style.bottom = window.innerHeight - rect.top + 2; else style.top = rect.bottom + 2;
   const pick = (it) => { if (it.group || it.disabled) return; setValue(sel, it.index); setOpen(null); sel.focus(); };
-  return createPortal(
-    <ul ref={listRef} className="select-pop" role="listbox" aria-label={sel.getAttribute('aria-label') || sel.labels?.[0]?.textContent || 'Options'} style={style}>
+  const list = (
+    <ul ref={search ? ulRef : (el) => { listRef.current = el; ulRef.current = el; }} className={search ? 'select-pop-list' : 'select-pop'} role="listbox" aria-label={sel.getAttribute('aria-label') || sel.labels?.[0]?.textContent || 'Options'} style={search ? { maxHeight: VISIBLE_ROWS * ROW_H + 8 } : style}>
       {items.map((it, i) => it.group
         ? <li key={'g' + i} className="grp" role="presentation">{it.group}</li>
         : <li key={i} role="option" aria-selected={it.index === sel.selectedIndex} aria-disabled={it.disabled || undefined}
             className={[i === hi && 'hi', it.index === sel.selectedIndex && 'cur', it.disabled && 'off'].filter(Boolean).join(' ')}
             onMouseMove={() => { if (mouse.current.moved && !it.disabled && i !== hi) setOpen({ ...open, hi: i }); }} onMouseDown={(e) => { e.preventDefault(); pick(it); }}>{it.label}</li>)}
-    </ul>, document.body);
+      {!items.length && <li className="off" role="presentation">No match</li>}
+    </ul>
+  );
+  if (!search) return createPortal(list, document.body);
+  const { maxHeight, ...box } = style;
+  return createPortal(
+    <div ref={listRef} className="select-pop select-pop-search" style={box}>
+      <input className="select-pop-q" autoFocus value={open.q} placeholder="Search…" aria-label={`Search ${sel.getAttribute('aria-label') || sel.labels?.[0]?.textContent || 'options'}`}
+        onChange={(e) => { const q = e.target.value, items2 = filterItems(open.all, q); setOpen({ ...open, q, items: items2, hi: firstPick(items2) }); }} />
+      {list}
+    </div>, document.body);
 }

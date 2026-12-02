@@ -56,6 +56,7 @@ const shapes = {
   '/reports': <><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 17v-3m4 3v-6m4 6v-4"/></>,
   '/activity': <><path d="M3 12h4l3-8 4 16 3-8h4"/></>,
   '/users': <><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 11-5m4-2 4 2v3c0 3-4 5-4 5s-4-2-4-5v-3l4-2Z"/><path d="m15 16 1.5 1.5L19 15"/></>,
+  '/erp-color': <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A4.7 4.7 0 0 0 22 9.7C22 6 17.5 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></>,
   '/settings': <><path d="M4 3v4m0 4v10m8-18v10m0 4v4m8-18v4m0 4v10"/><rect x="1" y="7" width="6" height="4" rx="1"/><rect x="9" y="13" width="6" height="4" rx="1"/><rect x="17" y="7" width="6" height="4" rx="1"/></>
 };
 
