@@ -65,7 +65,7 @@ export function createSite({control, now = () => Date.now()}) {
         if (!r.duplicate) { const cur = t && t.until > now() ? t : {n: 0, until: now() + 3600e3}; cur.n++; tries.set(ip, cur); }
         return json(200, {ok: true, data: {}});
       } catch (e) {
-        if (['name', 'phone', 'address', 'taken'].includes(e.message)) return json(400, {ok: false, error: e.message});
+        if (['name', 'phone', 'address', 'taken', 'fee'].includes(e.message)) return json(400, {ok: false, error: e.message});
         console.error('Trial request failed', e.message);
         return json(500, {ok: false, error: 'server'});
       }

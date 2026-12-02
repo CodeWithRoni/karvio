@@ -163,7 +163,7 @@ test('CC Camera quote: its own sixteen rows, kept apart from the PC build, saved
   await expect(saved).toContainText('CC Camera');
   await expect(saved).toContainText('01819556677');
   await expect(saved).toContainText('10,900');
-  await saved.getByRole('button', { name: 'Open' }).click();
+  await saved.getByRole('button', { name: 'Edit' }).click();
   await expect(list).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'CC Camera' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Dome Camera product')).toHaveValue(dome.id);

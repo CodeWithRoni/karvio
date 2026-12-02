@@ -23,7 +23,7 @@ await initControl(control);
 let outside = 0;
 const app = createApp({control, baseDomain: BASE, log: () => {}, fetch: async () => { outside++; return new Response('', {status: 500}); }});
 const get = (path, host = BASE) => app.handle(new Request(`https://${host}${path}`, {headers: {Host: host}}));
-let ipN = 0;
+let ipN = 0, feeBefore = null;
 const trial = async (body, {ip, headers = {}} = {}) => {
   const res = await app.handle(new Request(`https://${BASE}/site/trial`, {method: 'POST',
     headers: {Host: BASE, 'Content-Type': 'application/json', 'X-Forwarded-For': ip || `198.51.100.${++ipN}`, Origin: `https://${BASE}`, ...headers}, body: JSON.stringify(body)}));
@@ -77,6 +77,20 @@ try {
     assert.deepEqual((await (await get('/site/info')).json()).data.apps, {windows: 'https://files.example.com/Karvio.exe', android: 'https://drive.google.com/file/d/abc/view'});
   } finally { await billing.saveAppLinks(control, before); }
   assert.equal(outside, 0, 'the website asks no outside service');
+
+  // ---- One-time setup fee (Admin → Plans): shown on the website; asking for a trial needs the tick; 0 = not shown.
+  feeBefore = (await control.query(`select value from admin_settings where key='setup_fee'`)).rows[0]?.value ?? null;
+  assert.ok(feeBefore !== null, 'a setup fee setting exists (10000 on a new server)');
+  await billing.saveSettings(control, {setup_fee: 10000});
+  assert.equal((await (await get('/site/info')).json()).data.setup_fee, 10000, 'the website gets the fee');
+  await assert.rejects(billing.saveSettings(control, {setup_fee: -1}), /Setup fee/);
+  await assert.rejects(billing.saveSettings(control, {setup_fee: 12.5}), /Setup fee/);
+  assert.equal((await trial({shop_name: 'Fee shop', phone: '01711000099', subdomain: `fee${run}`})).error, 'fee', 'no tick: refused');
+  assert.equal((await trial({shop_name: 'Fee shop', phone: '01711000099', subdomain: `fee${run}`, fee_ok: true})).ok, true, 'ticked: accepted');
+  assert.equal(Number((await control.query('select setup_fee from trial_requests where subdomain=$1', [`fee${run}`])).rows[0].setup_fee), 10000, 'the agreed fee is kept with the request');
+  await control.query('delete from trial_requests where subdomain=$1', [`fee${run}`]);
+  await billing.saveSettings(control, {setup_fee: 0});
+  assert.equal((await (await get('/site/info')).json()).data.setup_fee, 0, '0: not shown');
 
   // ---- Free-trial requests: checked, stored once, limited per address.
   assert.equal((await trial({shop_name: '', phone: '01711000000', subdomain: SUB})).error, 'name');
@@ -135,6 +149,7 @@ try {
   await app.close();
   console.log('Website: page, plans, app links from the admin panel, free-trial requests and their admin page, go to my shop passed');
 } finally {
+  if (feeBefore !== null) await control.query(`update admin_settings set value=$1 where key='setup_fee'`, [feeBefore]).catch(() => {});
   const db = (await control.query('select db_name from shops where subdomain=$1', [OPENED])).rows[0]?.db_name;
   await control.query('delete from payments where subdomain=$1', [OPENED]).catch(() => {});
   await control.query('delete from shops where subdomain=$1', [OPENED]).catch(() => {});

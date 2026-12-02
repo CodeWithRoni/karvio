@@ -113,11 +113,14 @@ create table if not exists trial_requests(
  handled_at timestamptz,
  created_at timestamptz not null default now()
 );
-create index if not exists trial_requests_status on trial_requests(status, id desc);`;
+create index if not exists trial_requests_status on trial_requests(status, id desc);
+-- the one-time setup fee the person agreed to on the website when they asked for a trial (null = none was shown)
+alter table trial_requests add column if not exists setup_fee numeric(12,2);
+insert into admin_settings values ('setup_fee','10000') on conflict (key) do nothing;`;
 
 export async function initBilling(control) { await control.query(BILLING_SQL); }
 
-const NUMERIC = ['grace_days', 'trial_days', 'warn_days'];
+const NUMERIC = ['grace_days', 'trial_days', 'warn_days', 'setup_fee'];
 const settingsOf = async q => Object.fromEntries((await q.query('select key, value from admin_settings')).rows
   .filter(r => NUMERIC.includes(r.key)).map(r => [r.key, Number(r.value)]));
 /** Text settings (SMS reminders). The API key is only ever returned as "set" / "not set". */
@@ -278,6 +281,12 @@ export async function saveSettings(control, settings) {
     const v = Number(settings[key]);
     if (!Number.isInteger(v) || v < 0 || v > 60) throw new Error('Days: 0 to 60');
     await control.query('update admin_settings set value=$2 where key=$1', [key, String(v)]);
+  }
+  // One-time, non-refundable setup fee shown on the website (0 = not shown).
+  if (settings.setup_fee !== undefined) {
+    const fee = Number(settings.setup_fee);
+    if (!Number.isInteger(fee) || fee < 0 || fee > 1000000) throw new Error('Setup fee: 0 to 1,000,000 taka, whole taka');
+    await control.query(`insert into admin_settings(key, value) values('setup_fee',$1) on conflict (key) do update set value=excluded.value`, [String(fee)]);
   }
 }
 
@@ -484,7 +493,7 @@ export async function publicOffer(control) {
   const t = await textSettings(control);
   // App download links set in the admin panel (Settings → Website app links); empty = no link.
   const apps = Object.fromEntries(APP_KEYS.map(k => [k, t['app_link_' + k] || '']).filter(([, v]) => v));
-  return {plans, trial_days: s.trial_days ?? 7, apps};
+  return {plans, trial_days: s.trial_days ?? 7, setup_fee: s.setup_fee ?? 0, apps};
 }
 export const APP_KEYS = ['windows', 'android', 'ios', 'mac', 'linux'];
 export async function appLinks(control) {
@@ -505,7 +514,7 @@ export async function saveAppLinks(control, links = {}) {
   return appLinks(control);
 }
 /** A free-trial request from the website. Returns {id} or throws a message the visitor can read. */
-export async function addTrialRequest(control, {shop_name, phone, subdomain, ip}) {
+export async function addTrialRequest(control, {shop_name, phone, subdomain, ip, fee_ok}) {
   const name = String(shop_name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   const tel = String(phone || '').replace(/[^0-9+]/g, '').slice(0, 30);
   const sub = String(subdomain || '').trim().toLowerCase();
@@ -513,16 +522,19 @@ export async function addTrialRequest(control, {shop_name, phone, subdomain, ip}
   if (!/^(\+?880|0)1[3-9][0-9]{8}$/.test(tel)) throw new Error('phone');
   if (!/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(sub)) throw new Error('address');
   if ((await control.query('select 1 from shops where subdomain=$1', [sub])).rowCount) throw new Error('taken');
+  // With a setup fee set, the person must tick that they understand it (one time, non-refundable).
+  const fee = (await settingsOf(control)).setup_fee || 0;
+  if (fee > 0 && fee_ok !== true) throw new Error('fee');
   // The same request twice (a double click, or coming back later) is one request.
   const dup = (await control.query(`select id from trial_requests where status='new' and (subdomain=$1 or phone=$2) limit 1`, [sub, tel])).rows[0];
   if (dup) return {id: Number(dup.id), duplicate: true};
-  const r = await control.query('insert into trial_requests(shop_name, phone, subdomain, ip) values($1,$2,$3,$4) returning id', [name, tel, sub, String(ip || '').slice(0, 64)]);
+  const r = await control.query('insert into trial_requests(shop_name, phone, subdomain, ip, setup_fee) values($1,$2,$3,$4,$5) returning id', [name, tel, sub, String(ip || '').slice(0, 64), fee > 0 ? fee : null]);
   return {id: Number(r.rows[0].id)};
 }
 export async function trialRequests(control, {status = 'new', limit = 200} = {}) {
   const where = status === 'all' ? '' : 'where t.status=$2';
   const args = status === 'all' ? [Math.min(Number(limit) || 200, 500)] : [Math.min(Number(limit) || 200, 500), String(status)];
-  return (await control.query(`select t.id::int, t.shop_name, t.phone, t.subdomain, t.status, t.handled_by, t.handled_at, t.created_at,
+  return (await control.query(`select t.id::int, t.shop_name, t.phone, t.subdomain, t.setup_fee::float8 as setup_fee, t.status, t.handled_by, t.handled_at, t.created_at,
       exists(select 1 from shops s where s.subdomain=t.subdomain) as taken
     from trial_requests t ${where} order by t.id desc limit $1`, args)).rows;
 }
