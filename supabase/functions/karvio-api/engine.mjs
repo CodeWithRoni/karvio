@@ -1123,7 +1123,8 @@ function productSave_(p, user) {
   if (hasW && wType === 'serial' && isDecimalUnit_(unit)) fail_('Serial-based warranty needs a unit sold in whole numbers (like pcs)');
   var barcode = String(p.barcode || '').trim(), sku = String(p.sku || '').trim();
   var self = p.id ? all_('Products').filter(function (x) { return x.id === p.id; })[0] : null, low = function (v) { return String(v || '').trim().toLowerCase(); };
-  // A scan must find one product: barcodes and SKUs are unique together, ignoring capital letters.
+  // A scan must find one product: each barcode is unique (ignoring capital letters) and is never another product's SKU.
+  // The SKU is the model text: many products may share it (a scan of a shared SKU asks which product).
   // Only a new or changed code is checked, so an older duplicate never blocks editing other fields.
   var checkBarcode = barcode && (!self || low(self.barcode) !== low(barcode)), checkSku = sku && (!self || low(self.sku) !== low(sku));
   if (barcode && sku && low(barcode) === low(sku) && (checkBarcode || checkSku) && barcode !== sku) fail_('Barcode and SKU differ only in capital letters; use the same code or two different codes');
@@ -1131,7 +1132,7 @@ function productSave_(p, user) {
     if (x.id === p.id) return;
     if (nameKey_(x.name) === nameKey_(name)) fail_('A product named "' + x.name + '" already exists');
     if (checkBarcode && (low(x.barcode) === low(barcode) || low(x.sku) === low(barcode))) fail_('Barcode already used by: ' + x.name);
-    if (checkSku && (low(x.sku) === low(sku) || low(x.barcode) === low(sku))) fail_('SKU already used by: ' + x.name);
+    if (checkSku && low(x.barcode) === low(sku)) fail_('This SKU is the barcode of: ' + x.name);
   });
   var classifications = indexBy_(all_('Categories'));
   if (p.category_id && (!classifications[p.category_id] || classifications[p.category_id].parent_id)) fail_('Select a valid product group');
@@ -1179,7 +1180,10 @@ function productsImportPlan_(p) {
   if (rows.length > IMPORT_MAX_ROWS) fail_('Import up to ' + IMPORT_MAX_ROWS + ' products at a time; split the file');
   var low = function (v) { return String(v || '').trim().toLowerCase(); };
   var products = all_('Products'), byBarcode = {}, bySku = {}, byName = {};
-  products.forEach(function (x) { if (x.barcode) byBarcode[low(x.barcode)] = x; if (x.sku) bySku[low(x.sku)] = x; byName[nameKey_(x.name)] = x; });
+  // A SKU (model) may be shared, so it finds a product only when exactly one product has it.
+  var skuCount = {};
+  products.forEach(function (x) { if (x.barcode) byBarcode[low(x.barcode)] = x; if (x.sku) { bySku[low(x.sku)] = x; skuCount[low(x.sku)] = (skuCount[low(x.sku)] || 0) + 1; } byName[nameKey_(x.name)] = x; });
+  Object.keys(skuCount).forEach(function (k) { if (skuCount[k] > 1) delete bySku[k]; });
   var cats = all_('Categories'), groups = {}, subs = {}, brands = {};
   cats.forEach(function (c) { if (!c.parent_id) groups[low(c.name)] = c; else subs[c.parent_id + '|' + low(c.name)] = c; });
   all_('Brands').forEach(function (b) { brands[low(b.name)] = b; });
@@ -1187,7 +1191,7 @@ function productsImportPlan_(p) {
   var seen = { name: {}, code: {} }, plan = [], newGroups = {}, newCats = {}, newBrands = {};
   rows.forEach(function (r, i) {
     var line = i + 2, errors = [], name = importText_(r.name, 200), barcode = importText_(r.barcode, 60), sku = importText_(r.sku, 60);
-    var match = (barcode && byBarcode[low(barcode)]) || (sku && bySku[low(sku)]) || (name && byName[nameKey_(name)]) || null;
+    var match = (barcode && byBarcode[low(barcode)]) || (name && byName[nameKey_(name)]) || (sku && bySku[low(sku)]) || null;
     if (!name && !match) errors.push('Product name is required');
     var finalName = name || (match && match.name) || '';
     var unitIn = importText_(r.unit, 30), unit = unitIn ? unitNames[low(unitIn)] : null;
@@ -1204,11 +1208,13 @@ function productsImportPlan_(p) {
     // Names and codes must stay unique: against other products and other rows of this file.
     var nk = nameKey_(finalName);
     if (nk) { var other = byName[nk]; if (other && (!match || other.id !== match.id)) errors.push('Another product is already called "' + other.name + '"'); if (seen.name[nk]) errors.push('Same name as row ' + seen.name[nk]); seen.name[nk] = line; }
-    [barcode, sku].forEach(function (code, k) {
-      if (!code) return; var c = low(code), o = byBarcode[c] || bySku[c];
-      if (o && (!match || o.id !== match.id)) errors.push((k ? 'SKU' : 'Barcode') + ' ' + code + ' is used by ' + o.name);
-      if (seen.code[c] && seen.code[c] !== line) errors.push((k ? 'SKU' : 'Barcode') + ' ' + code + ' repeats row ' + seen.code[c]); seen.code[c] = line;
-    });
+    // Barcodes stay unique (and are never another product's SKU); a SKU may repeat but may not be someone's barcode.
+    if (barcode) {
+      var cb = low(barcode), ob = byBarcode[cb] || products.filter(function (x) { return low(x.sku) === cb; })[0];
+      if (ob && (!match || ob.id !== match.id)) errors.push('Barcode ' + barcode + ' is used by ' + ob.name);
+      if (seen.code[cb] && seen.code[cb] !== line) errors.push('Barcode ' + barcode + ' repeats row ' + seen.code[cb]); seen.code[cb] = line;
+    }
+    if (sku) { var os = byBarcode[low(sku)]; if (os && (!match || os.id !== match.id)) errors.push('SKU ' + sku + ' is the barcode of ' + os.name); }
     var g = importText_(r.group, 80), c2 = importText_(r.category, 80), b = importText_(r.brand, 80);
     if (c2 && !g) errors.push('A category needs its product group');
     if (g && !groups[low(g)]) newGroups[low(g)] = g;
@@ -6753,7 +6759,11 @@ function itemHistory_(p, user) {
 
   // 3) Product barcode / SKU / exact name
   var prod = p.exact_product ? all_('Products').filter(function (x) { return x.id === p.exact_product; })[0]
-    : all_('Products').filter(function (x) { return (x.barcode && x.barcode.toLowerCase() === ql) || (x.sku && x.sku.toLowerCase() === ql) || x.name.toLowerCase() === ql; })[0];
+    : (function () {
+      var all = all_('Products'), bySku = all.filter(function (x) { return x.sku && x.sku.toLowerCase() === ql; });
+      // a barcode or exact name is one product; a SKU (model) opens a product only when no other product shares it
+      return all.filter(function (x) { return (x.barcode && x.barcode.toLowerCase() === ql) || x.name.toLowerCase() === ql; })[0] || (bySku.length === 1 ? bySku[0] : null);
+    })();
   // 4) part of a product name / model / barcode: one match opens it, several ask "which product?"
   if (!prod) {
     var like = all_('Products').filter(function (x) { return [x.name, x.sku, x.barcode].join(' ').toLowerCase().indexOf(ql) >= 0; })

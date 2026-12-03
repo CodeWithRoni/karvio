@@ -36,7 +36,7 @@ export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = fa
   const brandMap = useMemo(() => Object.fromEntries((brands || []).map((b) => [b.id, b.name])), [brands]);
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
-  const localRef = useRef();
+  const localRef = useRef(), moved = useRef(false); // moved: the user chose a row with ↑ ↓ or the mouse
   const ref = inputRef || localRef;
 
   const list = useMemo(() => {
@@ -51,21 +51,30 @@ export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = fa
   const listRef = useRef();
   useTenRows(listRef, list, hi);
   const pick = (p, focus = true) => { onPick(p); setQ(''); setHi(0); if (focus) ref.current?.focus(); };
+  // A barcode finds one product. A SKU (model) may be shared: one match is added, several stay in the list to choose from.
+  const byCode = (code) => {
+    const ok = (p) => p.active && (!noServices || !p.service);
+    const bc = products.find((p) => ok(p) && p.barcode && p.barcode.toLowerCase() === code);
+    if (bc) return { one: bc };
+    const sk = products.filter((p) => ok(p) && p.sku && p.sku.toLowerCase() === code);
+    return sk.length === 1 ? { one: sk[0] } : { many: sk.length };
+  };
   const scanCamera = async (raw) => {
-    const code = raw.trim().toLowerCase();
-    const exact = products.find(p => p.active && (!noServices || !p.service) && ((p.barcode && p.barcode.toLowerCase() === code) || (p.sku && p.sku.toLowerCase() === code)));
-    if (exact) return pick(exact, false);
+    const code = raw.trim().toLowerCase(), found = byCode(code);
+    if (found.one) return pick(found.one, false);
+    if (found.many) { setQ(raw.trim()); setHi(0); useStore.getState().toast(`${found.many} products have this model (SKU). Choose one from the list.`); return; }
     try { if (onCode && await onCode(raw)) { setQ(''); setHi(0); return; } } catch { useStore.getState().toast('Could not check this code. Try again or type it.', 'err'); return; }
     setQ(raw); setHi(0); useStore.getState().toast('No exact product found for this code. Check the code or choose the product manually.', 'err');
   };
   const onKey = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moved.current = true;
     if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(h + 1, list.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
     else if (e.key === 'Enter') {
       e.preventDefault();
-      const code = q.trim().toLowerCase();
-      const exact = products.find((p) => p.active && (!noServices || !p.service) && ((p.barcode && p.barcode.toLowerCase() === code) || (p.sku && p.sku.toLowerCase() === code)));
-      if (exact) pick(exact);
+      const code = q.trim().toLowerCase(), found = byCode(code);
+      if (found.one) pick(found.one);
+      else if (found.many) { if (moved.current && list[hi]) pick(list[hi]); else useStore.getState().toast(`${found.many} products have this model (SKU). Choose one with ↑ ↓ and Enter.`); }
       else if (onCode && code && !code.includes(' ')) {
         // Maybe a scanned serial number: ask the parent; fall back to the highlighted match.
         const raw = q.trim(), fallback = list[hi];
@@ -76,13 +85,13 @@ export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = fa
 
   return (
     <div className={`psearch ${camera ? 'camera-field' : ''}`}>
-      <input ref={ref} value={q} autoFocus={autoFocus} onChange={(e) => { setQ(e.target.value); setHi(0); }} onKeyDown={onKey}
+      <input ref={ref} value={q} autoFocus={autoFocus} onChange={(e) => { setQ(e.target.value); setHi(0); moved.current = false; }} onKeyDown={onKey}
         placeholder={placeholder} aria-label="Search product" role="combobox" aria-expanded={list.length > 0} />
       {camera && <CameraScanButton onScan={scanCamera} label="Scan product barcode or serial with camera" title="Scan product or serial"/>}
       {list.length > 0 && (
         <ul ref={listRef} className="psearch-list" role="listbox">
           {list.map((p, i) => (
-            <li key={p.id} role="option" aria-selected={i === hi} className={i === hi ? 'hi' : ''} onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setHi(i)}>
+            <li key={p.id} role="option" aria-selected={i === hi} className={i === hi ? 'hi' : ''} onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => { setHi(i); moved.current = true; }}>
               {(() => { const pn = <span className="pn">{p.name}<small>{[p.sku, p.barcode].filter(Boolean).join(' / ')}</small></span>; return hover ? hover(p, pn, { className: 'pn-wrap' }) : pn; })()}
               {p.service ? <span className="ps svc">Service</span> : <span className={`ps ${(p.available ?? p.stock) <= 0 ? 'out' : ''}`}>{fqty(p.available ?? p.stock, p.unit)}</span>}
               <span className="pp">{money(p.sale_price, false)}</span>

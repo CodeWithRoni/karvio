@@ -42,11 +42,17 @@ const q1 = await q('quote.send', quote), q2 = await q('quote.send', quote);
 ok(/^Q-\d{14}$/.test(q1.no) && /^Q-\d{14}$/.test(q2.no), 'quotation number format ' + q1.no);
 ok(q1.no !== q2.no || q1.no.slice(0, 14) === q2.no.slice(0, 14), 'numbers carry date/time');
 
-// 4) Barcodes and SKUs are unique together, ignoring capital letters.
+// 4) Barcodes are unique (and never another product's SKU); a SKU is the model text and may repeat.
 ok(/already used/.test((await raw('product.save', {name: 'Clash 1', barcode: 'rv-1'})).error), 'barcode equal to another SKU refused');
-ok(/already used/.test((await raw('product.save', {name: 'Clash 2', sku: 'rv-1'})).error), 'SKU differing only in case refused');
+const shared = await raw('product.save', {name: 'Clash 2', sku: 'rv-1'});
+ok(shared.ok && shared.data.sku === 'rv-1', 'the same SKU on another product is allowed');
 const other = await q('product.save', {name: 'Other item', barcode: 'BC-77', sale_price: 90});
-ok(/already used/.test((await raw('product.save', {name: 'Clash 3', sku: 'bc-77'})).error), 'SKU equal to another barcode refused');
+ok(/already used/.test((await raw('product.save', {name: 'Clash 4', barcode: 'bc-77'})).error), 'barcode differing only in case refused');
+ok(/barcode of/.test((await raw('product.save', {name: 'Clash 3', sku: 'bc-77'})).error), 'SKU equal to another barcode refused');
+{ // Advanced search: a shared SKU asks which product; a unique one opens it.
+  const found = await q('history', {q: 'rv-1'});
+  ok(found.kind === 'choose' && found.items.length >= 2, 'a shared SKU lists the products');
+}
 // An older duplicate does not block editing other fields of that product.
 await db.query(`update public."Products" set sku = 'BC-77' where id = $1`, [item.id]);
 const edited = await q('product.save', {id: item.id, name: 'Review item', sku: 'BC-77', description: 'edited'});
