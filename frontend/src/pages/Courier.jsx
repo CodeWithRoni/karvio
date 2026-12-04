@@ -332,8 +332,13 @@ function Challan({ order, onClose, onSaved, onEdit, onCancel }) {
   </Modal>;
 }
 
+/** A cheap fingerprint of the challan, so each change gets a brand-new preview frame. */
+const fingerprint = (text) => { let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return `${text.length}-${h}`; };
+
 function ChallanPreview({ html }) {
-  return <iframe title="Delivery Challan preview" sandbox=""
+  // A new frame for every change (key): changing srcdoc on a frame that is still loading can leave the old
+  // challan on screen (for example after switching the booking type quickly).
+  return <iframe key={fingerprint(html)} title="Delivery Challan preview" sandbox=""
     srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>${printFonts}</style></head><body>${html}</body></html>`}
     style={{ width: '100%', height: 'min(60vh, 620px)', background: '#fff', border: 0 }} />;
 }
