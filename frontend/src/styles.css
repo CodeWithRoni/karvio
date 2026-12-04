@@ -2588,3 +2588,18 @@ td.bs-total { font-weight: 700; }
   .pcb-row > .g, .pcb-row > input:first-child, .pcb-row > div, .pcb-row > select { grid-column: 1 / -1; }
   .pcb-row > b.r { display: none; }
 }
+/* Customer box: "add new customer" sits inside the box on the right; it opens up when nobody matches. */
+.cust-pick input { padding-right: 52px; }
+.cust-pick:has(.cust-add.wide) input { padding-right: min(60%, 260px); }
+.cust-add { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); z-index: 2; height: 32px; min-width: 32px; max-width: calc(100% - 60px); padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 9px; cursor: pointer;
+  background: var(--fiber); color: var(--fiber-ink); font: 700 13px/1 var(--font); white-space: nowrap; overflow: hidden;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--fiber) 35%, transparent); transition: transform .15s, box-shadow .15s, padding .2s; }
+.cust-add svg { flex: none; }
+.cust-add span { overflow: hidden; text-overflow: ellipsis; animation: cust-add-in .25s ease-out; }
+.cust-add.wide { padding: 0 10px 0 8px; animation: cust-add-glow 1.6s ease-in-out 2; }
+.cust-add:hover { transform: translateY(-50%) scale(1.06); box-shadow: 0 3px 14px color-mix(in srgb, var(--fiber) 55%, transparent); }
+.cust-add:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@keyframes cust-add-in { from { opacity: 0; max-width: 0; } to { opacity: 1; max-width: 240px; } }
+@keyframes cust-add-glow { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--fiber) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cust-add, .cust-add span, .cust-add.wide { animation: none; transition: none; } }

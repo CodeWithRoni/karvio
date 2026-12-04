@@ -245,10 +245,17 @@ export function CustomerPicker({ value, onChange, onAddNew }) {
     );
   }
   return (
-    <div className="psearch">
+    <div className="psearch cust-pick">
       <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); setHi(0); }} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={onKey}
         placeholder="Cash sale, or search customer by name, phone or address (F4)" aria-label="Customer" id="pos-customer" autoComplete="off" />
+      {/* Add a new customer: a small icon; when the typed name or phone matches nobody it opens up to "Add “…”". */}
+      <button type="button" className={`cust-add ${q.trim() && !list.length ? 'wide' : ''}`} title="Add new customer"
+        aria-label={q.trim() ? `Add new customer “${q.trim()}”` : 'Add new customer'}
+        onMouseDown={(e) => e.preventDefault()} onClick={() => { onAddNew(q.trim()); setOpen(false); }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-7 7-7s7 3 7 7" /><path d="M19 8v6M16 11h6" /></svg>
+        {q.trim() && !list.length && <span>Add “{q.trim()}”</span>}
+      </button>
       {open && (
         <ul ref={listRef} className="psearch-list cust-list" role="listbox">
           {list.map((c, i) => (
@@ -261,7 +268,6 @@ export function CustomerPicker({ value, onChange, onAddNew }) {
             </li>
           ))}
           {q && !list.length && <li className="none">No customer matches “{q}”</li>}
-          <li className="add" onMouseDown={(e) => { e.preventDefault(); onAddNew(q); setOpen(false); }}>+ Add new customer{q ? ` “${q}”` : ''}</li>
         </ul>
       )}
     </div>

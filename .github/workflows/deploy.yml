@@ -36,6 +36,7 @@ jobs:
         with:
           name: tested-web-build
           path: frontend/dist
+          retention-days: 1
           include-hidden-files: true
   deploy-backend:
     if: github.ref == 'refs/heads/main'
