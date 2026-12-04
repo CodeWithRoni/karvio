@@ -70,9 +70,9 @@ export default function Stock() {
 
       <>
           <div className="filters">
-            <Field label="Product group"><Select value={f.cat} onChange={(v) => setF({ ...f, cat: v, sub: '' })} options={tops} placeholder="All groups" /></Field>
-            <Field label="Category"><Select value={f.sub} onChange={(v) => setF({ ...f, sub: v })} options={subs.map((c) => ({ ...c, name: f.cat ? c.name : `${catMap[c.parent_id]} / ${c.name}` }))} placeholder="All categories" /></Field>
-            <Field label="Brand"><Select value={f.brand} onChange={(v) => setF({ ...f, brand: v })} options={brands} placeholder="All brands" /></Field>
+            <Field label="Product group"><Select value={f.cat} onChange={(v) => setF({ ...f, cat: v, sub: '' })} options={az(tops)} placeholder="All groups" data-search /></Field>
+            <Field label="Category"><Select value={f.sub} onChange={(v) => setF({ ...f, sub: v })} options={az(subs.map((c) => ({ ...c, name: f.cat ? c.name : `${catMap[c.parent_id]} / ${c.name}` })))} placeholder="All categories" data-search /></Field>
+            <Field label="Brand"><Select value={f.brand} onChange={(v) => setF({ ...f, brand: v })} options={az(brands)} placeholder="All brands" data-search /></Field>
             <Field label="Exact stock qty"><input type="number" step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} onWheel={noWheel} placeholder="e.g. 0" style={{ width: 120, minWidth: 0 }} /></Field>
             <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.low} onChange={(e) => setF({ ...f, low: e.target.checked })} /> Low stock only</label>
             <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.inactive} onChange={(e) => setF({ ...f, inactive: e.target.checked })} /> Show inactive</label>

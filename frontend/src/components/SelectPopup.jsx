@@ -16,6 +16,7 @@ const optionsOf = (sel) => {
   }
   return out;
 };
+const JUMP_PAUSE = 800; // ms: a longer gap between keys starts a new search
 const searchable = (sel) => sel.dataset.search !== undefined;
 const norm = (v) => String(v || '').toLowerCase();
 const filterItems = (all, q) => { // names that start with the search come first, then names that contain it
@@ -41,6 +42,7 @@ const setValue = (sel, index) => {
 export default function SelectPopup() {
   const [open, setOpen] = useState(null); // { sel, items, hi, rect }
   const listRef = useRef(null), ulRef = useRef(null), typed = useRef({ s: '', t: 0 });
+  const jump = useRef({ s: '', t: 0, sel: null }); // keys typed on a closed searchable select
   const mouse = useRef({ x: -1, y: -1, moved: false }); // only a real mouse move changes the highlight, not the list scrolling under a still pointer
   const state = useRef(open); state.current = open;
 
@@ -68,11 +70,19 @@ export default function SelectPopup() {
       if (!cur) {
         if (usable(e.target) && (e.key === ' ' || e.key === 'F4' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')))) { e.preventDefault(); show(e.target); }
         else if (usable(e.target) && searchable(e.target) && e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          // Letter jump: the next option after the current one that starts with this key; from the top again at the end.
+          // Type to find. Keys typed quickly together (APAC) jump to the first name starting with them; after a short
+          // pause typing starts over. The same key again (A, A, A…) goes to the next name starting with it, round and round.
           e.preventDefault();
-          const sel = e.target, k = e.key.toLowerCase();
-          const hits = optionsOf(sel).filter((x) => !x.group && !x.disabled && x.value !== '' && norm(x.label).trim().startsWith(k)).map((x) => x.index);
-          if (hits.length) setValue(sel, hits.find((i) => i > sel.selectedIndex) ?? hits[0]);
+          const sel = e.target, k = e.key.toLowerCase(), now = Date.now(), j = jump.current;
+          if (j.sel !== sel || now - j.t > JUMP_PAUSE) j.s = '';
+          j.s += k; j.t = now; j.sel = sel;
+          const opts = optionsOf(sel).filter((x) => !x.group && !x.disabled && x.value !== '');
+          const starts = (w) => opts.filter((x) => norm(x.label).trim().startsWith(w)).map((x) => x.index);
+          const word = starts(j.s), same = [...j.s].every((c) => c === j.s[0]);
+          if (same) {
+            const hits = starts(k); // one letter, or the same letter again: next name with that letter
+            if (hits.length) setValue(sel, hits.find((i) => i > sel.selectedIndex) ?? hits[0]);
+          } else if (word.length) setValue(sel, word[0]); // a word typed quickly: the first name starting with it
         }
         return;
       }
