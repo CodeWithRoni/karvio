@@ -58,6 +58,7 @@ export default function POS() {
   const [costShown, setCostShown] = useState({});
   const [nextPay, setNextPay] = useState(''); // promised date for the due on this sale
   const [hist, setHist] = useState({}); // product_id -> { last_sales, last_purchase, avg_cost } (POS price history)
+  const [supW, setSupW] = useState({}); // "product_id|serials" -> supplier warranty of what is being sold
   const [oos, setOos] = useState(null); // out-of-stock product being looked at
   const [holds, setHolds] = useState(loadHolds); // sales put aside on this computer
   const [showHolds, setShowHolds] = useState(false);
@@ -72,6 +73,18 @@ export default function POS() {
   const pmap = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
   const customer = customers.find((c) => c.id === customerId);
   const isSerial = (p) => !p.service && p.has_warranty && p.warranty_type === 'serial';
+  // Supplier warranty of each cart line: which stock is being sold (the chosen serials, or the oldest stock).
+  const swKey = (l) => `${l.product_id}|${(l.serials || []).join(',')}`;
+  const swWanted = cart.map(swKey).filter((k, i, a) => a.indexOf(k) === i && !(k in supW)).join(';');
+  useEffect(() => {
+    if (!swWanted) return undefined;
+    const keys = swWanted.split(';'), items = keys.map((k) => { const [product_id, s] = k.split('|'); return { product_id, serials: s ? s.split(',') : [] }; });
+    let live = true; // a short wait, so picking several serials quickly asks once
+    const t = setTimeout(() => api('pos.supplier_warranty', { items })
+      .then((r) => { if (live) setSupW((m) => ({ ...m, ...Object.fromEntries(keys.map((k, i) => [k, r[i] || {}])) })); })
+      .catch(() => { if (live) setSupW((m) => ({ ...m, ...Object.fromEntries(keys.map((k) => [k, {}])) })); }), 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [swWanted]);
   // Wholesale uses the product's wholesale price; none set → empty ("Price Not Set") so it cannot be sold at 0 by mistake.
   const tierPrice = (p, t) => (t === 'wholesale' ? (Number(p.wholesale_price) > 0 ? p.wholesale_price : '') : p.sale_price);
   const priceFor = (p) => tierPrice(p, tier);
@@ -244,7 +257,7 @@ export default function POS() {
         searchRef.current?.focus();
       } else setDone({ ...res, change });
       reset();
-      setHist({}); clearPriceCards();
+      setHist({}); setSupW({}); clearPriceCards();
       refresh('products', 'customers').catch(() => toast('Sale saved. Reload the page to refresh stock and customer balances.', 'err'));
     } finally { checkingOut.current = false; }
   };
@@ -398,6 +411,20 @@ export default function POS() {
                           </div>
                         );
                       })()}
+                      {(p.has_warranty || Number(l.warranty_days) > 0) && (() => {
+                        const w = supW[swKey(l)];
+                        if (!w || !w.state) return null;
+                        const ago = w.days < 0 ? -w.days : 0;
+                        const text = w.state === 'unset' ? 'Supplier warranty not set'
+                          : w.state === 'expired' ? 'Supplier warranty expired' : `Supplier warranty: ${w.days} day${w.days === 1 ? '' : 's'} left`;
+                        const sub = w.state === 'unset' ? '' : w.state === 'expired' ? (ago ? `${ago} day${ago === 1 ? '' : 's'} ago` : 'today') : `till ${fdate(w.expiry)}`;
+                        return (
+                          <div className={`supw supw-${w.state}`} title="From the purchase this stock came from (set under Purchase)">
+                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h13v10H3z" /><path d="M16 10h4l1 3v4h-5" /><circle cx="7" cy="18" r="1.6" /><circle cx="18" cy="18" r="1.6" /></svg>
+                            {text}{sub && <small>· {sub}</small>}
+                          </div>
+                        );
+                      })()}
                     </td>
                     {canCost && <td className="cost-col" data-label="Cost">{(costShown[p.id]
                       ? <span className="cost-peek">{(() => {
@@ -412,7 +439,7 @@ export default function POS() {
                     <td data-label="Qty">{isSerial(p)
                       ? <button type="button" className="qty-serial" onClick={() => setSerialFor(i)} aria-label={`Quantity ${l.serials.length} — pick serial numbers of ${p.name}`} title="Quantity = serial numbers picked. Click to add or remove serials.">{l.serials.length}</button>
                       : <input type="number" min="0" step={isDecimalUnit(p.unit) ? 0.5 : 1} value={l.qty} onChange={(e) => upd(i, { qty: e.target.value })} onWheel={noWheel} aria-label="Quantity" />}</td>
-                    <td data-label="Price"><input type="number" min="0" step="any" value={l.price} onChange={(e) => upd(i, { price: e.target.value })} aria-label="Unit price" placeholder="Price Not Set" className={l.price === '' ? 'price-missing' : ''} />
+                    <td data-label="Price" className={`price-cell ${hist[p.id]?.last_sales?.length ? 'ph-long' : 'ph-short'}`}><input type="number" min="0" step="any" value={l.price} onChange={(e) => upd(i, { price: e.target.value })} aria-label="Unit price" placeholder="Price Not Set" className={l.price === '' ? 'price-missing' : ''} />
                       {(() => {
                         const h = hist[p.id];
                         if (!h || h.loading) return <span className="price-hist">…</span>;

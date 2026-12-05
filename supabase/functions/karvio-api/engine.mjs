@@ -7232,6 +7232,30 @@ function stockReceiptReplay_(receiptLots, purchases, branch) {
   });
   return { queues:queues, take:take };
 }
+/**
+ * POS: the supplier warranty of what is about to be sold, per cart line { product_id, serials }.
+ * Serial products: the purchases the chosen serials came from (the earliest date wins). Other products: the oldest
+ * stock still on hand (first in, first out). Answers { product_id, state: ok|soon|expired|unset, expiry, days } —
+ * soon = 30 days or fewer left. A serial product with no serial chosen yet answers nothing.
+ */
+function posSupplierWarranty_(p, user) {
+  var items = (p.items || []).slice(0, 100), rows = indexBy_(stockAnalysis_(branchFixed_(user)).rows, 'product_id'), today = today_(), prods = indexBy_(all_('Products'));
+  return items.map(function (it) {
+    var row = rows[it.product_id], lots = row ? row.lots : [], sers = (it.serials || []).map(function (x) { return String(x).toLowerCase(); });
+    var pr = prods[it.product_id];
+    if (!pr || isService_(pr)) return { product_id: it.product_id, state: '' };
+    var pick;
+    if (isSerialProduct_(pr)) {
+      if (!sers.length) return { product_id: it.product_id, state: '' };
+      pick = lots.filter(function (l) { return l.serial && sers.indexOf(String(l.serial).toLowerCase()) >= 0; });
+      if (!pick.length) pick = [{ expiry: '' }];
+    } else pick = lots.filter(function (l) { return l.qty > 0.00001; }).slice(0, 1);
+    var known = pick.map(function (l) { return l.expiry; }).filter(Boolean).sort();
+    if (!pick.length || !known.length) return { product_id: it.product_id, state: 'unset' };
+    var expiry = known[0], days = Math.round((new Date(expiry + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+    return { product_id: it.product_id, expiry: expiry, days: days, state: days < 0 ? 'expired' : days <= 30 ? 'soon' : 'ok' };
+  });
+}
 /** Current stock only. Serial lots are exact; nonserial remaining purchase lots use a disclosed FIFO estimate. */
 function stockAnalysis_(branch) {
   var cached = _mem.__stockAnalysis || (_mem.__stockAnalysis = {});
@@ -8716,6 +8740,7 @@ var ROUTES = {
   'preturn.create':   r_('purchase', preturnCreate_, true),
   'preturns.list':    r_('purchase', preturnsList_),
 
+  'pos.supplier_warranty': r_('pos', posSupplierWarranty_),
   'sale.create':      r_('pos', function (p, u) { shiftGate_(u); return saleCreate_(p, u); }, true),
   'orders.list':      r_('pos', ordersList_),
   'courier.challan.save': r_('pos', orderChallanSave_, true),
