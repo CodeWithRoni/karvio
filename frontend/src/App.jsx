@@ -141,8 +141,8 @@ export default function App() {
               <Route path="sales-returns" element={<Guard perm="sales.return"><Sales key="returns" mode="returns" /></Guard>} />
               <Route path="sales-exchanges" element={<Guard perm="sales.return"><Sales key="exchanges" mode="exchanges" /></Guard>} />
               <Route path="quotation" element={<Guard perm="pos"><Quotation /></Guard>} />
-              <Route path="customers" element={<Customers />} />
-              <Route path="customers/:id" element={<Customers />} />
+              <Route path="customers" element={<Guard perm={{ any: ['customers.view', 'customers', 'collect'] }}><Customers /></Guard>} />
+              <Route path="customers/:id" element={<Guard perm={{ any: ['customers.view', 'customers', 'collect'] }}><Customers /></Guard>} />
               <Route path="collection" element={<Guard perm="customers"><Collection /></Guard>} />
               <Route path="collection/:id" element={<Guard perm="customers"><Collection /></Guard>} />
               <Route path="payment" element={<Guard perm="suppliers"><Payment /></Guard>} />
@@ -153,10 +153,10 @@ export default function App() {
               <Route path="supplier-ledger-report" element={<Guard perm="*"><LedgerReport kind="supplier" /></Guard>} />
               <Route path="suppliers" element={<Guard perm="suppliers"><Suppliers /></Guard>} />
               <Route path="suppliers/:id" element={<Guard perm="suppliers"><Suppliers /></Guard>} />
-              <Route path="products" element={<Products />} />
+              <Route path="products" element={<Guard perm={{ any: ['products.view', 'products'] }}><Products /></Guard>} />
               <Route path="product-setup" element={<Guard perm="products"><ProductSetup /></Guard>} />
               <Route path="approvals/:kind" element={<Approvals />} />
-              <Route path="barcodes" element={<Barcodes />} />
+              <Route path="barcodes" element={<Guard perm="barcodes"><Barcodes /></Guard>} />
               <Route path="price-manager" element={<Guard perm="products"><PriceManager /></Guard>} />
               <Route path="purchases" element={<Guard perm="purchase"><Purchases /></Guard>} />
               <Route path="purchase-returns" element={<Guard perm="purchase"><Purchases key="returns" mode="returns" /></Guard>} />

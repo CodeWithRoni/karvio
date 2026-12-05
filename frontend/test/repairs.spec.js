@@ -126,7 +126,7 @@ test('technician role with a mobile number in Users & roles', async ({ page, req
   await page.getByRole('button', { name: 'Add user' }).click();
   const dlg = page.getByRole('dialog', { name: 'Add user' });
   await expect(dlg.getByLabel('Mobile number')).toHaveCount(0);
-  await dlg.getByLabel('Role').selectOption('technician');
+  await dlg.getByRole('radio', { name: /Technician/ }).click();
   await dlg.getByLabel('Full name').fill('Tech From UI');
   await dlg.getByLabel('Username').fill('techui');
   await dlg.getByLabel('Password').fill('techui1');

@@ -4,6 +4,7 @@ import { exportExcel, exportPdf, printTable } from '../lib/export';
 import { Empty } from './ui';
 import { Bone } from './Skeleton';
 import { Pager, DEFAULT_PAGE_SIZE } from './Pager';
+import { isChunkError, isReloading, reloadForUpdate } from '../lib/chunkReload';
 
 /**
  * Dense data table with search, sort, pagination and Excel / PDF / Print export.
@@ -29,7 +30,7 @@ export default function DataTable({ columns, rows, loading, title = 'Export', ex
     if (exporting) return;
     setExporting(true);
     try { await fn(); }
-    catch (e) { const { useStore } = await import('../lib/store'); useStore.getState().toast(`Export failed: ${e.message}`, 'err'); }
+    catch (e) { if (isReloading() || (isChunkError(e) && reloadForUpdate())) return; const { useStore } = await import('../lib/store'); useStore.getState().toast(`Export failed: ${e.message}`, 'err'); }
     finally { setExporting(false); }
   };
 

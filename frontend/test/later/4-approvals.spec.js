@@ -33,6 +33,7 @@ test('Users & Roles: tick the work that needs approval', async ({ page, request 
   await page.setViewportSize({ width: 1500, height: 950 });
   await page.goto('/#/users');
   await page.locator('.dt tbody tr', { hasText: `Rafiq ${T}` }).click();
+  await page.getByRole('dialog').getByRole('tab', { name: 'Approval' }).click(); // Approval has its own tab in the user window
   const box = page.locator('.apr-pick');
   await expect(box).toContainText('Needs admin approval');
   await box.getByLabel('Purchase').check();

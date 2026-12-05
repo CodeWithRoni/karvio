@@ -51,3 +51,7 @@ export function monthStart() { return today().slice(0, 8) + '01'; }
 export const unitLabel = (u) => u || 'pcs';
 export const round2 = (n) => roundDecimal(n, 2);
 export const splitList = (s, sep = ',') => String(s || '').split(sep).map((x) => x.trim()).filter(Boolean);
+
+/** A product's stock for people who may not see quantities (the server then sends stock_hidden): only in / out of stock. */
+export const stockQty = (p, value = p?.stock) => (p?.stock_hidden ? (Number(value) > 0 ? 'In stock' : 'Out of stock') : qty(value, p?.unit));
+export const stockText = (p, value = p?.stock) => (p?.stock_hidden ? (Number(value) > 0 ? 'In stock' : 'Out of stock') : `${qty(value, p?.unit)} in stock`);

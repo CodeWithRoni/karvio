@@ -47,7 +47,9 @@ export default function Stock() {
     return true;
   }).map((p) => ({ ...p, group: catMap[p.category_id] || '', category: catMap[p.subcategory_id] || '', brand: brandMap[p.brand_id] || '', value: Number.isFinite(p.inventory_cost) ? p.inventory_cost : p.stock * (p.cost_price || 0) })), [products, f, catMap, brandMap, lowDef]);
 
-  const cols = [
+  // Without "See stock quantities" the server sends only in stock / out of stock: no numbers, totals or quantity filters here.
+  const qtyOn = can('stock.qty') || can('products');
+  const cols0 = [
     { key: 'name', label: 'Product', render: (r) => <><b>{r.name}</b>{!r.active && <> <Badge>inactive</Badge></>}<div className="muted" style={{ fontSize: 12 }}>{[r.sku, r.barcode].filter(Boolean).join(' / ')}</div></> , value: (r) => r.name },
     { key: 'group', label: 'Product group' },
     { key: 'category', label: 'Category' },
@@ -62,10 +64,16 @@ export default function Stock() {
     { key: 'warranty', label: 'Warranty', value: (r) => (r.has_warranty ? `${r.warranty_days}d ${r.warranty_type === 'serial' ? 'serial' : 'invoice'}` : ''), render: (r) => r.has_warranty ? <Badge tone="violet">{r.warranty_days}d · {r.warranty_type === 'serial' ? 'serial' : 'invoice'}</Badge> : '' },
     ...(can('products') ? [{ key: 'act', label: '', noSort: true, noExport: true, render: (r) => !r.service && !(r.has_warranty && r.warranty_type === 'serial') && <Btn size="sm" onClick={(e) => { e.stopPropagation(); setAdj(r); }}>Adjust</Btn> }] : [])
   ];
+  const cols = qtyOn ? cols0 : [
+    cols0.find((c) => c.key === 'name'), { key: 'group', label: 'Product group' }, { key: 'category', label: 'Category' }, { key: 'brand', label: 'Brand' },
+    { key: 'stock', label: 'Stock', value: (r) => (r.service ? 'Service' : r.stock > 0 ? 'In stock' : 'Out of stock'), render: (r) => r.service ? <Badge tone="info">Service</Badge> : r.stock > 0 ? <Badge tone="ok">In stock</Badge> : <Badge tone="bad">Out of stock</Badge> },
+    { key: 'sale_price', label: 'Price', type: 'money' },
+    cols0.find((c) => c.key === 'warranty')
+  ];
 
   return (
     <>
-      <PageHead title="Product" sub="Filter by product group, category, brand or an exact stock quantity — 0 shows everything out of stock.">
+      <PageHead title="Product" sub={qtyOn ? 'Filter by product group, category, brand or an exact stock quantity — 0 shows everything out of stock.' : 'Filter by product group, category or brand.'}>
         <Btn onClick={() => setDialog('prices')}>Price list</Btn>
         {can('products') && <Btn onClick={() => exportProducts(products, categories, brands)} title="All products in the import layout">Export</Btn>}
         {can('products') && <Btn onClick={() => setDialog('import')}>Import</Btn>}
@@ -79,8 +87,8 @@ export default function Stock() {
             <Field label="Product group"><Select value={f.cat} onChange={(v) => setF({ ...f, cat: v, sub: '' })} options={az(tops)} placeholder="All groups" data-search /></Field>
             <Field label="Category"><Select value={f.sub} onChange={(v) => setF({ ...f, sub: v })} options={az(subs.map((c) => ({ ...c, name: f.cat ? c.name : `${catMap[c.parent_id]} / ${c.name}` })))} placeholder="All categories" data-search /></Field>
             <Field label="Brand"><Select value={f.brand} onChange={(v) => setF({ ...f, brand: v })} options={az(brands)} placeholder="All brands" data-search /></Field>
-            <Field label="Exact stock qty"><input type="number" step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} onWheel={noWheel} placeholder="e.g. 0" style={{ width: 120, minWidth: 0 }} /></Field>
-            <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.low} onChange={(e) => setF({ ...f, low: e.target.checked })} /> Low stock only</label>
+            {qtyOn && <><Field label="Exact stock qty"><input type="number" step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} onWheel={noWheel} placeholder="e.g. 0" style={{ width: 120, minWidth: 0 }} /></Field>
+            <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.low} onChange={(e) => setF({ ...f, low: e.target.checked })} /> Low stock only</label></>}
             <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.inactive} onChange={(e) => setF({ ...f, inactive: e.target.checked })} /> Show inactive</label>
             <ClearFiltersButton onClick={() => setF({ cat: '', sub: '', brand: '', qty: '', low: false, inactive: false })} />
           </div>
@@ -94,7 +102,7 @@ export default function Stock() {
             } : undefined}
             empty={products.length ? <Empty icon="search" title="No products match these filters">Clear a filter above, or tick "Show inactive" to include hidden products.</Empty>
               : <Empty icon="box" title="No products yet" action={<>{can('products') && <Btn onClick={() => setDialog('import')}>Import from Excel</Btn>}{can('purchase') && <Link to="/purchase-new" className="btn">Record a purchase</Link>}{can('products') && <Btn kind="primary" onClick={() => setEdit({ ...blank, low_stock: '' })}>Add product</Btn>}</>}>Add your first product. Its cost comes from purchases; the selling price from a purchase or the Price manager.</Empty>} />
-          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Totals include all matching stock products across pages and table search. Quantities are grouped by unit; services are excluded. Cost and Stock value totals = stock × unit cost; Price total = stock × selling price, including reserved stock.</p>
+          {qtyOn && <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Totals include all matching stock products across pages and table search. Quantities are grouped by unit; services are excluded. Cost and Stock value totals = stock × unit cost; Price total = stock × selling price, including reserved stock.</p>}
       </>
 
       {edit && <ProductForm initial={edit} onClose={() => setEdit(null)} />}

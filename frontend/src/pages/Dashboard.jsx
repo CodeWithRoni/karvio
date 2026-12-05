@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { money, qty, fdate } from '../lib/format';
-import { useApi, PageHead, Tabs, ErrorBox, Btn, Empty } from '../components/ui';
+import { useApi, PageHead, Tabs, ErrorBox, Btn, Empty, Badge } from '../components/ui';
 import { DashboardSkeleton } from '../components/Skeleton';
 import LiveClock from '../components/LiveClock';
 import { useCardOn, DASH_CARDS, hiddenCards, myHiddenCards } from '../lib/dashboardCards';
@@ -77,11 +77,37 @@ function ProfitBreakdown({ p }) {
   );
 }
 
+/** Jobs for staff who do repairs / service / warranty: their own open jobs and what waits in the shop (no money). */
+function WorkCards({ w, can }) {
+  const tone = { Pending: 'warn', Received: 'info', 'Work done': 'ok', Completed: 'ok', Failed: 'bad' };
+  const cards = [
+    w.my_service !== undefined && can('service') && ['My service jobs', w.my_service, w.service_pending !== undefined ? `${w.service_pending} pending` : '', '/service', 'warn'],
+    w.repairs_open !== undefined && ['Repairs in the shop', w.repairs_open, `${w.my_repairs} given to me`, '/repairs', ''],
+    w.repairs_ready !== undefined && ['Ready for pickup', w.repairs_ready, 'repairs waiting for the customer', '/repairs', 'ok'],
+    w.claims_open !== undefined && ['Warranty claims open', w.claims_open, `${w.claims_at_vendor} at vendors`, '/warranty', '']
+  ].filter(Boolean);
+  return (
+    <>
+      {cards.length > 0 && <div className="kpis work-kpis">{cards.map(([l, n, sub, to, t]) => <Kpi key={l} label={l} value={n} sub={sub} tone={t} to={to} />)}</div>}
+      <section className="card work-jobs">
+        <div className="card-head"><h2>My open jobs</h2></div>
+        {w.my_jobs.length ? w.my_jobs.map((j) => (
+          <Link key={j.id} to={j.service ? '/service' : '/repairs'} className="work-job">
+            <b>{j.job_no}</b>
+            <span>{j.customer}{j.what ? ` — ${j.what}` : ''}{j.where && <small className="muted">{j.where}</small>}</span>
+            <Badge tone={tone[j.status] || 'muted'}>{j.status}</Badge>
+          </Link>
+        )) : <Empty compact icon="check" title="No open jobs given to you" />}
+      </section>
+    </>
+  );
+}
+
 export default function Dashboard() {
   const { data: d, loading, error, reload } = useApi('dashboard', {}, [], { refreshMs: 30000 });
   const can = useStore((s) => s.can);
   const role = useStore((s) => s.user?.role);
-  const on = useCardOn();
+  const onCard = useCardOn();
   const [lb, setLb] = useState('month');
   const [scope, setScopeState] = useState(readScope);
   const [hist, setHist] = useState('sales');
@@ -91,6 +117,10 @@ export default function Dashboard() {
 
   if (loading && !d) return <DashboardSkeleton />;
   if (error && !d) return <ErrorBox error={error} onRetry={reload} />;
+  // What this person may see (Users → permissions): without "sales amounts" no Tk card, chart, history or reminders.
+  const shown = d.show || { money: true, top: true, low_stock: true };
+  const MONEY = /^(sales|new_dues|chart|reminders|receivable|payable|gross_profit|net_profit|expenses|purchases|purchase_returns|profit|accounts|hist_)/;
+  const on = (k) => onCard(k) && (shown.money || !MONEY.test(k)) && (k !== 'top_products' || shown.top) && (k !== 'low_stock' || shown.low_stock);
   const c = d[scope] || d.total, y = scope === 'today' ? d.yesterday : undefined;
   const scopeNote = scope === 'today' ? '' : scope === 'month' ? 'This month' : 'All time';
 
@@ -120,7 +150,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHead title={d.limited ? `Hello, ${d.user}` : 'Dashboard'}
-        sub={<span className="dash-when">{fdate(d.date)}{d.limited ? ' — your own sales' : ''}<LiveClock compact /></span>}>
+        sub={<span className="dash-when">{fdate(d.date)}{d.limited ? (shown.money ? ' — your own sales' : ' — your jobs and the shop’s work') : ''}<LiveClock compact /></span>}>
         <NotesButton notes={notes} />
         <Btn onClick={() => setCustom(true)} title="Choose the cards you see — only for you">Customize</Btn>
         <Btn onClick={reload} busy={loading}>Refresh</Btn>
@@ -138,7 +168,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="dash-overview">
+      {d.work && <WorkCards w={d.work} can={can} />}
+      {shown.money && <><div className="dash-overview">
         <h2 className="sr-only">Business overview</h2>
         <Tabs tabs={SCOPES} value={scope} onChange={setScope} />
         {scopeNote && <span className="muted">{scopeNote} totals{scope === 'total' ? ' since the shop started' : ''}</span>}
@@ -150,7 +181,7 @@ export default function Dashboard() {
         {d.limited && on('new_dues') && <Kpi label="New dues on sales" value={money(c.due)} tone={c.due ? 'warn' : ''} sub="Left unpaid on your invoices" />}
         {!d.limited && on('receivable') && <Kpi label="Receivable" value={money(d.receivable)} tone={d.receivable > 0 ? 'warn' : ''} to={can('customers') ? '/collection' : undefined} title="Open customer dues" sub="All time · customers owe you" />}
         {!d.limited && on('payable') && <Kpi label="Payable" value={money(d.payable)} tone={d.payable > 0 ? 'down' : ''} to={can('suppliers') ? '/payment' : undefined} title="Open supplier balances" sub="All time · you owe suppliers" />}
-      </div>
+      </div></>}
       {!d.limited && (on('sales_returns') || on('purchases') || on('purchase_returns') || on('net_profit') || on('new_dues')) && (
         <div className="kpi-mini">
           {on('sales_returns') && <div><span>Sales returns</span><b className={c.sales_returns ? 'warn' : ''}>{money(c.sales_returns)}</b></div>}

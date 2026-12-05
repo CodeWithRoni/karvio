@@ -108,7 +108,7 @@ function OrderForm({ initial, sources, couriers, onClose, onSaved }) {
         <ProductSearch onPick={add} placeholder="Add a product: search by name, model or scan" />
         {f.items.length > 0 && <table className="dc-hist oo-items"><thead><tr><th>Product</th><th className="r">In stock</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Total</th><th /></tr></thead>
           <tbody>{f.items.map((i) => { const p = stockOf(i.product_id); return (
-            <tr key={i.product_id}><td>{i.name}</td><td className="r muted">{p?.service ? '—' : p?.available ?? p?.stock ?? ''}</td>
+            <tr key={i.product_id}><td>{i.name}</td><td className="r muted">{p?.service ? '—' : p?.stock_hidden ? (p.stock > 0 ? 'In stock' : 'Out') : p?.available ?? p?.stock ?? ''}</td>
               <td className="r"><input className="sc-in" type="number" min="0" step="any" value={i.qty} onChange={(e) => setItem(i.product_id, 'qty', e.target.value)} aria-label={`Quantity of ${i.name}`} /></td>
               <td className="r"><input className={`sc-in ${Number(i.price) > 0 ? '' : 'bad'}`} type="number" min="0" step="any" value={i.price} onChange={(e) => setItem(i.product_id, 'price', e.target.value)} aria-label={`Price of ${i.name}`} title={Number(i.price) > 0 ? '' : 'The price must be more than 0'} /></td>
               <td className="r num">{tk((Number(i.qty) || 0) * (Number(i.price) || 0))}</td>

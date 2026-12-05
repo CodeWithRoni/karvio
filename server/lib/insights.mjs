@@ -90,6 +90,29 @@ export async function shopUsage(control, shop, {connection = {}} = {}) {
   } finally { await pool.end(); }
 }
 
+/** Where a shop's database space goes: every table with its rows and size (data + indexes), and the fixed
+ *  PostgreSQL part (system catalogs) that every database has even when empty. Read on demand only. */
+export async function shopTables(control, shop, {connection = {}} = {}) {
+  const pool = createPool(shop.db_name, {connection, max: 1});
+  try {
+    const {rows} = await pool.query(`select n.nspname as schema, c.relname as name, pg_total_relation_size(c.oid)::float8 as bytes,
+        greatest(coalesce(s.n_live_tup, 0), c.reltuples::bigint, 0)::float8 as estimate
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace left join pg_stat_user_tables s on s.relid = c.oid
+      where c.relkind in ('r', 'p', 'm') and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_toast%' and n.nspname not like 'pg_temp%'
+      order by 3 desc, 2`);
+    // Exact row counts for the shop's own tables (small shops; the count stops at a sane limit for very big ones).
+    for (const r of rows) {
+      if (r.schema !== 'public') continue;
+      try { r.rows = Number((await pool.query(`select count(*)::float8 as n from (select 1 from public."${r.name.replace(/"/g, '""')}" limit 5000000) x`)).rows[0].n); }
+      catch { r.rows = Math.round(r.estimate); }
+    }
+    for (const r of rows) { if (r.rows === undefined) r.rows = Math.round(r.estimate); delete r.estimate; }
+    const total = (await control.query('select pg_database_size($1)::float8 as bytes', [shop.db_name])).rows[0].bytes;
+    const tables = rows.reduce((t, r) => t + r.bytes, 0);
+    return {total, tables, system: Math.max(total - tables, 0), list: rows};
+  } finally { await pool.end(); }
+}
+
 /** Drive backup state of every shop (for the dashboard), cached for five minutes. */
 let driveCache = {at: 0, data: null};
 export async function allDrive(control, shops, {connection = {}, fresh = false} = {}) {

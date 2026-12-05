@@ -46,17 +46,24 @@ export default function PartyPage({ kind, mode = 'directory' }) {
   const [filter, setFilter] = useState(money_ ? 'due' : 'all');
   const rows = (list.data || []).filter((r) => (filter === 'all' ? r.active : filter === 'due' ? r.active && r.balance > 0.004 : filter === 'adv' ? r.balance < -0.004 : !r.active));
   const canManage = can(c.perm);
+  // "Collect due payments" without the Customers permission: open a customer only to take money from them.
+  const collector = kind === 'customer' && !money_ && !canManage && can('collect');
+  const [collectFor, setCollectFor] = useState(null);
+  const [view, setView] = useState('list');
   const refreshAll = () => { list.reload(); useStore.getState().refresh(kind === 'customer' ? 'customers' : 'suppliers'); };
   const startEdit = (p) => setEdit({ ...p, phones: splitList(p.phones), addresses: splitList(p.addresses, '|') });
 
   return (
     <>
-      <PageHead title={money_ ? c.moneyTitle : c.title} sub={money_ ? c.moneySub : c.sub}>
-        <Tabs tabs={money_ ? [['due', kind === 'customer' ? 'With dues' : 'Payable'], ['adv', 'Advance'], ['all', 'All']] : [['all', 'All'], ['inactive', 'Inactive']]} value={filter} onChange={setFilter} />
+      <PageHead title={money_ ? c.moneyTitle : c.title} sub={money_ ? c.moneySub : collector ? 'Open a customer to collect a payment. Your collections and their approval are under My collections.' : c.sub}>
+        {!(collector && view === 'mine') && <Tabs tabs={money_ ? [['due', kind === 'customer' ? 'With dues' : 'Payable'], ['adv', 'Advance'], ['all', 'All']] : [['all', 'All'], ['inactive', 'Inactive']]} value={filter} onChange={setFilter} />}
+        {collector && <Tabs tabs={[['list', 'Customers'], ['mine', 'My collections']]} value={view} onChange={setView} />}
         {!money_ && (canManage || (kind === 'customer' && can('pos'))) && <Btn kind="primary" onClick={() => setEdit({ name: '', phones: [''], addresses: [''], address: '', opening_balance: 0, note: '' })}>Add {kind}</Btn>}
       </PageHead>
       <ErrorBox error={list.error} onRetry={list.reload} />
-      <PartyList kind={kind} mode={mode} filter={filter} rows={rows} loading={list.loading} onOpen={canManage ? (r) => nav(`${path}/${r.id}`) : undefined} onImported={!money_ && canManage ? refreshAll : undefined} />
+      {view === 'mine' && collector ? <MyCollections /> :
+      <PartyList kind={kind} mode={mode} filter={filter} rows={rows} loading={list.loading} onOpen={canManage ? (r) => nav(`${path}/${r.id}`) : collector ? setCollectFor : undefined} onImported={!money_ && canManage ? refreshAll : undefined} />}
+      {collectFor && <CollectOnly party={collectFor} onClose={() => setCollectFor(null)} onDone={() => setView('mine')} />}
       {edit && <PartyForm kind={kind} initial={edit} onClose={() => setEdit(null)} onSaved={refreshAll} />}
       {id && canManage && money_ && <PartyDetail kind={kind} id={id} onClose={() => nav(path)} onChanged={list.reload} />}
       {id && canManage && !money_ && !edit && <PartyProfile kind={kind} id={id} list={list.data} onClose={() => nav(path)} onEdit={startEdit} onMoney={() => nav(`${c.moneyPath}/${id}`)} onDeleted={() => { nav(path); refreshAll(); }} />}
@@ -292,10 +299,45 @@ function PartyDetail({ kind, id, onClose, onChanged }) {
   );
 }
 
+/** Collect-only: who the customer is, and a button to take a payment (no dues or ledger). */
+function CollectOnly({ party, onClose, onDone }) {
+  const accounts = useStore((s) => s.accounts);
+  const [pay, setPay] = useState(false);
+  const addresses = (party.addresses || party.address || '').split('|').filter(Boolean);
+  if (pay) return <PaymentForm kind="customer" id={party.id} name={party.name} balance={undefined} accounts={(accounts || []).filter((a) => a.active !== false)} onClose={onClose} onDone={onDone} />;
+  return (
+    <Modal open onClose={onClose} size="sm" title={party.name} footer={<><Btn onClick={onClose}>Close</Btn><Btn kind="primary" onClick={() => setPay(true)}>Collect payment</Btn></>}>
+      <div className="kv pp-kv">
+        <div><span>Phones</span><b>{splitList(party.phones || '').join(', ') || '—'}</b></div>
+        <div><span>{addresses.length > 1 ? 'Addresses' : 'Address'}</span><b>{addresses.join('; ') || '—'}</b></div>
+      </div>
+    </Modal>
+  );
+}
+
+/** A collector's own payments that wait for (or got) an admin's approval. */
+function MyCollections() {
+  const q = useApi('approvals.list', { kind: 'collection' });
+  const TONE = { pending: ['Waiting for approval', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'] };
+  return (
+    <>
+      <ErrorBox error={q.error} onRetry={q.reload} />
+      <DataTable title="My collections" loading={q.loading} rows={q.data?.rows || []}
+        columns={[{ key: 'created_at', label: 'Taken', type: 'date', value: (r) => String(r.created_at || '').slice(0, 10) }, { key: 'no', label: 'Request' },
+          { key: 'party', label: 'Customer', value: (r) => r.summary?.party || '' }, { key: 'amount', label: 'Amount', type: 'money', sum: true, value: (r) => Number(r.summary?.amount) || 0 },
+          { key: 'status', label: 'Status', value: (r) => TONE[r.status]?.[0] || r.status, render: (r) => <Badge tone={TONE[r.status]?.[1] || 'muted'}>{TONE[r.status]?.[0] || r.status}</Badge> },
+          { key: 'reason', label: 'Note', value: (r) => r.reason || r.decided_by || '' }]}
+        empty={<div className="empty"><b>No collections yet</b><div>Open a customer and press Collect payment.</div></div>} />
+      <p className="muted">Collections you take show here. When an admin's approval is needed, the money is saved only after they approve it.</p>
+    </>
+  );
+}
+
 function PaymentForm({ kind, id, name, balance, accounts, onClose, onDone }) {
   const c = CFG[kind];
   const refresh = useStore((s) => s.refresh);
-  const [f, setF] = useState({ direction: c.dirs[0][0], amount: balance > 0 ? balance : '', account_id: accounts[0]?.id || '', note: '', date: '', next_payment_date: '' });
+  const known = balance !== undefined && balance !== null; // a collector does not see the balance
+  const [f, setF] = useState({ direction: c.dirs[0][0], amount: known && balance > 0 ? balance : '', account_id: accounts[0]?.id || '', note: '', date: '', next_payment_date: '' });
   const [print, setPrint] = useState(kind === 'customer');
   const [busy, run] = useAction();
   useEffect(() => { if (!f.account_id && accounts[0]) setF((x) => ({ ...x, account_id: accounts[0].id })); }, [accounts, f.account_id]);
@@ -315,7 +357,7 @@ function PaymentForm({ kind, id, name, balance, accounts, onClose, onDone }) {
     <Modal open onClose={onClose} size="sm" title={`${c.payLabel} — ${name}`} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} disabled={invalidAmount} onClick={save}>Save payment</Btn></>}>
       <div className="form">
         {c.dirs.length > 1 && <Field label="Type" wide><select value={f.direction} onChange={(e) => setF({ ...f, direction: e.target.value })}>{c.dirs.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>}
-        <Field label="Amount" wide hint={returningAdvance ? `Available advance ${money(availableAdvance)}. Refund cannot exceed this amount.` : `Current balance ${money(balance)}`}><input type="number" step="any" min="0" max={returningAdvance ? availableAdvance : undefined} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        <Field label="Amount" wide hint={returningAdvance ? `Available advance ${money(availableAdvance)}. Refund cannot exceed this amount.` : known ? `Current balance ${money(balance)}` : 'The amount the customer pays you now'}><input type="number" step="any" min="0" max={returningAdvance ? availableAdvance : undefined} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
         <Field label="Account" wide><Select value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} options={accounts} allowEmpty={false} /></Field>
         {partPaid && (
           <div className="field wide next-due">

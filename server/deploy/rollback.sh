@@ -32,7 +32,12 @@ echo "$TARGET" | grep -Eq '^[0-9]{14}(-[0-9a-f]+)?$' && [ -d "$TARGET/server" ] 
 exec 9>/run/karvio-update.lock
 flock -n 9 || { echo "An update is running. Try again when it finishes."; exit 1; }
 ln -sfn "/srv/karvio/releases/$TARGET" /srv/karvio/current
-rsync -a --delete "/srv/karvio/releases/$TARGET/app/" /srv/karvio/app/
+# Old on-demand files (assets/) stay 30 days: a page opened before the switch still loads its PDF export,
+# QR or page files by their old names. Files of the release now live are never removed.
+mkdir -p /srv/karvio/app/assets
+rsync -a --checksum --delete --exclude '/assets/' "/srv/karvio/releases/$TARGET/app/" /srv/karvio/app/
+rsync -a "/srv/karvio/releases/$TARGET/app/assets/" /srv/karvio/app/assets/
+find /srv/karvio/app/assets -type f -mtime +30 -print0 | while IFS= read -r -d '' f; do [ -e "/srv/karvio/releases/$TARGET/app/assets/${f##*/}" ] || rm -f "$f"; done
 chown -R karvio:karvio /srv/karvio/app
 systemctl restart karvio 9>&-
 for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8787/healthz >/dev/null 2>&1 && break; sleep 1; done

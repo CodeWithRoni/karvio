@@ -68,7 +68,9 @@ https:// {
 		root * /srv/karvio/app
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		header /index.html Cache-Control "no-cache"
+		# Every page address (/, /index.html, …) is the app page: always asked again, so after an update the
+		# browser gets the new page and with it the new file names.
+		header @page Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

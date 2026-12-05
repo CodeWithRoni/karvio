@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
-import { money, qty as fqty, fdate, today } from '../lib/format';
+import { money, qty as fqty, fdate, today, stockQty } from '../lib/format';
 import { printHtml, esc, shopContacts, exportExcel } from '../lib/export';
 import { logoImg } from '../lib/qr';
 import { Modal, Btn, Field, Select } from './ui';
@@ -19,7 +19,7 @@ export default function PriceList({ onClose }) {
   const cols = [['name', 'Product'], ...(f.warranty ? [['w', 'Warranty']] : []), ...(f.stock ? [['s', 'Stock']] : []), ...(f.retail ? [['r', 'Retail price']] : []), ...(f.wholesale ? [['ws', 'Wholesale']] : [])];
   const cell = (p, k) => k === 'name' ? p.name + (br[p.brand_id] ? ` · ${br[p.brand_id]}` : '')
     : k === 'w' ? (p.has_warranty && p.warranty_days ? (p.warranty_days % 365 === 0 ? `${p.warranty_days / 365} yr` : `${p.warranty_days} days`) : '—')
-      : k === 's' ? (p.service ? 'Service' : fqty(p.stock, p.unit)) : k === 'r' ? money(p.sale_price, false) : p.wholesale_price > 0 ? money(p.wholesale_price, false) : '—';
+      : k === 's' ? (p.service ? 'Service' : stockQty(p)) : k === 'r' ? money(p.sale_price, false) : p.wholesale_price > 0 ? money(p.wholesale_price, false) : '—';
   const title = f.title.trim() || 'Price list';
 
   const print = () => {

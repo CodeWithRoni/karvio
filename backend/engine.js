@@ -74,15 +74,26 @@ var PERMS = {
   'reports':      'Reports hub & full dashboard',
   'cancel':       'Cancel / reverse transactions',
   'users':        'User management',
-  'settings':     'System settings'
+  'settings':     'System settings',
+  'customers.view': 'Customers — see the list',
+  'collect':      'Collect due payments from customers',
+  'products.view': 'Products — see the list, prices and warranty',
+  'stock.qty':    'See stock quantities (off: only In stock / Out of stock)',
+  'barcodes':     'Barcode labels',
+  'repairs.all':  'Repairs — every job (off: only their own jobs)',
+  'service.all':  'Service — every job (off: only their own jobs)',
+  'dash.money':   'Dashboard — sales amounts, chart and history',
+  'dash.top':     'Dashboard — top selling products',
+  'dash.lowstock': 'Dashboard — low stock list'
 };
 var DEFAULT_ROLE_PERMS = {
-  manager: ['pos','sales.all','sales.return','purchase','products','cost','customers','suppliers','accounts','expenses','warranty','repairs','service','reports'],
-  sales:   ['pos','warranty'],
-  technician: ['repairs','service']
+  manager: ['pos','sales.all','sales.return','purchase','products','cost','customers','suppliers','accounts','expenses','warranty','repairs','service','reports',
+    'customers.view','collect','products.view','stock.qty','barcodes','repairs.all','service.all','dash.money','dash.top','dash.lowstock'],
+  sales:   ['pos','warranty','customers.view','products.view','stock.qty','barcodes','repairs.all','service.all','dash.money','dash.top','dash.lowstock'],
+  technician: ['repairs','service','products.view','stock.qty','repairs.all']
 };
 /** Permissions added after shops had already saved their role settings: such a shop gets them with the role defaults. */
-var PERMS_ADDED_LATER = ['service'];
+var PERMS_ADDED_LATER = ['service','customers.view','collect','products.view','stock.qty','barcodes','repairs.all','service.all','dash.money','dash.top','dash.lowstock'];
 var STAFF_ROLES = ['manager', 'sales', 'technician'];
 
 /* ============================================================================
@@ -676,9 +687,25 @@ function rolePerms_() {
   return cfg;
 }
 function permsFor_(role) { return role === 'admin' ? ['*'] : (rolePerms_()[role] || []); }
+/** One person's own permissions (Users → Add / Edit user), else their role's. Settings 'uperm_<user id>' = {perms, known}:
+ *  a permission that did not exist when theirs were saved follows the role default. Admins always have everything. */
+function userPermsSaved_(uid) {
+  var raw = getSetting_('uperm_' + uid, '');
+  if (!raw) return null;
+  try { var o = JSON.parse(raw); return o && Array.isArray(o.perms) ? o : null; } catch (e) { return null; }
+}
+function permsForUser_(user) {
+  if (!user || user.role === 'admin') return ['*'];
+  var role = permsFor_(user.role), own = user.id ? userPermsSaved_(user.id) : null;
+  if (!own) return role;
+  var known = Array.isArray(own.known) ? own.known : Object.keys(PERMS);
+  var out = own.perms.filter(function (k) { return PERMS[k]; });
+  role.forEach(function (k) { if (known.indexOf(k) < 0 && out.indexOf(k) < 0) out.push(k); });
+  return out;
+}
 function can_(user, perm) {
   if (!perm) return true;
-  var ps = permsFor_(user.role);
+  var ps = permsForUser_(user);
   return ps.indexOf('*') >= 0 || ps.indexOf(perm) >= 0;
 }
 function need_(user, perm) { if (!can_(user, perm)) fail_('Permission denied: ' + (PERMS[perm] || perm)); }
@@ -778,7 +805,7 @@ function login_(p) {
   sessions[sid] = { user_id: u.id, user: u.name, username: u.username, role: u.role, device: device, at: now_(), seen: Date.now() };
   propPut_('karvio_sessions', sessions);
   loginLog_({ ts: now_(), user: u.username, device: device, result: 'ok' });
-  return { token: token, user: pubUser_(u), perms: permsFor_(u.role), branch: branch };
+  return { token: token, user: pubUser_(u), perms: permsForUser_(u), branch: branch };
 }
 /** Open branches for the sign-in screen (names only; the first is the main branch). */
 function loginBranches_() {
@@ -1097,6 +1124,13 @@ function productsList_(user) {
     c.stock_total = c.stock; c.stock_here = branchQty_(c.id, _branch); c.stock = c.stock_here; // this branch; the shop total stays in stock_total
     c.available = Math.max(0, round_(c.stock_here - c.reserved, 4));
     if (showCost && isSerialProduct_(c) && c.stock_here > 0) c.cost_price = round_(num_(c.inventory_cost) / c.stock_here, 4);
+  });
+  // Without "See stock quantities": in stock or not, never how many (1 / 0; the totals and reservations are hidden too).
+  if (user && !can_(user, 'stock.qty') && !can_(user, 'products')) list.forEach(function (c) { // product editors always see quantities
+    if (isService_(c)) return;
+    var has = num_(c.stock) > 0 ? 1 : 0;
+    c.in_stock = !!has; c.stock = has; c.available = has; c.stock_hidden = true;
+    delete c.stock_total; delete c.stock_here; delete c.reserved; delete c.purchase_valuation; delete c.inventory_cost;
   });
   return stripCost_(list, user);
 }
@@ -2495,6 +2529,42 @@ function ordersList_(p, user) {
       rates: courierRates_(k), checked_at: getSetting_('courier_checked_' + k) }; }) };
 }
 
+/* ---- Reports hub → Online orders and Courier report. Every order and courier booking the user may see, flattened
+   with the date each step happened, so the page can filter and group them any way without asking again. */
+function reportOrders_(p, user) {
+  var sales = indexBy_(all_('Sales')), expenses = indexBy_(all_('Expenses')), prods = indexBy_(all_('Products'));
+  var first = function (o, status) { var h = (o.history || []).filter(function (x) { return x.status === status; })[0]; return h ? String(h.at || '').slice(0, 10) : ''; };
+  var courierKey = function (o) {
+    if (!o.courier) return o.courier_choice || '';
+    if (o.courier.name && COURIERS[o.courier.name]) return o.courier.name;
+    var label = nameKey_(o.courier.label);
+    return Object.keys(COURIERS).filter(function (k) { return nameKey_(COURIERS[k]) === label; })[0] || 'other';
+  };
+  var rows = orderRows_().rows.map(orderParse_).filter(function (o) { return o && orderSees_(o); }).map(function (raw) {
+    var o = raw.manual ? manualCourierView_(raw, expenses) : orderView_(raw, sales);
+    var c = o.customer || {}, k = o.courier || null, st = o.settlement || null, entries = o.settlement_entries || [];
+    var lastPay = entries.length ? String(entries[entries.length - 1].date || '').slice(0, 10) : '';
+    var r = {
+      id: o.id, no: o.no, manual: !!o.manual, date: String(o.date || '').slice(0, 10), created_by: o.created_by || (k && k.booked_by) || '',
+      source: o.manual ? 'Manual booking' : o.source || 'Other', status: o.status,
+      customer: { name: c.name || '', phone: c.phone || '', address: c.address || '', area: c.area || '' },
+      items: (o.items || []).map(function (i) { var pr = prods[i.product_id] || {}; return { product_id: i.product_id || '', name: i.name, qty: num_(i.qty), unit: i.unit || '', price: num_(i.price), group_id: pr.category_id || '' }; }),
+      subtotal: num_(o.subtotal), delivery_charge: num_(o.delivery_charge), discount: num_(o.discount), total: num_(o.total), advance: num_(o.advance), cod: num_(o.cod),
+      invoice_no: o.invoice_no || '', courier_key: courierKey(o), courier_label: o.courier_label || (k ? k.label : ''),
+      tracking: k ? k.tracking || '' : '', courier_status: k ? k.status || '' : '', booked_at: k ? String(k.booked_at || '').slice(0, 10) : '', booked_by: k ? k.booked_by || '' : '',
+      confirmed_at: first(o, 'confirmed'), delivered_at: first(o, 'delivered'), returned_at: first(o, 'returned'), cancelled_at: first(o, 'cancelled'),
+      settled_at: o.status === 'settled' ? (first(o, 'settled') || lastPay) : '', last_payment_at: lastPay,
+      collected: st ? num_(st.collected) : 0, charge: st && entries.length ? num_(st.charge) : k ? num_(k.charge) : 0, received: st ? num_(st.received) : 0,
+      return_charge: num_(o.return_charge), cod_remaining: o.manual ? 0 : num_(o.cod_remaining),
+      booking: o.manual ? o.booking || 'due' : (st && num_(st.charge) > 0 ? 'cod' : ''), note: o.note || ''
+    };
+    if (!r.delivered_at && r.status === 'settled') r.delivered_at = r.settled_at;
+    return r;
+  });
+  rows.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(b.no).localeCompare(String(a.no)); });
+  var users = {}; rows.forEach(function (r) { if (r.created_by) users[r.created_by] = 1; if (r.booked_by) users[r.booked_by] = 1; });
+  return { rows: rows, today: today_(), sources: ORDER_SOURCES, couriers: Object.keys(COURIERS).map(function (k2) { return { id: k2, name: COURIERS[k2] }; }), staff: Object.keys(users).sort() };
+}
 /* ---- Courier APIs. Requests are described here and sent by the server: Apps Script sends them itself; the
  * Supabase gateway asks for the description (courier.prepare), sends it, and hands the reply back
  * (courier.finish). The courier keys never reach the browser of a user without the settings permission. */
@@ -3253,7 +3323,7 @@ function accountLedger_(p, user) {
 /* ============================================================================
  *  9. USERS & SETTINGS
  * ========================================================================== */
-function usersList_() { var ub = userBranches_(); return all_('Users').map(function (u) { var o = pubUser_(u); o.branch_id = ub[u.id] || ''; return o; }); }
+function usersList_() { var ub = userBranches_(); return all_('Users').map(function (u) { var o = pubUser_(u); o.branch_id = ub[u.id] || ''; o.perms = permsForUser_(u); o.perms_custom = u.role !== 'admin' && !!userPermsSaved_(u.id); return o; }); }
 function userSave_(p, user) {
   var username = String(p.username || '').trim().toLowerCase();
   if (!username || !String(p.name || '').trim()) fail_('Name and username are required');
@@ -3291,8 +3361,18 @@ function userSave_(p, user) {
   if (setBranch && bid && !branchActive_(bid) && !(p.id && userBranches_()[p.id] === bid)) fail_('Choose an open branch');
   // Approvals (admins only): which of this person's work waits for an admin (Users & Roles).
   var setApprovals = p.approvals !== undefined && user.role === 'admin';
+  // This person's own permissions (admins only): a list, or null to follow the role again.
+  var setPerms = p.perms !== undefined && user.role === 'admin', perms = null;
+  if (setPerms && p.perms !== null) {
+    if (!Array.isArray(p.perms)) fail_('Choose the permissions');
+    perms = p.perms.map(String).filter(function (k, i, a) { return PERMS[k] && a.indexOf(k) === i; });
+  }
   var keepBranch = function (u) {
     if (setApprovals) u.approvals = approvalKindsSet_(u.id, row.role === 'admin' ? [] : p.approvals);
+    if (setPerms) {
+      setSetting_('uperm_' + u.id, row.role === 'admin' || perms === null ? '' : JSON.stringify({ perms: perms, known: Object.keys(PERMS) }));
+      u.perms = permsForUser_(Object.assign({}, u, { role: row.role })); u.perms_custom = row.role !== 'admin' && perms !== null;
+    }
     if (!setBranch) return u;
     var ub = userBranches_(); if (bid) ub[u.id] = bid; else delete ub[u.id];
     setSetting_('user_branches', JSON.stringify(ub)); u.branch_id = bid; return u;
@@ -3677,7 +3757,7 @@ function databaseReset_(p, user) {
 var SECRET_KEYS = ['sms_api_key', 'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_redx_token'];
 function settingsGet_(p, user) {
   var m = Object.assign({}, settingsMap_());
-  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
   // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
   Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
@@ -4426,10 +4506,11 @@ function repairsMeta_(p, user) {
     statuses: REPAIR_STATUSES
   };
 }
-function repairsList_(p) {
-  var q = String(p.q || '').toLowerCase(), sales = indexBy_(all_('Sales'));
+function repairsList_(p, user) {
+  var q = String(p.q || '').toLowerCase(), sales = indexBy_(all_('Sales')), own = user && !can_(user, 'repairs.all');
   return all_('Repairs').filter(function (r) {
     if (isServiceJob_(r) || !branchSees_('Repairs', r.id)) return false;
+    if (own && r.technician_id !== user.id) return false;
     if (p.status && repairStatusOf_(r) !== p.status) return false;
     if (p.technician_id && r.technician_id !== p.technician_id) return false;
     if (!inRange_(r.date, p.from, p.to)) return false;
@@ -4437,7 +4518,11 @@ function repairsList_(p) {
     return true;
   }).sort(function (a, b) { return b._row - a._row; }).map(function (r) { return repairOut_(r, sales); });
 }
-function repairGet_(p) { return repairOut_(repairRow_(p.id), indexBy_(all_('Sales'))); }
+function repairGet_(p, user) {
+  var r = repairRow_(p.id);
+  if (user && !can_(user, 'repairs.all') && r.technician_id !== user.id) fail_('This repair job is not yours');
+  return repairOut_(r, indexBy_(all_('Sales')));
+}
 /** New job card, or changes to an open one (customer is fixed once the job exists). */
 function repairSave_(p, user) {
   var open = p.id ? repairRow_(p.id) : null;
@@ -4632,7 +4717,7 @@ function serviceRow_(id, user) {
   var r = all_('Repairs').filter(function (x) { return x.id === id && isServiceJob_(x); })[0];
   if (!r) fail_('Service job not found');
   branchRequire_('Repairs', r.id);
-  if (user && user.role === 'technician' && r.technician_id !== user.id) fail_('This service job is not yours');
+  if (user && !can_(user, 'service.all') && r.technician_id !== user.id) fail_('This service job is not yours');
   return r;
 }
 function serviceManager_(user) { if (user.role === 'technician') fail_('Only an admin or manager can do this'); }
@@ -4681,7 +4766,7 @@ function servicesList_(p, user) {
   var q = String(p.q || '').toLowerCase(), sales = indexBy_(all_('Sales'));
   return all_('Repairs').filter(function (r) {
     if (!isServiceJob_(r) || !branchSees_('Repairs', r.id)) return false;
-    if (user.role === 'technician' && r.technician_id !== user.id) return false;
+    if (!can_(user, 'service.all') && r.technician_id !== user.id) return false;
     if (p.status && r.status !== p.status) return false;
     if (p.technician_id && r.technician_id !== p.technician_id) return false;
     if (!inRange_(r.date, p.from, p.to)) return false;
@@ -4854,13 +4939,13 @@ function serviceCancel_(p, user) {
  * ========================================================================== */
 function bootstrap_(p, user) {
   var settings = settingsGet_({}, user);
-  var accounts = ['accounts', 'pos', 'expenses', 'purchase', 'suppliers', 'customers'].some(function (perm) { return can_(user, perm); }) ? accountsList_().filter(function (a) { return a.active; }) : [];
+  var accounts = ['accounts', 'pos', 'expenses', 'purchase', 'suppliers', 'customers', 'collect'].some(function (perm) { return can_(user, perm); }) ? accountsList_().filter(function (a) { return a.active; }) : [];
   var fixedB = branchFixed_(user), ab = fixedB ? accountBranches_() : {};
   if (fixedB) accounts = accounts.filter(function (a) { return !ab[a.id] || ab[a.id] === fixedB; });
   if (!can_(user, 'accounts')) accounts = accounts.map(function (a) { return { id: a.id, name: a.name, type: a.type, active: a.active }; });
   var cats = all_('Categories').map(function (c) { return { id: c.id, name: c.name, parent_id: c.parent_id }; });
   return {
-    user: pubUser_(user), perms: permsFor_(user.role), permLabels: PERMS, apiCapabilities: API_CAPABILITIES,
+    user: pubUser_(user), perms: permsForUser_(user), permLabels: PERMS, apiCapabilities: API_CAPABILITIES,
     // What each staff role may do, as the server applies it (so the Role permissions screen starts from the real values).
     rolePerms: can_(user, 'users') ? rolePerms_() : undefined,
     settings: settings,
@@ -5747,6 +5832,16 @@ function customerPayment_(p, user) {
   var t = today_(), next = !pay && bal > 0.005 && p.next_payment_date ? promiseDate_(p.next_payment_date, date > t ? date : t) : '';
   if (!pay) customerPromiseSet_(c.id, next);
   return { entry: row, date: date, balance: bal, receipt_no: no, customer: c.name, account: acc.name, amount: amt, next_payment_date: next };
+}
+/** Collection: the Customers permission (dues, ledger, refunds), or only "Collect due payments" — taking money from a
+ *  customer, nothing else: no advance refund, and the reply does not show the customer's balance. */
+function customerCollect_(p, user) {
+  if (can_(user, 'customers')) return customerPayment_(p, user);
+  if (!can_(user, 'collect')) fail_('Permission denied: ' + PERMS.collect);
+  if (p.direction === 'pay') fail_('Only a payment from the customer can be taken here');
+  var r = customerPayment_(Object.assign({}, p, { direction: 'receive' }), user);
+  if (r && typeof r === 'object') { r = Object.assign({}, r); delete r.balance; }
+  return r;
 }
 function supplierPayment_(p, user) {
   var s = all_('Suppliers').filter(function (x) { return x.id === p.supplier_id; })[0]; if (!s) fail_('Supplier not found');
@@ -7787,7 +7882,7 @@ function posPicks_(p, user) {
 }
 
 function dashboard_(p, user) {
-  var full = can_(user, 'reports'), showCost = can_(user, 'cost'), today = today_(), month = today.slice(0, 7), yesterday = addDays_(today, -1);
+  var full = can_(user, 'reports') && can_(user, 'dash.money'), showCost = can_(user, 'cost'), today = today_(), month = today.slice(0, 7), yesterday = addDays_(today, -1);
   var inP = { today: function (d) { return d === today; }, yesterday: function (d) { return d === yesterday; }, month: function (d) { return d.slice(0, 7) === month; }, total: function () { return true; } };
   var salesById = indexBy_(all_('Sales'));
   var sales = all_('Sales').filter(function (s) { return s.status === 'active' && profitSaleVisible_(s) && (full || s.user_id === user.id); });
@@ -7897,6 +7992,34 @@ function dashboard_(p, user) {
   out.low_stock = lowAll
     .sort(function (a, b) { return a.stock - b.stock; }).slice(0, 40)
     .map(function (x) { return { id: x.id, name: x.name, stock: x.stock, unit: x.unit, threshold: x.low_stock > 0 ? x.low_stock : thDef }; });
+  // Work for staff who do jobs and see no sales money (e.g. technicians): their own open repair / service jobs, and the
+  // shop's jobs and claims waiting.
+  if (!can_(user, 'dash.money') && (can_(user, 'repairs') || can_(user, 'service') || can_(user, 'warranty'))) {
+    var jobs = all_('Repairs').filter(function (r) { return branchSees_('Repairs', r.id) && repairOpen_(r); });
+    var mine = jobs.filter(function (r) { return r.technician_id === user.id && (isServiceJob_(r) ? can_(user, 'service') : can_(user, 'repairs')); });
+    var w = { my_jobs: mine.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 12).map(function (r) {
+      return { id: r.id, job_no: r.job_no, service: isServiceJob_(r), date: r.date, customer: r.customer_name, what: r.device + (r.problem ? ' — ' + r.problem : ''), where: isServiceJob_(r) ? String(r.accessories || '') : '', status: isServiceJob_(r) ? r.status : repairStatusOf_(r) };
+    }), my_service: mine.filter(isServiceJob_).length, my_repairs: mine.filter(function (r) { return !isServiceJob_(r); }).length };
+    if (can_(user, 'repairs')) {
+      var shopRepairs = jobs.filter(function (r) { return !isServiceJob_(r) && (can_(user, 'repairs.all') || r.technician_id === user.id); });
+      w.repairs_open = shopRepairs.length; w.repairs_ready = shopRepairs.filter(function (r) { var st = repairStatusOf_(r); return st === 'Completed' || st === 'Failed'; }).length;
+    }
+    if (can_(user, 'service')) w.service_pending = jobs.filter(function (r) { return isServiceJob_(r) && r.status === 'Pending' && (can_(user, 'service.all') || r.technician_id === user.id); }).length;
+    if (can_(user, 'warranty')) {
+      var cl = all_('WarrantyClaims').filter(function (c) { return (!c.sale_id || branchSees_('Sales', c.sale_id)) && c.status !== 'Delivered' && c.status !== 'Rejected'; });
+      w.claims_open = cl.length; w.claims_at_vendor = cl.filter(function (c) { return c.status === 'Sent to Vendor'; }).length;
+    }
+    out.work = w;
+  }
+  // What this person may see on the dashboard (Users → permissions): no sales money, no top sellers, no low stock list.
+  out.show = { money: can_(user, 'dash.money'), top: can_(user, 'dash.top'), low_stock: can_(user, 'dash.lowstock') };
+  if (!out.show.top) delete out.top_products;
+  if (!out.show.low_stock) { delete out.low_stock; delete out.low_stock_count; }
+  if (!out.show.money) {
+    ['today', 'yesterday', 'month', 'total'].forEach(function (k) { if (out[k]) out[k] = { invoices: out[k].invoices }; });
+    delete out.periods; delete out.profit; delete out.reminders;
+    out.series = (out.series || []).map(function (x) { return { date: x.date, invoices: x.invoices }; });
+  }
   if (!full) return out;
 
   var accs = visibleAccounts_(user).filter(function (a) { return a.active; });
@@ -8924,6 +9047,7 @@ var ROUTES = {
   'sessions.revoke':  r_('users', sessionsRevoke_, true),
   'report.pnl':       r_(null, profitLoss_),
   'report.balance':   r_(null, balanceSheet_),
+  'report.orders':    r_('reports', reportOrders_),
   'stock.adjust':     r_('products', stockAdjust_, true),
   'stockcount.start': r_('products', stockCountStart_),
   'stockcount.apply': r_('products', stockCountApply_, true),
@@ -8951,7 +9075,7 @@ var ROUTES = {
   'customer.delete':  r_('customers', function (p, u) { return partyDelete_('customer', p, u); }, true),
   'supplier.statements': r_('suppliers', function (p, user) { return partyStatements_('supplier', p, user); }),
   'supplier.delete':  r_('suppliers', function (p, u) { return partyDelete_('supplier', p, u); }, true),
-  'customer.payment': r_('customers', customerPayment_, true),
+  'customer.payment': r_(null, customerCollect_, true),
   // Purchase staff pick suppliers too (bootstrap already gives them this list without opening balances).
   'suppliers.list':   r_(null, function (p, user) { if (!can_(user, 'suppliers') && !can_(user, 'purchase')) fail_('Permission denied: ' + PERMS.suppliers); return visibleSuppliers_(user); }),
   'supplier.save':    r_('suppliers', supplierSave_, true),

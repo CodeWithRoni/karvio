@@ -121,6 +121,15 @@ td.r,th.r{text-align:right}
 .switch input{width:auto;accent-color:var(--fiber);transform:scale(1.25)}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:22px;width:min(480px,94vw);max-height:92vh;overflow:auto;box-shadow:var(--shadow)}
 dialog::backdrop{background:rgba(4,12,20,.6)}
+dialog.wide{width:min(680px,96vw)}
+.btn.primary{background:var(--fiber);border-color:var(--fiber);color:var(--fiber-ink);font-weight:700}
+.iconbtn-sm{display:inline-flex;align-items:center;justify-content:center;width:1.45em;height:1.45em;padding:0;margin:0 0 0 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--aqua);vertical-align:-0.3em;min-height:0;box-shadow:none;cursor:pointer}.iconbtn-sm .icon{width:.95em;height:.95em}.iconbtn-sm:hover{border-color:var(--aqua)}
+.bkopt{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}.bkopt-head{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}.bkopt-head p{margin:2px 0 0}.bkopt-ic{color:var(--aqua);margin-top:2px}
+.bklist{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}.bkrow{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--text);text-decoration:none}.bkrow span:first-child{display:flex;flex-direction:column}.bkrow:hover{border-color:var(--aqua)}.bkrow .icon{color:var(--aqua);width:16px;height:16px}
+.linkbtn{background:none;border:0;padding:0 0 0 6px;color:var(--aqua,#2dd4bf);font:inherit;font-size:12.5px;cursor:pointer;text-decoration:underline;min-height:0;box-shadow:none}
+.dbsum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 10px}.dbsum>div{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.dbsum b{font-size:18px}
+.dbsplit{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--line)}.dbsplit i:first-child{background:var(--muted,#8a99a8)}.dbsplit i:last-child{background:var(--aqua,#2dd4bf)}
+.dbtable td,.dbtable th{vertical-align:middle;padding-top:6px;padding-bottom:6px}.dbbar{display:inline-block;width:70px;height:6px;border-radius:99px;background:var(--line);margin-right:8px;vertical-align:middle;overflow:hidden}.dbbar i{display:block;height:100%;background:var(--aqua,#2dd4bf)}
 dialog h2{font-size:17px}
 .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
 .key{font:700 17px ui-monospace,Consolas,monospace;background:var(--panel-2);border:1px dashed var(--fiber);border-radius:10px;padding:12px;word-break:break-all;margin:10px 0;letter-spacing:.5px}
@@ -219,7 +228,7 @@ const L = {
   shop:'Shop',plan:'Plan',paid_until:'Paid until',status:'Status',actions:'Actions',no_end:'No end date',payment:'Payment',pause:'Pause',resume:'Resume',
   st_active:'Active',st_due:'Due soon',st_grace:'Grace period',st_unpaid:'Unpaid · paused',st_paused:'Paused',
   no_shops:'No shops yet. Create the first one with “New shop”.',no_match:'No shop matches.',
-  back_shops:'Shops',edit:'Edit',setup_key:'New setup key',users:'Users',branches:'Branches',sales_month:'Sales this month',last_signin:'Last sign-in',last_sale:'Last sale',db_size:'Database',drive:'Google Drive backup',
+  back_shops:'Shops',edit:'Edit',setup_key:'New setup key',users:'Users',branches:'Branches',sales_month:'Sales this month',last_signin:'Last sign-in',last_sale:'Last sale',db_size:'Database',db_where:'Where the space goes',db_details:'Details',db_title:'Database space · {shop}',db_total:'Total',db_system:'PostgreSQL itself (fixed)',db_system_note:'Every database has this, even when empty. It does not grow with sales.',db_yours:'Shop data (tables + indexes)',db_rows:'Rows',db_size_col:'Size',db_table:'Table',db_show_all:'Show all {n} tables',db_hint:'Size includes the search indexes. Deleted or edited rows leave reusable free space, so a table can look bigger than its rows.',close:'Close',bk_dl:'Download a backup',bk_title:'Download a backup · {shop}',bk_karvio:'Karvio backup — restore in the shop',bk_karvio_txt:'A fresh, encrypted copy of this shop right now. Restore it from the shop: Settings → Database → Restore.',bk_now:'Download now',bk_pg:'PostgreSQL copy — for the server',bk_pg_txt:'The server’s own copies (nightly, and before each update). Restore on the VPS with pg_restore.',bk_none:'No server copy of this shop yet. The nightly copy runs at 2:30 AM.',bk_nightly:'Nightly',bk_pre:'Before update',bk_making:'Making the backup… the download starts in a moment.',bk_off:'This shop cannot make a backup right now.',drive:'Google Drive backup',
   connected_to:'On · {e}',drive_off:'Not connected',last_ok:'Last backup {d}',last_fail:'Last try failed {d}',not_set_up:'Owner has not set up yet',
   details:'Details',address:'Address',phone:'Owner phone',created:'Created',note:'Notes',save_note:'Save notes',
   pay_history:'Payments',receipt:'Receipt',no_payments:'No payments yet.',reminders:'SMS reminders',no_reminders:'No reminders sent yet.',
@@ -258,7 +267,7 @@ const L = {
   shop:'দোকান',plan:'প্ল্যান',paid_until:'মেয়াদ',status:'অবস্থা',actions:'কাজ',no_end:'সীমা নেই',payment:'পেমেন্ট',pause:'বন্ধ',resume:'চালু',
   st_active:'চালু',st_due:'শিগগির শেষ',st_grace:'বাড়তি সময়',st_unpaid:'বকেয়া · বন্ধ',st_paused:'বন্ধ',
   no_shops:'এখনো কোনো দোকান নেই। “নতুন দোকান” দিয়ে প্রথমটি খুলুন।',no_match:'কোনো দোকান মেলেনি।',
-  back_shops:'দোকান',edit:'সম্পাদনা',setup_key:'নতুন setup key',users:'ব্যবহারকারী',branches:'শাখা',sales_month:'এই মাসের বিক্রি',last_signin:'শেষ লগইন',last_sale:'শেষ বিক্রি',db_size:'ডেটাবেস',drive:'Google Drive ব্যাকআপ',
+  back_shops:'দোকান',edit:'সম্পাদনা',setup_key:'নতুন setup key',users:'ব্যবহারকারী',branches:'শাখা',sales_month:'এই মাসের বিক্রি',last_signin:'শেষ লগইন',last_sale:'শেষ বিক্রি',db_size:'ডেটাবেস',db_where:'জায়গা কোথায় যাচ্ছে',db_details:'বিস্তারিত',db_title:'ডেটাবেসের জায়গা · {shop}',db_total:'মোট',db_system:'PostgreSQL নিজে (স্থির)',db_system_note:'খালি ডেটাবেসেও এটা থাকে। বিক্রির সাথে বাড়ে না।',db_yours:'দোকানের ডেটা (টেবিল + index)',db_rows:'সারি',db_size_col:'সাইজ',db_table:'টেবিল',db_show_all:'সব {n}টি টেবিল দেখাও',db_hint:'সাইজে খোঁজার index-ও ধরা আছে। মুছে ফেলা বা বদলানো সারির খালি জায়গা পরে আবার কাজে লাগে, তাই টেবিল তার সারির চেয়ে বড় দেখাতে পারে।',close:'বন্ধ',bk_dl:'ব্যাকআপ ডাউনলোড',bk_title:'ব্যাকআপ ডাউনলোড · {shop}',bk_karvio:'Karvio ব্যাকআপ — দোকানে restore করা যায়',bk_karvio_txt:'এই মুহূর্তের ডেটা দিয়ে নতুন, encrypted কপি। দোকানের Settings → Database → Restore থেকে ফিরিয়ে আনা যায়।',bk_now:'এখনই ডাউনলোড',bk_pg:'PostgreSQL কপি — সার্ভারের জন্য',bk_pg_txt:'সার্ভারের নিজের কপি (প্রতি রাতে, আর প্রতিটা update-এর আগে)। VPS-এ pg_restore দিয়ে ফেরানো যায়।',bk_none:'এই দোকানের সার্ভার কপি এখনো হয়নি। রাতের কপি হয় রাত ২:৩০-এ।',bk_nightly:'রাতের কপি',bk_pre:'Update-এর আগে',bk_making:'ব্যাকআপ তৈরি হচ্ছে… একটু পরেই ডাউনলোড শুরু হবে।',bk_off:'এই দোকান এখন ব্যাকআপ বানাতে পারছে না।',drive:'Google Drive ব্যাকআপ',
   connected_to:'চালু · {e}',drive_off:'সংযুক্ত নয়',last_ok:'শেষ ব্যাকআপ {d}',last_fail:'শেষ চেষ্টা ব্যর্থ {d}',not_set_up:'মালিক এখনো সেটআপ করেননি',
   details:'বিস্তারিত',address:'ঠিকানা',phone:'মালিকের ফোন',created:'খোলা হয়েছে',note:'নোট',save_note:'নোট সেভ',
   pay_history:'পেমেন্ট',receipt:'রসিদ',no_payments:'এখনো পেমেন্ট নেই।',reminders:'SMS রিমাইন্ডার',no_reminders:'এখনো কোনো রিমাইন্ডার যায়নি।',
@@ -553,7 +562,7 @@ async function pageShop(sub, seq) {
         <dt>${t('plan')}</dt><dd>${shopPlan(s)}</dd>
         <dt>${t('phone')}</dt><dd>${s.phone ? `<a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>` : '—'}</dd>
         <dt>${t('created')}</dt><dd>${day(dhakaDate(s.created_at))}</dd>
-        <dt>${t('db_size')}</dt><dd>${u.db_bytes ? bytes(u.db_bytes) : '—'}</dd>
+        <dt>${t('db_size')}</dt><dd>${u.db_bytes ? `${bytes(u.db_bytes)} <button type="button" class="iconbtn-sm" data-dbdl title="${esc(t('bk_dl'))}" aria-label="${esc(t('bk_dl'))}">${ic('down')}</button> <button type="button" class="linkbtn" data-dbsize>${t('db_where')}</button>` : '—'}</dd>
         <dt>${t('drive')}</dt><dd>${driveText}</dd>
         <dt>${t('nightly')}</dt><dd>${d.nightly ? d.nightly.file ? `${day(d.nightly.latest)} · ${bytes(d.nightly.file.bytes)}` : `<span class="c-warn">${t('never')}</span>` : '—'}</dd>
         ${d.resets?.length ? `<dt>${t('last_reset')}</dt><dd>${day(dhakaDate(d.resets[0].created_at))}<div class="small muted">${esc(d.resets[0].created_by || '')} · ${d.resets[0].used_at ? esc(t('reset_used', {d: ago(d.resets[0].used_at)})) : Date.parse(d.resets[0].expires_at) < Date.now() ? t('reset_expired') : t('reset_unused')}</div></dd>` : ''}
@@ -570,6 +579,8 @@ async function pageShop(sub, seq) {
   $('[data-reset]') && ($('[data-reset]').onclick = () => resetDialog(sub, s));
   $('[data-delete]').onclick = e => busy(e.currentTarget, async () => deleteDialog(sub, s, (await api('totp.status')).enabled)).catch(fail);
   $('[data-key]') && ($('[data-key]').onclick = e => busy(e.currentTarget, async () => { const r = await api('shop.setup_key', {subdomain: sub}); showKey(`${t('setup_key')} · ${s.name}`, `https://${sub}.${base}`, r.setup_key); }).catch(fail));
+  $('[data-dbdl]') && ($('[data-dbdl]').onclick = e => busy(e.currentTarget, async () => backupDialog(sub, s.name)).catch(fail));
+  $('[data-dbsize]') && ($('[data-dbsize]').onclick = e => busy(e.currentTarget, async () => dbSizeDialog(sub, s.name)).catch(fail));
   $('[data-note]').onclick = e => busy(e.currentTarget, async () => { await api('shop.note', {subdomain: sub, note: $('#note').value}); toast(t('t_saved')); }).catch(fail);
 }
 
@@ -804,6 +815,63 @@ function twofaOff() {
   dialog(`<h2 id="dlgTitle">${t('turn_off')} · ${t('twofa')}</h2><div class="field"><label for="c2">${t('code')}</label><input id="c2" name="code" class="code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div>
    <div class="btns"><button value="cancel">${t('cancel')}</button><button class="primary danger" value="ok">${t('turn_off')}</button></div>`,
   async f => { const code = String(f.get('code') || '').replace(/\s/g, ''); if (!/^\d{6}$/.test(code)) throw new Error(t('err_code')); await api('totp.disable', {code}); toast(t('t_2fa_off')); render(); });
+}
+
+/* ---------- Backup download (one shop) ---------- */
+async function backupDialog(sub, name) {
+  const d = await api('shop.backups', {subdomain: sub});
+  const href = p => `/admin/backup/${encodeURIComponent(sub)}/${p}`;
+  const when = iso => { const x = new Date(new Date(iso).getTime() + 6 * 3600e3).toISOString(); return `${day(x.slice(0, 10))} · ${x.slice(11, 16)}`; };
+  dialog(`<h2 id="dlgTitle">${esc(t('bk_title', {shop: name}))}</h2>
+    <div class="bkopt"><div class="bkopt-head"><span class="bkopt-ic">${ic('down')}</span><div><b>${t('bk_karvio')}</b><p class="small muted">${t('bk_karvio_txt')}</p></div></div>
+      ${d.restorable ? `<a class="btn primary" id="bkNow" href="${href('karvio')}" download>${ic('down')}${t('bk_now')}</a><p class="small muted" id="bkMsg" hidden>${t('bk_making')}</p>` : `<p class="small c-warn">${t('bk_off')}</p>`}</div>
+    <div class="bkopt"><div class="bkopt-head"><span class="bkopt-ic">${ic('down')}</span><div><b>${t('bk_pg')}</b><p class="small muted">${t('bk_pg_txt')}</p></div></div>
+      ${d.dumps.length ? `<div class="bklist">${d.dumps.map(x => `<a class="bkrow" href="${href('dump/' + encodeURIComponent(x.set))}" download><span><b>${x.kind === 'nightly' ? day(x.set) : esc(t('bk_pre'))}</b><small class="muted">${x.kind === 'nightly' ? t('bk_nightly') : esc(x.set.replace(/^pre-update-/, ''))} · ${when(x.at)}</small></span><span class="small">${bytes(x.bytes)}</span>${ic('down')}</a>`).join('')}</div>`
+        : `<p class="small muted">${t('bk_none')}</p>`}</div>
+    <div class="btns"><button value="cancel">${t('close')}</button></div>`, async () => {}, {after: f => {
+      const now = f.querySelector('#bkNow'); if (now) now.addEventListener('click', () => { f.querySelector('#bkMsg').hidden = false; });
+    }});
+}
+
+/* ---------- Database space (one shop) ---------- */
+const TABLE_NAMES = {
+  Products: ['Products', 'পণ্য'], Customers: ['Customers', 'কাস্টমার'], Suppliers: ['Suppliers', 'সাপ্লায়ার'], Sales: ['Sales (invoices)', 'বিক্রি (invoice)'], SaleItems: ['Sale lines', 'বিক্রির লাইন'],
+  Purchases: ['Purchases', 'ক্রয়'], PurchaseItems: ['Purchase lines', 'ক্রয়ের লাইন'], SerialItems: ['Serial numbers', 'সিরিয়াল নম্বর'], AccountTxns: ['Money entries', 'টাকার এন্ট্রি'],
+  CustomerLedger: ['Customer ledger', 'কাস্টমার লেজার'], SupplierLedger: ['Supplier ledger', 'সাপ্লায়ার লেজার'], AuditLog: ['Activity log', 'অ্যাক্টিভিটি লগ'], ItemEvents: ['Serial / item history', 'আইটেমের ইতিহাস'],
+  Settings: ['Settings', 'সেটিংস'], Users: ['Users', 'ব্যবহারকারী'], Categories: ['Groups & categories', 'গ্রুপ ও ক্যাটাগরি'], Brands: ['Brands', 'ব্র্যান্ড'], Expenses: ['Expenses', 'খরচ'],
+  WarrantyClaims: ['Warranty claims', 'ওয়ারেন্টি ক্লেইম'], Repairs: ['Repairs', 'রিপেয়ার'], SmsLog: ['SMS log', 'SMS লগ'], InvoiceLinks: ['Invoice links', 'invoice লিংক'],
+  SalesReturns: ['Sales returns', 'বিক্রি ফেরত'], SalesReturnItems: ['Sales return lines', 'বিক্রি ফেরতের লাইন'], PurchaseReturns: ['Purchase returns', 'ক্রয় ফেরত'], PurchaseReturnItems: ['Purchase return lines', 'ক্রয় ফেরতের লাইন'],
+  Accounts: ['Cash, bank & MFS', 'ক্যাশ, ব্যাংক ও MFS'], Units: ['Units', 'একক'], WarrantyPeriods: ['Warranty periods', 'ওয়ারেন্টি মেয়াদ'],
+};
+const tableLabel = r => {
+  if (r.schema === 'public' && TABLE_NAMES[r.name]) return TABLE_NAMES[r.name][lang === 'bn' ? 1 : 0];
+  if (r.schema === 'public') return r.name;
+  return `${r.schema}.${r.name}`;
+};
+async function dbSizeDialog(sub, name) {
+  const d = await api('shop.db_tables', {subdomain: sub});
+  const max = Math.max(...d.list.map(r => r.bytes), 1);
+  const row = r => `<tr><td>${esc(tableLabel(r))}${r.schema === 'public' && TABLE_NAMES[r.name] ? ` <span class="small muted">${esc(r.name)}</span>` : r.schema !== 'public' ? ` <span class="small muted">· Karvio internal</span>` : ''}</td>
+    <td class="r nowrap">${Number(r.rows).toLocaleString('en-IN')}</td><td class="r nowrap"><span class="dbbar"><i style="width:${Math.max(3, Math.round(r.bytes / max * 100))}%"></i></span>${bytes(r.bytes)}</td></tr>`;
+  const top = d.list.slice(0, 12), rest = d.list.slice(12);
+  dialog(`<h2 id="dlgTitle">${esc(t('db_title', {shop: name}))}</h2>
+    <div class="dbsum">
+      <div><span class="small muted">${t('db_total')}</span><b>${bytes(d.total)}</b></div>
+      <div><span class="small muted">${t('db_system')}</span><b>${bytes(d.system)}</b></div>
+      <div><span class="small muted">${t('db_yours')}</span><b>${bytes(d.tables)}</b></div>
+    </div>
+    <div class="dbsplit" aria-hidden="true"><i style="width:${Math.round(d.system / Math.max(d.total, 1) * 100)}%"></i><i style="width:${Math.round(d.tables / Math.max(d.total, 1) * 100)}%"></i></div>
+    <p class="small muted" style="margin:6px 0 12px">${t('db_system_note')}</p>
+    <div class="tablewrap"><table class="dbtable"><thead><tr><th>${t('db_table')}</th><th class="r">${t('db_rows')}</th><th class="r">${t('db_size_col')}</th></tr></thead>
+      <tbody>${top.map(row).join('')}</tbody><tbody id="dbRest" hidden>${rest.map(row).join('')}</tbody></table></div>
+    ${rest.length ? `<div class="btns" style="justify-content:center"><button type="button" id="dbMore">${t('db_show_all', {n: d.list.length})}</button></div>` : ''}
+    <p class="small muted" style="margin:10px 0 0">${t('db_hint')}</p>
+    <div class="btns"><button value="cancel">${t('close')}</button></div>`, async () => {}, {after: f => {
+      f.closest('dialog').classList.add('wide');
+      requestAnimationFrame(() => { f.closest('dialog').scrollTop = 0; });
+      const m = f.querySelector('#dbMore'); if (m) m.onclick = () => { f.querySelector('#dbRest').hidden = false; m.remove(); };
+      f.closest('dialog').addEventListener('close', () => f.closest('dialog').classList.remove('wide'), {once: true});
+    }});
 }
 
 /* ---------- dialogs ---------- */

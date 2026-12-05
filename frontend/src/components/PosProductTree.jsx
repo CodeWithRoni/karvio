@@ -88,7 +88,7 @@ function TreeBranches({ branches, expanded, searching, onToggle, onPick }) {
                 {product.service
                   ? <ToolIcon size={14} />
                   : <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true"><path d="m8 1 6 3.5v7L8 15l-6-3.5v-7zM2 4.5 8 8l6-3.5M8 8v7" /></svg>}
-                <div><b title={product.name}>{product.name}</b><small>{product.service ? 'Service · no stock' : `${qty(product.available ?? product.stock, product.unit)} in stock`}</small></div>
+                <div><b title={product.name}>{product.name}</b><small>{product.service ? 'Service · no stock' : product.stock_hidden ? 'In stock' : `${qty(product.available ?? product.stock, product.unit)} in stock`}</small></div>
                 <button type="button" className="pos-tree-add" aria-label={`Add ${product.name}`} title={`Add ${product.name}`} onClick={() => onPick(product)}>
                   <svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg>
                 </button>

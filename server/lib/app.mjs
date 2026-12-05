@@ -34,7 +34,9 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
     warmShop: warmCertificates && base ? sub => warmCertificate(`${sub}.${base}`) : async () => false,
     // A deleted shop: the server lets go of its database before it is dropped.
     closeShop: async sub => { const t = tenants.get(sub); tenants.delete(sub); shops.delete(sub); if (t) await t.pool.end().catch(() => {}); },
-    backupDir, dumpImpl});
+    backupDir, dumpImpl,
+    // A shop's own encrypted backup made from the admin panel uses the same database connection as its app.
+    tenantOf: async sub => { const s = (await loadShops(true)).get(sub); return s ? tenantFor(s) : null; }});
 
   const site = createSite({control});
 

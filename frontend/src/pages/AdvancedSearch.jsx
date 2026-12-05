@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import CameraScanButton from '../components/CameraScanButton';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
-import { money, fdate, fdatetime, qty as fqty } from '../lib/format';
+import { money, fdate, fdatetime, qty as fqty, stockQty, stockText } from '../lib/format';
 import { PageHead, Btn, Badge, statusTone, Empty, ErrorBox, Loading } from '../components/ui';
 import DocViewer, { DOC_PERM } from '../components/DocViewer';
 
@@ -86,7 +86,7 @@ export default function History() {
           <div className="card-head"><h2>Which product?</h2><span className="muted">{res.total > res.items.length ? `First ${res.items.length} of ${res.total} — type more to narrow down` : `${res.total} products match “${res.query}”`}</span></div>
           <ul>{res.items.map((p) => (
             <li key={p.id}><button type="button" onClick={() => pickProduct(p)}>
-              <b>{p.name}</b><span className="muted">{[p.sku && `Model ${p.sku}`, p.barcode, p.service ? 'Service' : `${fqty(p.stock, p.unit)} in stock`, !p.active && 'hidden'].filter(Boolean).join(' · ')}</span>
+              <b>{p.name}</b><span className="muted">{[p.sku && `Model ${p.sku}`, p.barcode, p.service ? 'Service' : stockText(p), !p.active && 'hidden'].filter(Boolean).join(' · ')}</span>
             </button></li>
           ))}</ul>
         </div>
@@ -166,7 +166,7 @@ function ProductInfo({ p, serials, onSerial }) {
       <div className="kv hc-kv">
         {p.sku && <div><span>Model</span><b>{p.sku}</b></div>}
         {p.barcode && <div><span>Barcode</span><b>{p.barcode}</b></div>}
-        {!p.service && <div><span>In stock</span><b>{fqty(p.stock, p.unit)}</b></div>}
+        {!p.service && <div><span>In stock</span><b>{stockQty(p)}</b></div>}
         <div><span>Retail price</span><b>{money(p.sale_price)}</b></div>
         {p.wholesale_price > 0 && <div><span>Wholesale price</span><b>{money(p.wholesale_price)}</b></div>}
         {p.cost_price !== undefined && !p.service && <div><span>Average cost</span><b>{money(p.cost_price)}</b></div>}

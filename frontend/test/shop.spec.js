@@ -667,6 +667,7 @@ test('working hours: set in Users, refused at sign-in outside them, and signed o
   await m.getByLabel('Full name').fill('Shift Staff');
   await m.getByLabel('Username').fill(uname);
   await m.getByLabel('Password').fill('secret1-test-2026');
+  await m.getByRole('tab', { name: 'Working hours' }).click();
   await m.getByText('Limit working hours').click();
   await m.getByLabel('From').fill(pad(dhakaHour + 2));
   await m.getByLabel('To').fill(pad(dhakaHour + 3));

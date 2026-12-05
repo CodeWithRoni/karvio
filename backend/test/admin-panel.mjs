@@ -169,6 +169,41 @@ try {
   assert.match((await shopCall(SHOP, 'owner.reset', {reset_key: rk.reset_key, new_password: 'another-password-22'})).error, /wrong, already used/, 'a key works once');
   det = await admin('shop.detail', {subdomain: SHOP});
   assert.ok(det.resets[0].used_at, 'the admin panel shows it was used');
+  // Database space: tables with rows and size, plus the fixed PostgreSQL part; total = system + tables.
+  const space = await admin('shop.db_tables', {subdomain: SHOP});
+  assert.ok(space.total > 0 && space.system > 0 && space.tables > 0, 'database space has a total, a system part and tables');
+  assert.ok(Math.abs(space.total - space.system - space.tables) < 1, 'the parts add up');
+  const usersRow = space.list.find(r => r.schema === 'public' && r.name === 'Users');
+  assert.ok(usersRow && usersRow.rows >= 1 && usersRow.bytes > 0, 'Users table: exact rows and size');
+  assert.ok(space.list.every((r, i, a) => !i || a[i - 1].bytes >= r.bytes), 'biggest tables first');
+  assert.match(await admin('shop.db_tables', {subdomain: 'no-such-shop'}).then(() => '', e => e.message), /Shop not found/);
+  // Backups: the server's PostgreSQL copies (nightly / before an update) and a fresh Karvio backup; signed-in admins only.
+  {
+    const fsm = await import('node:fs'), pth = await import('node:path');
+    const dbName = (await control.query('select db_name from shops where subdomain=$1', [SHOP])).rows[0].db_name;
+    for (const [set, text] of [['2026-12-01', 'PGDMP-nightly'], ['pre-update-20261201000000-abc1234', 'PGDMP-pre']]) {
+      fsm.mkdirSync(pth.join(BACKUPS, set), {recursive: true}); fsm.writeFileSync(pth.join(BACKUPS, set, dbName + '.dump'), text);
+    }
+    const list = await admin('shop.backups', {subdomain: SHOP});
+    assert.deepEqual(list.dumps.map(d => d.set).sort(), ['2026-12-01', 'pre-update-20261201000000-abc1234'], 'both copies of this shop are listed');
+    assert.deepEqual(list.dumps.map(d => d.kind).sort(), ['nightly', 'pre_update']);
+    assert.equal(list.restorable, true);
+    const dl = (p, withCookie = true) => app.handle(new Request(`https://${ADMIN}${p}`, {headers: {Host: ADMIN, ...(withCookie ? {Cookie: cookie} : {})}}));
+    let r = await dl(`/admin/backup/${SHOP}/dump/2026-12-01`);
+    assert.equal(r.status, 200); assert.equal(await r.text(), 'PGDMP-nightly'); assert.match(r.headers.get('content-disposition'), new RegExp(`${SHOP}-2026-12-01\\.dump`));
+    assert.equal((await dl(`/admin/backup/${SHOP}/dump/2026-12-01`, false)).status, 401, 'no download without signing in');
+    assert.equal((await dl(`/admin/backup/${SHOP}/dump/2020-01-01`)).status, 404);
+    assert.equal((await dl(`/admin/backup/${SHOP}/dump/..%2F..%2Fetc`)).status, 404, 'no path outside the backups');
+    assert.equal((await dl(`/admin/backup/no-such-shop/dump/2026-12-01`)).status, 404);
+    r = await dl(`/admin/backup/${SHOP}/karvio`);
+    assert.equal(r.status, 200, 'a fresh Karvio backup: ' + r.status);
+    assert.match(r.headers.get('content-disposition'), /\.karvio"/);
+    const lines = (await r.text()).trim().split('\n');
+    assert.equal(JSON.parse(lines[0]).format, 'Karvio streaming backup');
+    assert.ok(JSON.parse(lines[0]).encryption, 'the Karvio backup is encrypted');
+    assert.equal(JSON.parse(lines.at(-1)).kind, 'end');
+    assert.equal((await dl(`/admin/backup/${SHOP}/karvio`, false)).status, 401);
+  }
   // An expired key does not work.
   const rk3 = await admin('shop.reset_key', {subdomain: SHOP});
   const dbA = (await control.query('select db_name from shops where subdomain=$1', [SHOP])).rows[0].db_name;

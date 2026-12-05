@@ -56,7 +56,7 @@ Q('user.save', { name: 'Roni', username: 'roni', password: 'roni123-test-2026', 
 truthy(/Only an admin/.test(QF('rolePerms.save', { manager: ['users', 'cost', 'cancel'], sales: [] }, mina.token)), 'nor grant permissions');
 
 /* ---------- 4. no cost or profit for staff without the cost permission ---------- */
-Q('rolePerms.save', { manager: ['reports', 'pos', 'sales.all', 'sales.return'], sales: ['pos'] });
+Q('rolePerms.save', { manager: ['reports', 'pos', 'sales.all', 'sales.return', 'dash.money', 'dash.top', 'dash.lowstock'], sales: ['pos'] }); // the dashboard parts are permissions too
 Q('user.save', { name: 'Rep', username: 'rep', password: 'rep1234-test-2026', role: 'manager' });
 const rep = login('rep', 'rep1234-test-2026');
 const hasCost = (o) => o && ['cost', 'profit', 'stock_adjust'].some((k) => k in o);

@@ -31,6 +31,7 @@ export default function Users() {
               { key: 'phone', label: 'Phone' },
               ...(branches?.on ? [{ key: 'branch_id', label: 'Branch', value: (r) => bName(r.branch_id) || 'Any branch' }] : []),
               { key: 'approvals', label: 'Needs approval', value: (r) => (r.role === 'admin' || !(r.approvals || []).length ? '—' : APPROVAL_KINDS.filter(([k]) => r.approvals.includes(k)).map(([, l]) => l.replace(/ \(.*\)/, '')).join(', ')) },
+              { key: 'perms', label: 'Permissions', value: (r) => (r.role === 'admin' ? 'Everything' : r.perms_custom ? `Own (${(r.perms || []).length})` : `${ROLE[r.role] || r.role} role`), render: (r) => r.role === 'admin' ? <span className="muted">Everything</span> : r.perms_custom ? <Badge tone="violet">Own · {(r.perms || []).length}</Badge> : <span className="muted">{ROLE[r.role]} role</span> },
               { key: 'access', label: 'Working hours', value: (r) => (r.role !== 'admin' && r.access_limit ? hoursText(r) : 'Any time') },
               { key: 'active', label: 'Status', render: (r) => <Badge tone={r.active ? 'ok' : 'muted'}>{r.active ? 'Active' : 'Disabled'}</Badge> }
             ]} />
@@ -96,6 +97,97 @@ function ApprovalPicker({ value, onChange }) {
   );
 }
 
+/* ---------- Add / Edit user: who they are, and exactly what they may see and do ---------- */
+// Switches grouped like the menu. A role fills them; then any switch can change for this person only.
+const PERM_GROUPS = [
+  { title: 'Sales', icon: '🧾', items: [
+    ['pos', 'Point of Sale', 'Make sales and invoices; online orders, quotation, courier'],
+    ['sales.all', 'See other staff’s sales'],
+    ['sales.return', 'Sales return & exchange'],
+    ['customers.view', 'Customers — see the list', 'Name, phone, address'],
+    ['collect', 'Collect due payments', 'Take money from a customer', 'collect'],
+    ['customers', 'Customer dues, ledger & refunds', 'The Collection page'],
+    ['cancel', 'Cancel / reverse', 'Always asks the admin password']] },
+  { title: 'Stock & products', icon: '📦', items: [
+    ['products.view', 'See products', 'Name, price, warranty', 'stock'],
+    ['products', 'Create / edit products', 'Product setup, price manager, stock count'],
+    ['barcodes', 'Barcode labels'],
+    ['cost', 'See cost price & profit']] },
+  { title: 'Service & warranty', icon: '🛠', items: [
+    ['repairs', 'Repairs', 'Job cards, parts, delivery', 'repairs.all'],
+    ['service', 'Service (CC Camera)', 'Field jobs', 'service.all'],
+    ['warranty', 'Warranty claims', 'Receive & track']] },
+  { title: 'Purchase & suppliers', icon: '🚚', items: [
+    ['purchase', 'Purchases, returns & orders'],
+    ['suppliers', 'Suppliers & payments']] },
+  { title: 'Money & reports', icon: '💰', items: [
+    ['accounts', 'Cash, bank & MFS', 'Day book, account balances'],
+    ['expenses', 'Expenses'],
+    ['reports', 'Reports hub & profit']] },
+  { title: 'Dashboard', icon: '📊', items: [
+    ['dash.money', 'Sales amounts (Tk)', 'Sales cards, chart, history, reminders'],
+    ['dash.top', 'Top selling products'],
+    ['dash.lowstock', 'Low stock list']] },
+  { title: 'Admin', icon: '⚙️', items: [
+    ['users', 'Users & roles', 'Staff accounts (only an admin sets permissions)'],
+    ['settings', 'Settings']] }
+];
+// Options inside a switch; they are permissions too, shown only while their switch is on.
+const SUB = { stock: 'stock.qty', 'repairs.all': 'repairs.all', 'service.all': 'service.all' };
+const SUB_KEYS = Object.values(SUB);
+const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+function Switch({ on, onChange, label, disabled }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`perm-sw ${on ? 'on' : ''}`} onClick={() => onChange(!on)}><span /></button>;
+}
+
+function PermBuilder({ role, perms, setPerms, roleDefault, approvals, setApprovals, q }) {
+  const labels = useStore((s) => s.permLabels) || {};
+  const has = (k) => perms.includes(k);
+  const add = (k) => setPerms([...new Set([...perms, k])]);
+  const known = new Set(PERM_GROUPS.flatMap((g) => g.items.map((i) => i[0])).concat(SUB_KEYS));
+  const others = Object.keys(labels).filter((k) => !known.has(k));
+  const groups = others.length ? [...PERM_GROUPS, { title: 'Other', icon: '•', items: others.map((k) => [k, labels[k]]) }] : PERM_GROUPS;
+  const words = q.trim().toLowerCase();
+  const hit = (i) => !words || `${i[1]} ${i[2] || ''} ${i[0]}`.toLowerCase().includes(words);
+  if (role === 'admin') return <div className="perm-admin"><b>Admins can see and do everything.</b><span className="muted">Choose Manager, Sales or Technician to pick permissions for this person.</span></div>;
+  return (
+    <div className="perm-grid">
+      {groups.map((g) => {
+        const items = g.items.filter(hit);
+        if (!items.length) return null;
+        const n = g.items.filter((i) => has(i[0])).length;
+        return (
+          <section key={g.title} className="perm-grp">
+            <header><span aria-hidden="true">{g.icon}</span><b>{g.title}</b><em>{n} of {g.items.length} on</em>
+              <button type="button" className="link" onClick={() => setPerms([...new Set([...perms, ...g.items.map((i) => i[0])])])}>All</button>
+              <button type="button" className="link" onClick={() => setPerms(perms.filter((x) => !g.items.some((i) => i[0] === x || SUB[i[3]] === x)))}>None</button></header>
+            {items.map(([k, label, hint, sub]) => {
+              const on = has(k), def = roleDefault.includes(k);
+              return (
+                <div key={k} className={`perm-row ${on ? '' : 'off'}`}>
+                  <div>
+                    <b>{label}{on !== def && <i className="perm-chg" title={`Changed from the ${ROLE[role]} role`}>changed</i>}</b>
+                    {hint && <small>{hint}</small>}
+                    {on && sub === 'stock' && <div className="perm-seg" role="radiogroup" aria-label="Stock">
+                      <button type="button" className={has('stock.qty') ? 'on' : ''} onClick={() => add('stock.qty')}>Show quantity</button>
+                      <button type="button" className={!has('stock.qty') ? 'on' : ''} onClick={() => setPerms(perms.filter((x) => x !== 'stock.qty'))}>Only “In stock”</button></div>}
+                    {on && (sub === 'repairs.all' || sub === 'service.all') && <div className="perm-seg" role="radiogroup" aria-label={`${label} jobs`}>
+                      <button type="button" className={!has(sub) ? 'on' : ''} onClick={() => setPerms(perms.filter((x) => x !== sub))}>Own jobs only</button>
+                      <button type="button" className={has(sub) ? 'on' : ''} onClick={() => add(sub)}>Every job</button></div>}
+                    {on && sub === 'collect' && <label className="perm-sub"><input type="checkbox" checked={approvals.includes('collection')} onChange={(e) => setApprovals(e.target.checked ? [...approvals, 'collection'] : approvals.filter((x) => x !== 'collection'))} /> Needs admin approval first</label>}
+                  </div>
+                  <Switch on={on} label={label} onChange={(v) => setPerms(v ? [...new Set([...perms, k])] : perms.filter((x) => x !== k && x !== SUB[sub]))} />
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function UserForm({ initial, onClose, onDone }) {
   const [f, setF] = useState(initial);
   const [busy, run] = useAction();
@@ -103,32 +195,78 @@ function UserForm({ initial, onClose, onDone }) {
   const meAdmin = useStore((s) => s.user?.role === 'admin');
   const meId = useStore((s) => s.user?.id);
   const branches = useStore((s) => s.branches);
+  const rolePerms = useStore((s) => s.rolePerms) || {};
+  const users = useApi('users.list', {}, [], { skip: !meAdmin });
   const openBranches = (branches?.list || []).filter((b) => b.active || b.id === initial.branch_id);
   // only the Administrator account can change itself; staff with the users permission cannot touch admins
   const locked = (!!initial.owner && !meOwner) || (!meAdmin && initial.role === 'admin');
+  const roleDefault = (r) => (Array.isArray(rolePerms[r]) ? rolePerms[r] : []);
+  const [perms, setPerms] = useState(() => (Array.isArray(initial.perms) && initial.role !== 'admin' ? initial.perms : roleDefault(initial.role || 'sales')));
+  const [tab, setTab] = useState('perms');
+  const [q, setQ] = useState('');
+  const def = roleDefault(f.role);
+  const custom = f.role !== 'admin' && !same(perms, def);
+  const pickRole = (role) => { setF({ ...f, role }); setPerms(roleDefault(role)); };
+  const total = Object.keys(useStore.getState().permLabels || {}).length;
   const save = async () => {
-    const body = meAdmin && branches?.on ? f : (({ branch_id, ...rest }) => rest)(f);
+    let body = meAdmin && branches?.on ? f : (({ branch_id, ...rest }) => rest)(f);
+    body = { ...body }; delete body.perms_custom;
+    if (meAdmin) body.perms = f.role === 'admin' || !custom ? null : perms; else delete body.perms;
     const r = await run(() => api('user.save', body), 'User saved');
     if (!r) return;
     if (meAdmin && branches?.on && (f.branch_id || '') !== (initial.branch_id || '') && f.id === meId) useStore.getState().boot();
     onDone(); onClose();
   };
+  const copyFrom = (id) => { const u = (users.data || []).find((x) => x.id === id); if (u && u.role !== 'admin') { setF({ ...f, role: u.role, approvals: u.approvals || [] }); setPerms(u.perms || roleDefault(u.role)); } };
+  if (locked) return (
+    <Modal open onClose={onClose} size="sm" title={`Edit ${f.name}`} footer={<Btn onClick={onClose}>Close</Btn>}>
+      <p className="muted" style={{ margin: 0 }}>{initial.owner ? <>This is the <b>Administrator</b> account (username admin). Only the Administrator can change its name or password.</> : 'Only an admin can change an admin account.'}</p>
+    </Modal>
+  );
   return (
-    <Modal open onClose={onClose} size="sm" title={f.id ? `Edit ${f.name}` : 'Add user'} footer={<><Btn onClick={onClose}>Cancel</Btn>{!locked && <Btn kind="primary" busy={busy} onClick={save}>Save user</Btn>}</>}>
-      {locked ? <p className="muted" style={{ margin: 0 }}>{initial.owner ? <>This is the <b>Administrator</b> account (username admin). Only the Administrator can change its name or password.</> : 'Only an admin can change an admin account.'}</p> : <div className="form">
-        <Field label="Full name" wide><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></Field>
-        <Field label="Username" wide hint={initial.owner ? 'The Administrator account always keeps the username admin.' : undefined}><input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} readOnly={!!initial.owner} autoCapitalize="none" /></Field>
-        <Field label={f.id ? 'New password' : 'Password'} wide hint={f.id ? 'At least 12 characters. Leave blank to keep the current password.' : 'At least 12 characters.'}><input type="password" minLength={12} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" /></Field>
-        <Field label="Role" wide><select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} disabled={!meAdmin && f.id === meId}>{Object.entries(ROLE).filter(([v]) => meAdmin || v !== 'admin').map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-        {f.role === 'technician' && <Field label="Mobile number" wide hint="Repair jobs given to this technician are sent to this number by SMS."><input value={f.phone || ''} inputMode="tel" onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="01XXXXXXXXX" /></Field>}
-        {meAdmin && branches?.on && <Field label="Branch" wide hint="A user fixed to a branch sells its stock, uses its accounts and sees only its invoices. Any branch: picks the branch at the top. Also in Settings → Branches.">
-          <select value={f.branch_id || ''} onChange={(e) => setF({ ...f, branch_id: e.target.value })} aria-label="Branch">
-            <option value="">Any branch</option>{openBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select></Field>}
-        {f.id && <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Can sign in</label>}
-        {f.role === 'admin' ? <p className="wide muted" style={{ margin: 0, fontSize: 12.5 }}>Admins can sign in at any time (working hours apply to managers and sales staff).</p> : <WorkingHours f={f} setF={setF} />}
-        {meAdmin && f.role !== 'admin' && <ApprovalPicker value={f.approvals || []} onChange={(approvals) => setF({ ...f, approvals })} />}
-      </div>}
+    <Modal open onClose={onClose} size="xl" title={f.id ? `Edit ${f.name}` : 'Add user'}
+      footer={<><span className="muted perm-foot">{f.role === 'admin' ? 'Admins can do everything.' : meAdmin ? 'Only switched-on pages show in this person’s menu. Changes apply at their next page load.' : 'Only an admin can change what this person may do.'}</span>
+        <Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={save}>Save user</Btn></>}>
+      <div className="uf">
+        <div className="uf-left form">
+          <Field label="Full name" wide><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></Field>
+          <Field label="Username" wide hint={initial.owner ? 'The Administrator account always keeps the username admin.' : undefined}><input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} readOnly={!!initial.owner} autoComplete="off" /></Field>
+          <Field label={f.id ? 'New password' : 'Password'} wide hint={f.id ? 'At least 12 characters. Leave blank to keep the current password.' : 'At least 12 characters.'}><input type="password" minLength={12} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" /></Field>
+          {(f.role === 'technician' || f.phone) && <Field label="Mobile number" wide hint="Repair and service jobs given to this person are sent here by SMS."><input value={f.phone || ''} inputMode="tel" onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>}
+          <div className="field wide"><span className="field-label">Role</span>
+            <div className="uf-roles" role="radiogroup" aria-label="Role">
+              {Object.entries(ROLE).filter(([v]) => meAdmin || v !== 'admin').map(([v, l]) => (
+                <button type="button" key={v} role="radio" aria-checked={f.role === v} disabled={!meAdmin && f.id === meId} className={`uf-role ${f.role === v ? 'on' : ''}`} onClick={() => pickRole(v)}>
+                  <b>{l}</b><small>{{ admin: 'Everything', manager: 'Runs the shop', sales: 'Counter & POS', technician: 'Repairs & service' }[v]}</small></button>
+              ))}
+            </div>
+            <span className="field-hint">{f.role === 'admin' ? 'Admins can see and do everything.' : custom ? <>Own permissions for this person. <button type="button" className="link" onClick={() => setPerms(def)}>Reset to {ROLE[f.role]}</button></> : `Same as every ${ROLE[f.role]} (Users → Role permissions).`}</span>
+          </div>
+          {meAdmin && branches?.on && <Field label="Branch" wide hint="A user fixed to a branch sells its stock, uses its accounts and sees only its invoices.">
+            <select value={f.branch_id || ''} onChange={(e) => setF({ ...f, branch_id: e.target.value })} aria-label="Branch">
+              <option value="">Any branch</option>{openBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select></Field>}
+          {f.id && <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Can sign in</label>}
+          {f.role !== 'admin' && <div className="uf-sum"><b>{perms.length}</b><span className="muted">of {total} permissions on</span><span className="uf-bar"><i style={{ width: `${Math.round((perms.length / Math.max(total, 1)) * 100)}%` }} /></span></div>}
+        </div>
+        <div className="uf-right">
+          <Tabs tabs={[['perms', 'What they can see & do'], ...(meAdmin && f.role !== 'admin' ? [['approval', 'Approval']] : []), ...(f.role !== 'admin' ? [['hours', 'Working hours']] : [])]} value={tab} onChange={setTab} />
+          {tab === 'perms' && <>
+            {meAdmin && f.role !== 'admin' && <div className="uf-tools">
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a permission… e.g. collect, barcode, cost" aria-label="Search permissions" />
+              <Btn disabled={!custom} onClick={() => setPerms(def)}>Reset to {ROLE[f.role]}</Btn>
+              <select value="" onChange={(e) => copyFrom(e.target.value)} aria-label="Copy from another user">
+                <option value="">Copy from another user…</option>
+                {(users.data || []).filter((u) => u.role !== 'admin' && u.id !== f.id).map((u) => <option key={u.id} value={u.id}>{u.name} · {ROLE[u.role]}</option>)}
+              </select>
+            </div>}
+            {meAdmin ? <PermBuilder role={f.role} perms={perms} setPerms={setPerms} roleDefault={def} approvals={f.approvals || []} setApprovals={(approvals) => setF({ ...f, approvals })} q={q} />
+              : <p className="muted">Only an admin can change what this person may see and do.</p>}
+          </>}
+          {tab === 'approval' && <div className="form"><ApprovalPicker value={f.approvals || []} onChange={(approvals) => setF({ ...f, approvals })} /></div>}
+          {tab === 'hours' && <div className="form"><WorkingHours f={f} setF={setF} /></div>}
+        </div>
+      </div>
     </Modal>
   );
 }

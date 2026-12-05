@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { isReloading } from '../lib/chunkReload';
 import { Bone } from './Skeleton';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
@@ -64,7 +65,7 @@ export function useAction() {
       else if (okMsg) toast(okMsg);
       return r;
     }
-    catch (e) { if (!e.quiet) toast(e.message, 'err'); throw e; } // quiet = the user chose to stop
+    catch (e) { if (!e.quiet && !isReloading()) toast(e.message, 'err'); throw e; } // quiet = the user chose to stop; reloading = a new version is loading
     finally { pending.current = null; setBusy(false); }
   };
   return [busy, run];

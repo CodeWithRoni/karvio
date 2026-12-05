@@ -38,7 +38,12 @@ sudo -u karvio -H bash -c "cd '$R/server' && npm ci --omit=dev --no-audit --no-f
 
 # Switch over.
 ln -sfn "$R" /srv/karvio/current
-rsync -a --delete "$R/app/" /srv/karvio/app/
+# Old on-demand files (assets/) stay 30 days: a page opened before the switch still loads its PDF export,
+# QR or page files by their old names. Files of the release now live are never removed.
+mkdir -p /srv/karvio/app/assets
+rsync -a --checksum --delete --exclude '/assets/' "$R/app/" /srv/karvio/app/
+rsync -a "$R/app/assets/" /srv/karvio/app/assets/
+find /srv/karvio/app/assets -type f -mtime +30 -print0 | while IFS= read -r -d '' f; do [ -e "$R/app/assets/${f##*/}" ] || rm -f "$f"; done
 chown -R karvio:karvio /srv/karvio/app
 # Caddy serves these files: it must be able to pass through /srv/karvio and read the app.
 chmod 711 /srv/karvio

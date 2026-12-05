@@ -189,7 +189,8 @@ export default function POS() {
     if (!Number.isFinite(rate) || rate < 0 || Math.abs(rate-Math.round(rate*10000)/10000) > Number.EPSILON*Math.max(1,Math.abs(rate))*4) problems.push(`Selling price for ${p.name} supports at most 4 decimal places`);
     if (isSerial(p) && (!l.serials.length || l.serials.length !== Number(l.qty))) problems.push(`Pick the serial numbers for ${p.name}`);
     const back = editing ? Number(editing.qty?.[p.id]) || 0 : 0; // what the edited invoice gives back to stock
-    if (!p.service && Number(l.qty) > (p.available ?? p.stock) + back) problems.push(`Only ${fqty((p.available ?? p.stock) + back, p.unit)} of ${p.name} in stock`);
+    // Without "See stock quantities" the number is not known here; the server still refuses more than there is.
+    if (!p.service && !p.stock_hidden && Number(l.qty) > (p.available ?? p.stock) + back) problems.push(`Only ${fqty((p.available ?? p.stock) + back, p.unit)} of ${p.name} in stock`);
   });
   if (due > 0.004 && !customer) problems.push('Cash sales must be fully paid — select a customer to sell on due');
 
@@ -391,7 +392,7 @@ export default function POS() {
                   <tr key={i}>
                     <td className="cn">
                       <ProductHover product={p} customerId={customerId}><b>{p.name}</b></ProductHover>
-                      <small>{p.service ? 'Service — no stock' : `${fqty(p.available ?? p.stock, p.unit)} in stock`}{p.unit !== 'pcs' ? ` · sold by ${p.unit}` : ''}</small>
+                      <small>{p.service ? 'Service — no stock' : p.stock_hidden ? 'In stock' : `${fqty(p.available ?? p.stock, p.unit)} in stock`}{p.unit !== 'pcs' ? ` · sold by ${p.unit}` : ''}</small>
                       {isSerial(p) && (l.serials.length
                         ? <div><button className="serial-ok" onClick={() => setSerialFor(i)}>S/N: {l.serials.join(', ')}</button></div>
                         : <div><button className="serial-need" onClick={() => setSerialFor(i)}>Pick serial numbers{l.want ? ` (${l.want} planned)` : ''}</button></div>)}
@@ -473,6 +474,18 @@ export default function POS() {
       <div className="pos-right">
         <div className="card">
           <CustomerPicker value={customerId} onChange={selectCustomer} onAddNew={(q) => setQuick(q)} />
+        </div>
+
+        <div className="card">
+          <div className="totals">
+            <span>Subtotal</span><input value={money(subtotal, false)} readOnly tabIndex={-1} className="readonly-num" aria-label="Subtotal (calculated)" />
+            <span>Discount</span><input ref={discRef} type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" aria-label="Discount" />
+            <span>Total</span><span className="grand">{money(total)}</span>
+          </div>
+        </div>
+
+        <div className="card pay-card">
+          {/* Payment sits under the total with or without a customer, so it never jumps when a customer is picked. */}
           {customer && (
             <div className="collect">
               <PaymentSplit value={pays} onChange={setPays} total={round2(total - credit)} label="Collected balance" />
@@ -514,17 +527,6 @@ export default function POS() {
               {change > 0 && <div className="row" style={{ justifyContent: 'space-between', marginTop: 8 }}><span>Change to return</span><b className="change num">{money(change)}</b></div>}
             </div>
           )}
-        </div>
-
-        <div className="card">
-          <div className="totals">
-            <span>Subtotal</span><input value={money(subtotal, false)} readOnly tabIndex={-1} className="readonly-num" aria-label="Subtotal (calculated)" />
-            <span>Discount</span><input ref={discRef} type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" aria-label="Discount" />
-            <span>Total</span><span className="grand">{money(total)}</span>
-          </div>
-        </div>
-
-        <div className="card">
           {!customer && <>
             <PaymentSplit value={pays} onChange={setPays} total={round2(total - credit)} label="Cash sale — received" />
             <div className="totals" style={{ marginTop: 12 }}>

@@ -10,6 +10,11 @@ import '@fontsource/hind-siliguri/bengali-600.css';
 import './fonts/fonts.css';
 import './styles.css';
 import { startMobileTables } from './lib/mobileTables';
+import { watchChunkErrors } from './lib/chunkReload';
+import { useStore } from './lib/store';
+
+// An update while this page was open: reload once for the new files instead of failing.
+watchChunkErrors((text) => useStore.getState().toast(text, 'ok'));
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

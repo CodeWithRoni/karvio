@@ -2,7 +2,7 @@ import { PartyHover } from './PartyCard';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { money, qty as fqty, round2 } from '../lib/format';
+import { money, qty as fqty, round2, stockQty } from '../lib/format';
 import { Modal, Btn, Field, useAction } from './ui';
 import CameraScanButton from './CameraScanButton';
 
@@ -93,7 +93,7 @@ export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = fa
           {list.map((p, i) => (
             <li key={p.id} role="option" aria-selected={i === hi} className={i === hi ? 'hi' : ''} onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => { setHi(i); moved.current = true; }}>
               {(() => { const pn = <span className="pn">{p.name}<small>{[p.sku, p.barcode].filter(Boolean).join(' / ')}</small></span>; return hover ? hover(p, pn, { className: 'pn-wrap' }) : pn; })()}
-              {p.service ? <span className="ps svc">Service</span> : <span className={`ps ${(p.available ?? p.stock) <= 0 ? 'out' : ''}`}>{fqty(p.available ?? p.stock, p.unit)}</span>}
+              {p.service ? <span className="ps svc">Service</span> : <span className={`ps ${(p.available ?? p.stock) <= 0 ? 'out' : ''}`}>{stockQty(p, p.available ?? p.stock)}</span>}
               <span className="pp">{money(p.sale_price, false)}</span>
             </li>
           ))}

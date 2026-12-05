@@ -45,7 +45,7 @@ export const NAV = [
   { to: '/sales-exchanges', label: 'Sales Exchange', perm: 'sales.return' },
   { to: '/online-orders', label: 'Online Orders', perm: 'pos' },
   { to: '/quotation', label: 'Quotation', perm: 'pos' },
-  { to: '/customers', label: 'Customers', key: '4' },
+  { to: '/customers', label: 'Customers', key: '4', perm: { any: ['customers.view', 'customers', 'collect'] } },
   { to: '/collection', label: 'Collection', perm: 'customers' },
   { group: 'Courier' },
   { to: '/courier', label: 'Courier Information', perm: 'pos' },
@@ -59,10 +59,10 @@ export const NAV = [
   { to: '/suppliers', label: 'Suppliers', perm: 'suppliers' },
   { to: '/payment', label: 'Payment', perm: 'suppliers' },
   { group: 'Stock' },
-  { to: '/products', label: 'Product', key: '5' },
+  { to: '/products', label: 'Product', key: '5', perm: { any: ['products.view', 'products'] } },
   { to: '/product-setup', label: 'Product Setup', perm: 'products' },
   { to: '/price-manager', label: 'Price Manager', perm: 'products' },
-  { to: '/barcodes', label: 'Barcode Labels' },
+  { to: '/barcodes', label: 'Barcode Labels', perm: 'barcodes' },
   { to: '/stock-count', label: 'Stock Count', perm: 'products' },
   { to: '/branch-transfer', label: 'Branch Transfer', perm: 'products', branches: true },
   { to: '/branch-stock', label: 'Branch Stock', perm: 'reports', branches: true },
@@ -86,7 +86,7 @@ export const NAV = [
   { group: 'Approval' },
   { to: '/approvals/purchase', label: 'Purchase Approval', approval: 'purchase' },
   { to: '/approvals/payment', label: 'Payment Approval', approval: 'payment' },
-  { to: '/approvals/collection', label: 'Collection Approval', approval: 'collection' },
+  { to: '/approvals/collection', label: 'Collection Approval', approval: 'collection', adminOnly: true }, // staff see their waiting collections under Customers
   { to: '/approvals/expense', label: 'Expenses Approval', approval: 'expense' },
   { to: '/approvals/transfer', label: 'Branch Transfer Approval', approval: 'transfer' },
   { group: 'Admin' },
@@ -148,7 +148,7 @@ export default function Layout() {
   const branchesOn = useStore((s) => !!s.branches?.on);
   // Approval pages: admins see all of them; a staff member sees the kinds of work that wait for an admin's approval
   const mineToApprove = user?.role === 'admin' ? null : user?.approvals || [];
-  const items = NAV.filter((n) => (n.group || !n.perm || can(n.perm)) && (!n.branches || branchesOn) && (!n.approval || !mineToApprove || mineToApprove.includes(n.approval)));
+  const items = NAV.filter((n) => (n.group || !n.perm || can(n.perm)) && (!n.branches || branchesOn) && (!n.approval || !mineToApprove || mineToApprove.includes(n.approval)) && (!n.adminOnly || user?.role === 'admin'));
   // drop empty groups, then bundle each group with its links so every group is its own card
   const visible = items.filter((n, i) => !n.group || (items[i + 1] && !items[i + 1].group));
   const groups = [];

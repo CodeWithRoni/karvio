@@ -3,7 +3,7 @@ import { shopStorageKey } from '../lib/shopStorage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
-import { money, fdate, qty as fqty } from '../lib/format';
+import { money, fdate, qty as fqty, stockText } from '../lib/format';
 import { printQuotation } from '../lib/receipt';
 import { textOf, cpuInfo, boardInfo, ramInfo, boardFitsCpu, ramFits } from '../lib/compat';
 import { PageHead, Btn, Field, Tabs, Modal, noWheel, useApi, useConfirm, useAction } from '../components/ui';
@@ -219,7 +219,7 @@ function Builder() {
                 <div>
                   <select value={l.product_id} onChange={(e) => pick(i, e.target.value)} aria-label={`${l.group} product`} className={bad ? 'invalid' : ''}>
                     <option value="">{all.length ? `Choose ${l.group.toLowerCase()}…` : `No ${l.group.toLowerCase()} in stock`}</option>
-                    {opts.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sale_price, false)} ({p.service ? 'service' : `${fqty(p.stock, p.unit)} in stock`})</option>)}
+                    {opts.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sale_price, false)} ({p.service ? 'service' : stockText(p)})</option>)}
                     {maybe.length > 0 && <optgroup label="Compatibility not known — check the specs">{maybe.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sale_price, false)} ({fqty(p.stock, p.unit)} in stock)</option>)}</optgroup>}
                     {bad && <option value={cur.id}>{cur.name} (not compatible)</option>}
                   </select>

@@ -38,7 +38,7 @@ export default function CommandPalette() {
     pages.slice(0, words.length ? LIMIT : 8).forEach((n) => out.push({ section: 'Pages', key: 'p' + n.to, title: n.label, sub: n.key ? `Alt+${n.key}` : '', icon: n.to, go: () => nav(n.to) }));
     if (words.length) {
       products.filter((p) => p.active && hit(norm(`${p.name} ${p.sku} ${p.barcode}`))).slice(0, LIMIT).forEach((p) => out.push({
-        section: 'Products', key: 'r' + p.id, title: p.name, sub: p.service ? 'Service' : `${[p.sku, p.barcode].filter(Boolean).join(' · ')}${p.sku || p.barcode ? ' · ' : ''}${Number(p.available ?? p.stock) || 0} in stock`,
+        section: 'Products', key: 'r' + p.id, title: p.name, sub: p.service ? 'Service' : `${[p.sku, p.barcode].filter(Boolean).join(' · ')}${p.sku || p.barcode ? ' · ' : ''}${p.stock_hidden ? (Number(p.stock) > 0 ? 'In stock' : 'Out of stock') : `${Number(p.available ?? p.stock) || 0} in stock`}`,
         icon: '/products', go: () => nav(`/advanced-search?product=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.name)}`) }));
       if (can('customers')) customers.filter((c) => hit(norm(`${c.name} ${c.phones} ${c.address}`))).slice(0, LIMIT).forEach((c) => out.push({
         section: 'Customers', key: 'c' + c.id, title: c.name, sub: [c.phones, c.address].filter(Boolean).join(' · '), icon: '/customers', go: () => nav(`/customers/${c.id}`) }));
