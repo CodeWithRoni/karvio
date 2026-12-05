@@ -98,7 +98,7 @@ function ApprovalPicker({ value, onChange }) {
 }
 
 /* ---------- Add / Edit user: who they are, and exactly what they may see and do ---------- */
-// Switches grouped like the menu. A role fills them; then any switch can change for this person only.
+// Switches grouped like the menu (Admin sits after Stock so the two columns end level). A role fills them; then any switch can change for this person only.
 const PERM_GROUPS = [
   { title: 'Sales', icon: '🧾', items: [
     ['pos', 'Point of Sale', 'Make sales and invoices; online orders, quotation, courier'],
@@ -113,6 +113,9 @@ const PERM_GROUPS = [
     ['products', 'Create / edit products', 'Product setup, price manager, stock count'],
     ['barcodes', 'Barcode labels'],
     ['cost', 'See cost price & profit']] },
+  { title: 'Admin', icon: '⚙️', items: [
+    ['users', 'Users & roles', 'Staff accounts (only an admin sets permissions)'],
+    ['settings', 'Settings']] },
   { title: 'Service & warranty', icon: '🛠', items: [
     ['repairs', 'Repairs', 'Job cards, parts, delivery', 'repairs.all'],
     ['service', 'Service (CC Camera)', 'Field jobs', 'service.all'],
@@ -127,10 +130,7 @@ const PERM_GROUPS = [
   { title: 'Dashboard', icon: '📊', items: [
     ['dash.money', 'Sales amounts (Tk)', 'Sales cards, chart, history, reminders'],
     ['dash.top', 'Top selling products'],
-    ['dash.lowstock', 'Low stock list']] },
-  { title: 'Admin', icon: '⚙️', items: [
-    ['users', 'Users & roles', 'Staff accounts (only an admin sets permissions)'],
-    ['settings', 'Settings']] }
+    ['dash.lowstock', 'Low stock list']] }
 ];
 // Options inside a switch; they are permissions too, shown only while their switch is on.
 const SUB = { stock: 'stock.qty', 'repairs.all': 'repairs.all', 'service.all': 'service.all' };

@@ -2771,23 +2771,25 @@ td.bs-total { font-weight: 700; }
 .uf-sum b { font-size: 20px; } .uf-sum .muted { font-size: 12px; white-space: nowrap; }
 .uf-bar { flex: 1; height: 7px; border-radius: 99px; background: var(--line); overflow: hidden; } .uf-bar i { display: block; height: 100%; background: var(--fiber); }
 .uf-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .uf-tools input { flex: 1; min-width: 200px; } .uf-tools select { width: auto; }
-.perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
-.perm-grp { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); overflow: hidden; }
-.perm-grp header { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
-.perm-grp header b { flex: 1; } .perm-grp header em { font-style: normal; color: var(--muted); font-size: 11.5px; } .perm-grp header .link { font-size: 11.5px; }
-.perm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.perm-grid { columns: 2 340px; column-gap: 14px; }
+.perm-grp { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); overflow: hidden; break-inside: avoid; margin: 0 0 14px; }
+.perm-grp header { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.perm-grp header b { flex: 1; } .perm-grp header em { font-style: normal; color: var(--muted); font-size: 11.5px; padding: 2px 9px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; } .perm-grp header .link { font-size: 11.5px; padding: 2px 4px; }
+.perm-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 9px 14px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.perm-row > div { flex: 1; min-width: 0; min-height: 34px; display: flex; flex-direction: column; justify-content: center; }
 .perm-row:first-of-type { border-top: 0; }
 .perm-row b { font-size: 13px; font-weight: 600; display: block; } .perm-row small { color: var(--muted); font-size: 11.5px; display: block; }
 .perm-row.off b { color: var(--muted); }
 .perm-chg { font-style: normal; font-size: 10px; font-weight: 700; margin-left: 6px; padding: 1px 6px; border-radius: 99px; color: var(--fiber); border: 1px solid color-mix(in srgb, var(--fiber) 50%, transparent); vertical-align: 1px; }
-.perm-sw { flex: none; width: 36px; height: 20px; border-radius: 99px; border: 0; background: var(--line); position: relative; cursor: pointer; padding: 0; }
+.perm-sw { flex: none; margin-top: 7px; width: 36px; height: 20px; border-radius: 99px; border: 0; background: var(--line); position: relative; cursor: pointer; padding: 0; }
 .perm-sw span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 99px; background: #cbd5e1; transition: left .15s; }
 .perm-sw.on { background: var(--ok); } .perm-sw.on span { left: 18px; background: #fff; }
 .perm-sw:focus-visible { outline: 2px solid var(--fiber); outline-offset: 2px; }
-.perm-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; margin-top: 5px; overflow: hidden; }
-.perm-seg button { background: none; border: 0; color: var(--muted); font: 600 11.5px var(--font); padding: 4px 9px; cursor: pointer; }
+.perm-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 280px; border: 1px solid var(--line); border-radius: 8px; margin-top: 7px; overflow: hidden; }
+.perm-seg button { background: none; border: 0; color: var(--muted); font: 600 11.5px var(--font); padding: 6px 8px; text-align: center; cursor: pointer; }
+.perm-seg button + button { border-left: 1px solid var(--line); }
 .perm-seg button.on { background: var(--panel); color: var(--text); box-shadow: inset 0 -2px 0 var(--fiber); }
-.perm-sub { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12px; }
+.perm-sub { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12px; }
 .perm-admin { display: flex; flex-direction: column; gap: 4px; border: 1px dashed var(--line); border-radius: 12px; padding: 16px; }
 .perm-foot { margin-right: auto; font-size: 12.5px; }
 /* POS: the payment card under the total, the same place with or without a customer */
