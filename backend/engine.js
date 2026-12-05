@@ -1164,6 +1164,43 @@ function productSave_(p, user) {
   row.stock = 0; row.created_at = now_();
   return insert_('Products', row);
 }
+/**
+ * Bulk edit: the same change on many products at once (one atomic save — any problem saves nothing).
+ * set = { category_id, subcategory_id, brand_id, low_stock, warranty: { has_warranty, warranty_type, warranty_days }, active }
+ * Only the keys present change. A new product group clears the category unless one of that group is given.
+ * Every product goes through the normal product checks, so a rule that blocks one edit blocks the batch.
+ */
+function productsBulk_(p, user) {
+  var ids = Array.isArray(p.ids) ? p.ids.filter(Boolean) : [], set = p.set || {};
+  if (!ids.length) fail_('Tick the products to change');
+  if (ids.length > 1000) fail_('Change at most 1000 products at a time');
+  var keys = ['category_id', 'brand_id', 'low_stock', 'warranty', 'active'].filter(function (k) { return set[k] !== undefined; });
+  if (!keys.length) fail_('Choose what to change');
+  if (set.category_id !== undefined && !set.category_id) fail_('Choose a product group');
+  if (set.brand_id !== undefined && set.brand_id && !all_('Brands').some(function (b) { return b.id === set.brand_id; })) fail_('Select a valid brand');
+  if (set.low_stock !== undefined && !(num_(set.low_stock) >= 0)) fail_('Low-stock alert must be 0 or more');
+  if (set.warranty !== undefined && set.warranty.has_warranty && !(num_(set.warranty.warranty_days) > 0)) fail_('Warranty days must be more than 0');
+  var byId = indexBy_(all_('Products')), done = [];
+  ids.forEach(function (id) {
+    var cur = byId[id]; if (!cur) fail_('A ticked product no longer exists. Reload and try again');
+    var row = { id: cur.id, name: cur.name, sku: cur.sku, barcode: cur.barcode, category_id: cur.category_id, subcategory_id: cur.subcategory_id, brand_id: cur.brand_id,
+      unit: cur.unit, roll_length: cur.roll_length, low_stock: cur.low_stock, service: isService_(cur), description: cur.description,
+      has_warranty: cur.has_warranty === true || cur.has_warranty === 'true', warranty_type: cur.warranty_type, warranty_days: cur.warranty_days, active: cur.active !== false && cur.active !== 'false' };
+    if (set.category_id !== undefined) { row.category_id = set.category_id; row.subcategory_id = set.subcategory_id || ''; }
+    if (set.brand_id !== undefined) row.brand_id = set.brand_id;
+    if (set.low_stock !== undefined && !row.service) row.low_stock = num_(set.low_stock);
+    if (set.warranty !== undefined) {
+      row.has_warranty = !!set.warranty.has_warranty;
+      row.warranty_type = row.has_warranty ? (row.service ? 'invoice' : set.warranty.warranty_type || cur.warranty_type || 'invoice') : '';
+      row.warranty_days = row.has_warranty ? Math.round(num_(set.warranty.warranty_days)) : 0;
+    }
+    if (set.active !== undefined) row.active = !!set.active;
+    try { productSave_(row, user); } catch (e) { fail_(cur.name + ': ' + (e.message || e)); }
+    done.push(cur.name);
+  });
+  audit_(user, 'products_bulk', { changed: done.length, fields: keys.join(', ') });
+  return { changed: done.length };
+}
 /* ---- Products from Excel: check first (no changes), then import all rows in one save ----
  * rows = [{name, sku, barcode, group, category, brand, unit, sale_price, wholesale_price, low_stock, warranty_days, warranty_type, description, service}]
  * A row updates the product with the same barcode, else SKU, else name (capital letters ignored); otherwise it adds one.
@@ -3640,9 +3677,18 @@ function databaseReset_(p, user) {
 var SECRET_KEYS = ['sms_api_key', 'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_redx_token'];
 function settingsGet_(p, user) {
   var m = Object.assign({}, settingsMap_());
-  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k === 'open_shifts') delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
+  // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
+  Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
   return m;
+}
+/** Dashboard → Customize: the cards this user hides for themselves (on top of what the admin hides for everyone). */
+function dashboardMine_(p, user) {
+  var list = Array.isArray(p.hidden) ? p.hidden : null; if (!list) fail_('Choose the cards to hide');
+  var seen = {}; list = list.map(function (k) { return String(k || ''); }).filter(function (k) { if (!/^[a-z_]{1,40}$/.test(k) || seen[k]) return false; seen[k] = true; return true; }).slice(0, 80);
+  setSetting_('dash_mine_' + user.id, JSON.stringify(list));
+  return { hidden: list };
 }
 /** Expense categories live in the Expenses module (staff with the expenses permission manage them). */
 function expenseCategoryUsage_() {
@@ -3674,7 +3720,8 @@ function settingsSave_(p, user) {
     'sms_invoice_link', 'invoice_link_base', 'books_locked_until', 'shop_logo', 'invoice_qr', 'daily_summary_enabled', 'daily_summary_phones', 'daily_summary_hour', 'day_close_lock', 'whatsapp_template', 'shift_mode', 'shift_required',
     'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_pathao_store_id', 'courier_pathao_sandbox', 'courier_redx_token', 'courier_redx_sandbox',
     'sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_customer', 'sms_on_service_done', 'sms_due_template',
-    'invoice_link_days', 'quote_link_days', 'sms_repair_done_numbers', 'sms_on_approval', 'sms_approval_template', 'sms_approval_numbers'];
+    'invoice_link_days', 'quote_link_days', 'sms_repair_done_numbers', 'sms_on_approval', 'sms_approval_template', 'sms_approval_numbers',
+    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode'];
   var vals = Object.assign({}, p.values || {});
   Object.keys(COURIERS).forEach(function (key) {
     var field = 'courier_rates_' + key;
@@ -3700,6 +3747,17 @@ function settingsSave_(p, user) {
     vals[k] = String(n);
   });
   if (vals.invoice_qr !== undefined) vals.invoice_qr = String(vals.invoice_qr) === 'false' ? 'false' : 'true';
+  // VAT (Settings → Invoice): prices include VAT; the invoice shows the VAT part and the BIN.
+  if (vals.vat_enabled !== undefined) vals.vat_enabled = String(vals.vat_enabled) === 'true' ? 'true' : 'false';
+  if (vals.vat_mode !== undefined) vals.vat_mode = vals.vat_mode === 'choose' ? 'choose' : 'always';
+  if (vals.vat_rate !== undefined) {
+    var vr = String(vals.vat_rate || '').trim();
+    if (vr !== '') { var vn = Number(vr); if (!(vn > 0 && vn <= 100)) fail_('VAT rate: enter a percent between 0 and 100'); vals.vat_rate = String(Math.round(vn * 100) / 100); }
+    else vals.vat_rate = '';
+  }
+  if (vals.vat_label !== undefined) { vals.vat_label = String(vals.vat_label || '').trim(); if (vals.vat_label.length > 20) fail_('The VAT label is too long (keep it under 20 letters)'); }
+  if (vals.vat_bin !== undefined) { vals.vat_bin = String(vals.vat_bin || '').trim(); if (vals.vat_bin.length > 40) fail_('The BIN is too long'); }
+  if (vals.vat_enabled === 'true' && !(Number(vals.vat_rate !== undefined ? vals.vat_rate : settingsMap_().vat_rate) > 0)) fail_('Enter the VAT rate to turn VAT on');
   if (vals.day_close_lock !== undefined) vals.day_close_lock = String(vals.day_close_lock) === 'false' ? 'false' : 'true';
   if (vals.shift_mode !== undefined) vals.shift_mode = vals.shift_mode === 'shared' ? 'shared' : 'cashier';
   if (vals.shift_required !== undefined) vals.shift_required = String(vals.shift_required) === 'true' ? 'true' : 'false';
@@ -3964,7 +4022,7 @@ function invoicePublic_(p) {
   var d = saleDetail_({ id: s.id }, null);
   var pick = function (o, keys) { var r = {}; keys.forEach(function (k) { if (o && o[k] !== undefined) r[k] = o[k]; }); return r; };
   var st = settingsMap_(), shop = {};
-  ['shop_name', 'shop_address', 'shop_phone', 'shop_tel', 'shop_email', 'shop_web', 'shop_social', 'shop_footer', 'currency', 'invoice_template', 'invoice_note', 'shop_logo', 'invoice_qr']
+  ['shop_name', 'shop_address', 'shop_phone', 'shop_tel', 'shop_email', 'shop_web', 'shop_social', 'shop_footer', 'currency', 'invoice_template', 'invoice_note', 'shop_logo', 'invoice_qr', 'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode']
     .forEach(function (k) { shop[k] = st[k] || ''; });
   var pays = []; try { pays = (typeof s.payments === 'string' ? JSON.parse(s.payments || '[]') : s.payments) || []; } catch (e) {}
   var returnedTotal = round_(sum_(d.returns.filter(function(r) { return r.status === 'active'; }), function(r) { return num_(r.total); }));
@@ -4918,6 +4976,7 @@ function purchaseCreate_(p, user, keep) {
   if (!items.length) fail_('Add at least one item');
   var supplier = p.supplier_id ? all_('Suppliers').filter(function (s) { return s.id === p.supplier_id; })[0] : null;
   if (p.supplier_id && !supplier) fail_('Supplier not found');
+  if (p.po_id && !keep.invoice_no) { var po = poGet_(p.po_id); if (!po) fail_('Purchase order not found'); if (po.status !== 'open') fail_(po.po_no + ' is already ' + po.status + '; open a new purchase without it'); }
   var date = bookDate_(p.date, 'purchase'), sidx = serialIndex_(), seen = {}, lines = [], subtotal = 0;
 
   items.forEach(function (it) {
@@ -5036,9 +5095,81 @@ function purchaseCreate_(p, user, keep) {
     return supplierPayment_({supplier_id:supplier.id,account_id:x.account_id,amount:x.amount,date:date,note:'Previous due paid while entering purchase ' + inv},user);
   });
   if (!keep.invoice_no) audit_(user, 'purchase_create', inv);
+  if (p.po_id && !keep.invoice_no) poReceived_(p.po_id, pur, user); // received from a purchase order: that order is done
   var detail = purchaseDetail_({ id: pur.id });
   if (previousPaid > 0) detail.previous_due_payment = {amount:previousPaid,previous_balance:previousBalance,receipts:previousReceipts};
   return detail;
+}
+
+/* ---- Purchase orders: what the shop asks a supplier to send ----
+ * Kept in Settings as 'po_<id>' (like notes): an order changes no stock, money or ledger. When the goods arrive the
+ * order opens in Make Purchase; saving that purchase marks the order Received (in the same save).
+ * { id, po_no, date, supplier_id, supplier_name, items: [{product_id, name, unit, qty, cost}], note, status: open|received|cancelled,
+ *   purchase_id, purchase_no, user, created_at, updated_at, received_at, cancel_reason } */
+var PO_MAX_ITEMS = 200;
+function poGet_(id) { var o = jsonSetting_('po_' + String(id || ''), null); return o && o.id ? o : null; }
+function poPut_(o) { setSetting_('po_' + o.id, JSON.stringify(o)); return o; }
+function poAll_() {
+  var m = settingsMap_(), out = [];
+  Object.keys(m).forEach(function (k) { if (k.indexOf('po_') === 0) { try { var o = JSON.parse(m[k]); if (o && o.id) out.push(o); } catch (e) {} } });
+  return out;
+}
+function poOut_(o) {
+  var pmap = indexBy_(all_('Products'));
+  var items = (o.items || []).map(function (i) { var pr = pmap[i.product_id]; return Object.assign({}, i, { stock: pr ? num_(pr.stock) : 0, low_stock: pr ? num_(pr.low_stock) : 0, exists: !!pr }); });
+  return Object.assign({}, o, { items: items, total: round_(sum_(items, function (i) { return num_(i.qty) * num_(i.cost); })), lines: items.length,
+    items_text: items.map(function (i) { return i.name + ' × ' + i.qty; }).join(', ') });
+}
+function poList_(p) {
+  var st = String(p.status || ''), q = String(p.q || '').trim().toLowerCase();
+  return poAll_().filter(function (o) {
+    if (st && o.status !== st) return false;
+    if (p.supplier_id && o.supplier_id !== p.supplier_id) return false;
+    if (q && (o.po_no + ' ' + o.supplier_name + ' ' + (o.items || []).map(function (i) { return i.name; }).join(' ')).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); }).slice(0, 500).map(poOut_);
+}
+function poDetail_(p) { var o = poGet_(p.id); if (!o) fail_('Purchase order not found'); return poOut_(o); }
+function poSave_(p, user) {
+  var cur = p.id ? poGet_(p.id) : null;
+  if (p.id && !cur) fail_('Purchase order not found');
+  if (cur && cur.status !== 'open') fail_('Only an open order can be changed');
+  var supplier = all_('Suppliers').filter(function (x) { return x.id === p.supplier_id; })[0];
+  if (!supplier) fail_('Select the supplier');
+  var pmap = indexBy_(all_('Products')), seen = {}, items = [];
+  (Array.isArray(p.items) ? p.items : []).forEach(function (it) {
+    var pr = pmap[it.product_id]; if (!pr) fail_('Product not found');
+    if (isService_(pr)) fail_(pr.name + ' is a service, so it cannot be ordered');
+    if (seen[pr.id]) fail_(pr.name + ' is in the order twice'); seen[pr.id] = true;
+    var qty = num_(it.qty), cost = it.cost === '' || it.cost === undefined || it.cost === null ? 0 : num_(it.cost);
+    if (!(qty > 0)) fail_('Enter the quantity for ' + pr.name);
+    if (!isDecimalUnit_(pr.unit) && Math.round(qty) !== qty) fail_(pr.name + ' is ordered in whole ' + (pr.unit || 'pcs'));
+    if (!(cost >= 0)) fail_('The expected cost of ' + pr.name + ' cannot be negative');
+    items.push({ product_id: pr.id, name: pr.name, unit: pr.unit || 'pcs', qty: round_(qty, 4), cost: round_(cost, 4) });
+  });
+  if (!items.length) fail_('Add at least one product');
+  if (items.length > PO_MAX_ITEMS) fail_('An order can have at most ' + PO_MAX_ITEMS + ' products');
+  var o = cur ? Object.assign({}, cur) : { id: uid_(), po_no: nextNo_('seq_po', 'PO-'), date: today_(), status: 'open', user: user.name, created_at: now_() };
+  o.supplier_id = supplier.id; o.supplier_name = supplier.name; o.items = items; o.note = String(p.note || '').trim().slice(0, 500);
+  if (p.date) { var d = String(p.date).slice(0, 10); if (!isDate_(d)) fail_('The order date is not a valid date (use YYYY-MM-DD)'); if (d > today_()) fail_('The order date cannot be in the future'); o.date = d; }
+  o.updated_at = now_();
+  poPut_(o);
+  audit_(user, cur ? 'po_update' : 'po_create', o.po_no + ' · ' + supplier.name);
+  return poOut_(o);
+}
+function poCancel_(p, user) {
+  var o = poGet_(p.id); if (!o) fail_('Purchase order not found');
+  if (o.status !== 'open') fail_('Only an open order can be cancelled');
+  o.status = 'cancelled'; o.cancel_reason = String(p.reason || '').trim().slice(0, 300); o.updated_at = now_();
+  poPut_(o); audit_(user, 'po_cancel', o.po_no);
+  return poOut_(o);
+}
+/** Called inside purchase.create: the order the goods came from is now Received. */
+function poReceived_(id, pur, user) {
+  var o = poGet_(id); if (!o) fail_('Purchase order not found');
+  if (o.status !== 'open') fail_(o.po_no + ' is already ' + o.status + '; open a new purchase without it');
+  o.status = 'received'; o.purchase_id = pur.id; o.purchase_no = pur.invoice_no; o.received_at = now_(); o.updated_at = now_();
+  poPut_(o); audit_(user, 'po_received', o.po_no + ' → ' + pur.invoice_no);
 }
 
 function supplierWarrantyDate_(value) {
@@ -6663,7 +6794,26 @@ function claimsList_(p, user, allRows) {
     if (p.status === 'open') { if (c.status === 'Delivered' || c.status === 'Rejected') return false; }
     else if (p.status && c.status !== p.status) return false;
     return !q || (c.claim_no + ' ' + c.serial + ' ' + c.invoice_no + ' ' + c.product_name + ' ' + c.customer_name + ' ' + c.phone).toLowerCase().indexOf(q) >= 0;
-  }).sort(function (a, b) { return b._row - a._row; }).map(function (c) { var o = Object.assign({}, c); delete o._row; try { o.log = JSON.parse(c.log || '[]'); } catch (e) { o.log = []; } return o; });
+  }).sort(function (a, b) { return b._row - a._row; }).map(function (c) { var o = Object.assign({}, c); delete o._row; try { o.log = JSON.parse(c.log || '[]'); } catch (e) { o.log = []; } return o; })
+    .map(claimSupplier_());
+}
+/** Supplier RMA: who sold us the unit (the purchase of that serial, else the last purchase of the product) and when it went to the vendor. */
+function claimSupplier_() {
+  var pur = indexBy_(all_('Purchases')), bySerial = {}, lastBuy = {};
+  all_('SerialItems').forEach(function (sn) { if (sn.purchase_id) bySerial[sn.product_id + '|' + String(sn.serial).toUpperCase()] = sn.purchase_id; });
+  all_('PurchaseItems').forEach(function (i) {
+    var pu = pur[i.purchase_id]; if (!pu || pu.status !== 'active') return;
+    var cur = lastBuy[i.product_id]; if (!cur || String(pu.date) > String(cur.date) || (String(pu.date) === String(cur.date) && pu._row > cur._row)) lastBuy[i.product_id] = pu;
+  });
+  return function (o) {
+    var pid = o.serial ? bySerial[o.product_id + '|' + String(o.serial).toUpperCase()] : '', pu = pid ? pur[pid] : lastBuy[o.product_id];
+    o.supplier_name = pu ? pu.supplier_name || '' : '';
+    o.supplier_from = pid ? 'serial' : pu ? 'last_purchase' : '';
+    var sent = (o.log || []).filter(function (l) { return l.status === 'Sent to Vendor'; }).pop();
+    o.sent_date = o.status === 'Sent to Vendor' && sent ? String(sent.ts).slice(0, 10) : '';
+    o.days_at_vendor = o.sent_date ? daysBetween_(o.sent_date, today_()) : '';
+    return o;
+  };
 }
 
 /* ============================================================================
@@ -8241,6 +8391,97 @@ function partyCard_(p, user) {
  * person — invoices, sales after returns, profit (cost permission), discounts, dues given, money collected,
  * products, customers, payment methods and day-by-day. Returns count against the seller of the invoice, on
  * the day of the return. Without "View sales made by other staff" a user sees only themselves. */
+/* ---- Staff commission (Reports → Staff commission). Rules live in Settings 'commission_rules' (hidden from settingsGet_):
+   a default % on each line's selling value (after the invoice discount) or on its profit, a % per product group,
+   a monthly sales target per person and a bonus when the target is met. Returns take commission back in the month
+   of the return, from the seller of the invoice — the same way as the Staff leaderboard. */
+function commissionRules_() {
+  var raw = settingsMap_().commission_rules, r = {};
+  try { r = JSON.parse(raw || '{}') || {}; } catch (e) { r = {}; }
+  var rate = function (v) { var n = num_(v); return n > 0 && n <= 100 ? round_(n, 2) : 0; };
+  var groups = {}, targets = {};
+  Object.keys(r.groups || {}).forEach(function (k) { var n = num_(r.groups[k]); if (String(r.groups[k]) !== '' && n >= 0 && n <= 100) groups[k] = round_(n, 2); });
+  Object.keys(r.targets || {}).forEach(function (k) { var n = num_(r.targets[k]); if (n > 0) targets[k] = round_(n); });
+  return { basis: r.basis === 'profit' ? 'profit' : 'sales', rate: rate(r.rate), groups: groups, targets: targets, bonus: num_(r.bonus) > 0 ? round_(num_(r.bonus)) : 0 };
+}
+function commissionGet_(p, user) {
+  if (user.role !== 'admin') fail_('Only an admin can see the commission settings');
+  return { rules: commissionRules_(), users: all_('Users').filter(function (u) { return u.active !== false && String(u.active) !== 'false'; }).map(function (u) { return { id: u.id, name: u.name, role: u.role }; }) };
+}
+function commissionSave_(p, user) {
+  if (user.role !== 'admin') fail_('Only an admin can change the commission settings');
+  var r = p.rules || {}, pct = function (v, what) {
+    if (v === '' || v === null || v === undefined) return null;
+    var n = Number(v); if (!(n >= 0 && n <= 100)) fail_(what + ': enter a percent between 0 and 100'); return round_(n, 2);
+  };
+  var cats = indexBy_(all_('Categories')), users = indexBy_(all_('Users')), groups = {}, targets = {};
+  Object.keys(r.groups || {}).forEach(function (k) {
+    var c = cats[k]; if (!c || c.parent_id) fail_('Commission: choose a product group');
+    var v = pct(r.groups[k], 'Commission for ' + c.name); if (v !== null) groups[k] = v;
+  });
+  Object.keys(r.targets || {}).forEach(function (k) {
+    var u = users[k]; if (!u) fail_('Commission: unknown staff');
+    var v = r.targets[k]; if (v === '' || v === null || v === undefined) return;
+    var n = Number(v); if (!(n >= 0) || n > 1e12) fail_('Target for ' + u.name + ': enter an amount'); if (n > 0) targets[k] = round_(n);
+  });
+  var bonus = Number(r.bonus || 0); if (!(bonus >= 0) || bonus > 1e12) fail_('Target bonus: enter an amount');
+  var out = { basis: r.basis === 'profit' ? 'profit' : 'sales', rate: pct(r.rate, 'Default commission') || 0, groups: groups, targets: targets, bonus: round_(bonus) };
+  setSetting_('commission_rules', JSON.stringify(out));
+  audit_(user, 'commission_save', { basis: out.basis, rate: out.rate, groups: Object.keys(groups).length, targets: Object.keys(targets).length, bonus: out.bonus });
+  return commissionRules_();
+}
+function commissionReport_(p, user) {
+  var month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(p.month || '')) ? String(p.month) : today_().slice(0, 7);
+  var y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)), last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  var from = month + '-01', to = month + '-' + (last < 10 ? '0' : '') + last;
+  var rules = commissionRules_(), cost = can_(user, 'cost'), all = can_(user, 'sales.all');
+  var mine = function (id) { return all || id === user.id; };
+  var users = indexBy_(all_('Users')), prods = indexBy_(all_('Products'));
+  var rateOf = function (pid) { var pr = prods[pid], g = pr && pr.category_id; return g && rules.groups[g] !== undefined ? rules.groups[g] : rules.rate; };
+  var isDelivery = function (name) { return nameKey_(name) === nameKey_(DELIVERY_PRODUCT); };
+  var g = {}, row = function (id, name) {
+    return g[id] = g[id] || { staff_id: id, staff: name || (users[id] || {}).name || 'Unknown', role: (users[id] || {}).role || '', invoices: 0, sales: 0, returns: 0, net: 0, base: 0, commission: 0,
+      target: rules.targets[id] || 0, achieved: 0, bonus: 0, payable: 0 };
+  };
+  var sales = {}, inMonth = {};
+  all_('Sales').forEach(function (s) {
+    if (!branchSees_('Sales', s.id)) return; sales[s.id] = s;
+    if (s.status === 'active' && inRange_(s.date, from, to) && mine(s.user_id)) { inMonth[s.id] = s; var r = row(s.user_id, s.user_name); r.invoices++; r.sales = round_(r.sales + num_(s.total)); }
+  });
+  // Each line's share of the invoice total (the invoice discount is spread over the lines by value).
+  var lines = {}; all_('SaleItems').forEach(function (i) { if (inMonth[i.sale_id]) (lines[i.sale_id] = lines[i.sale_id] || []).push(i); });
+  var add = function (r, list, total, sign) {
+    var sumLines = sum_(list, function (i) { return num_(i.total); }), scale = sumLines > 0 ? num_(total) / sumLines : 0;
+    list.forEach(function (i) {
+      if (isDelivery(i.name)) return;
+      var value = num_(i.total) * scale, base = rules.basis === 'profit' ? value - num_(i.cost) : value;
+      r.base = round_(r.base + sign * base);
+      r.commission = round_(r.commission + sign * base * rateOf(i.product_id) / 100);
+    });
+  };
+  Object.keys(inMonth).forEach(function (id) { var s = inMonth[id]; add(g[s.user_id], lines[id] || [], s.total, 1); });
+  var rets = {}; all_('SalesReturns').forEach(function (rt) {
+    var s = sales[rt.sale_id]; if (rt.status !== 'active' || !s || !inRange_(rt.date, from, to) || !mine(s.user_id)) return; rets[rt.id] = rt;
+    var r = row(s.user_id, s.user_name); r.returns = round_(r.returns + num_(rt.total));
+  });
+  var rlines = {}; all_('SalesReturnItems').forEach(function (i) { if (rets[i.return_id]) (rlines[i.return_id] = rlines[i.return_id] || []).push(i); });
+  Object.keys(rets).forEach(function (id) { var rt = rets[id]; add(g[sales[rt.sale_id].user_id], rlines[id] || [], rt.total, -1); });
+  if (!all && !g[user.id]) row(user.id, user.name);
+  var rows = Object.keys(g).map(function (k) {
+    var r = g[k]; r.net = round_(r.sales - r.returns);
+    r.commission = round_(Math.max(r.commission, 0));
+    r.achieved = r.target > 0 ? round_(r.net / r.target * 100, 1) : 0;
+    r.bonus = r.target > 0 && r.net >= r.target ? rules.bonus : 0;
+    r.payable = round_(r.commission + r.bonus);
+    if (rules.basis === 'profit' && !cost) delete r.base;
+    return r;
+  }).sort(function (a, b) { return b.payable - a.payable || b.net - a.net; });
+  var cols = [col_('staff', 'Staff'), col_('role', 'Role'), col_('invoices', 'Invoices', 'num', true), col_('sales', 'Sales', 'money', true), col_('returns', 'Returns', 'money', true), col_('net', 'Net sales', 'money', true)];
+  if (rules.basis === 'profit' && cost) cols.push(col_('base', 'Profit (commission base)', 'money', true));
+  cols.push(col_('commission', 'Commission', 'money', true), col_('target', 'Target', 'money', true), col_('achieved', 'Achieved %', 'num'), col_('bonus', 'Target bonus', 'money', true), col_('payable', 'Total payable', 'money', true));
+  var MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return finishReport_('Staff Commission — ' + MON[mo - 1] + ' ' + y, cols, rows, { commission: { month: month, basis: rules.basis, rate: rules.rate, groups: Object.keys(rules.groups).length, bonus: rules.bonus, set: rules.rate > 0 || Object.keys(rules.groups).length > 0 } });
+}
 function staffReport_(p, user, period) {
   var from = p.from || '', to = p.to || '', cost = can_(user, 'cost'), all = can_(user, 'sales.all');
   var users = indexBy_(all_('Users')), byName = {}; all_('Users').forEach(function (u) { byName[u.name] = u.id; });
@@ -8353,6 +8594,7 @@ function reportsRaw_(p, user) {
   var T = p.type;
   if (T === 'stock_summary') return stockSummaryReport_(p, user);
   if (T === 'staff') return staffReport_(p, user, period);
+  if (T === 'commission') return commissionReport_(p, user);
   var partyKind = T === 'supplier_payments' || p.party === 'supplier' ? 'supplier' : 'customer';
   if (T === 'due_collections' || T === 'supplier_payments' || T === 'aging' || T === 'party_items') {
     if (partyKind === 'customer' && !can_(user, 'customers')) fail_('Permission denied: this report needs the Customers permission');
@@ -8641,6 +8883,7 @@ var ROUTES = {
 
   'products.list':    r_(null, function (p, u) { return productsList_(u); }),
   'product.save':     r_('products', productAdd_, true),
+  'products.bulk':    r_('products', productsBulk_, true),
   'product.delete':   r_('products', productDelete_, true),
   'product.barcodes': r_('products', productBarcodes_, true),
   'serials.list':     r_(null, serialsList_),
@@ -8667,6 +8910,7 @@ var ROUTES = {
   'approval.decide':  r_(null, approvalDecide_, true),
   daybook:            r_('accounts', daybook_),
   'dashboard.below_cost': r_(null, belowCostCard_),
+  'dashboard.mine':   r_(null, dashboardMine_, true),
   'notes.list':       r_(null, notesList_),
   'note.save':        r_(null, noteSave_, true),
   'note.delete':      r_(null, noteDelete_, true),
@@ -8735,6 +8979,10 @@ var ROUTES = {
   'purchase.warranty': r_('purchase', purchaseWarranty_, true),
   'purchase.edit':    r_('purchase', purchaseEdit_, true),
   'purchases.list':   r_('purchase', purchasesList_),
+  'po.list':          r_('purchase', poList_),
+  'po.detail':        r_('purchase', poDetail_),
+  'po.save':          r_('purchase', poSave_, true),
+  'po.cancel':        r_('purchase', poCancel_, true),
   'purchases.details': r_('purchase', purchasesDetails_),
   'preturn.create':   r_('purchase', preturnCreate_, true),
   'preturns.list':    r_('purchase', preturnsList_),
@@ -8801,6 +9049,8 @@ var ROUTES = {
   'history.doc':      r_(null, function (p, u) { return stripCost_(historyDoc_route_(p, u), u); }),
   'dashboard':        r_(null, dashboard_),
   'reports':          r_('reports', reports_),
+  'commission.get':   r_(null, commissionGet_),
+  'commission.save':  r_(null, commissionSave_, true),
   'party.card':       r_(null, partyCard_),
   'profit.report':    r_('reports', profitReport_),
 

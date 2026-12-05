@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
+import { vatSettings } from '../lib/vat';
 import { api } from '../lib/api';
 import { unitPrice, money, qty as fqty, fdate, fdatetime, monthStart, today, splitList, round2, isDecimalUnit, cap1 } from '../lib/format';
 import { printReceipt, printInvoice } from '../lib/receipt';
@@ -109,6 +110,10 @@ function SaleDetail({ id, onClose, onChanged }) {
   const [rev, setRev] = useState(false);
   const [editing, setEditing] = useState(false);
   const [link, setLink] = useState(null); // { url, expires_at } — a customer link made for this invoice
+  const vatCfg = vatSettings(useStore((st) => st.settings));
+  const vatChoose = vatCfg.on && vatCfg.rate > 0 && vatCfg.mode === 'choose';
+  const [vatOn, setVatOn] = useState(false); // VAT mode "choose": print this copy as a VAT invoice
+  const pd = data && vatChoose && vatOn ? { ...data, vat: true } : data;
   const [linkBusy, setLinkBusy] = useState(false);
   const toast = useStore((st) => st.toast);
   const s = data?.sale;
@@ -133,12 +138,13 @@ function SaleDetail({ id, onClose, onChanged }) {
         <span className="spacer" />
         <div className="seg">
           <button onClick={() => excelSales([data], `invoice-${s.invoice_no}.xlsx`)}>Excel</button>
-          <button onClick={() => pdfSales([data], `invoice-${s.invoice_no}.pdf`)}>PDF</button>
-          <button onClick={() => printSales([data])}>Print A4</button>
+          <button onClick={() => pdfSales([pd], `invoice-${s.invoice_no}.pdf`)}>PDF</button>
+          <button onClick={() => printSales([pd])}>Print A4</button>
         </div>
-        <Btn onClick={() => printInvoice(data)}>Print (default)</Btn>
-        <Btn onClick={() => printReceipt(data, 58)}>Print 58mm</Btn>
-        <Btn kind="primary" onClick={() => printReceipt(data, 80)}>Print 80mm</Btn>
+        {vatChoose && <label className="check vat-tick" title={`Print this copy with ${vatCfg.label} ${vatCfg.rate}% shown`}><input type="checkbox" checked={vatOn} onChange={(e) => setVatOn(e.target.checked)} /> With {vatCfg.label}</label>}
+        <Btn onClick={() => printInvoice(pd)}>Print (default)</Btn>
+        <Btn onClick={() => printReceipt(pd, 58)}>Print 58mm</Btn>
+        <Btn kind="primary" onClick={() => printReceipt(pd, 80)}>Print 80mm</Btn>
       </>}>
       {loading && <Loading />}
       <ErrorBox error={error} onRetry={reload} />

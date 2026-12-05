@@ -58,6 +58,7 @@ const Users = page(() => import('./pages/Users'));
 const Activity = page(() => import('./pages/Activity'));
 const Settings = page(() => import('./pages/Settings'));
 const ErpColor = page(() => import('./pages/ErpColor'));
+const PurchaseOrders = page(() => import('./pages/PurchaseOrders'));
 const PublicInvoice = lazy(() => import('./pages/PublicInvoice'));
 const PublicQuote = lazy(() => import('./pages/PublicQuote'));
 
@@ -160,6 +161,7 @@ export default function App() {
               <Route path="purchases" element={<Guard perm="purchase"><Purchases /></Guard>} />
               <Route path="purchase-returns" element={<Guard perm="purchase"><Purchases key="returns" mode="returns" /></Guard>} />
               <Route path="purchase-new" element={<Guard perm="purchase"><Purchases key="new" mode="new" /></Guard>} />
+              <Route path="purchase-orders" element={<Guard perm="purchase"><PurchaseOrders /></Guard>} />
               <Route path="warranty" element={<Guard perm="warranty"><Warranty /></Guard>} />
               <Route path="repairs" element={<Guard perm="repairs"><Repairs /></Guard>} />
               <Route path="repairs/:id" element={<Guard perm="repairs"><Repairs /></Guard>} />

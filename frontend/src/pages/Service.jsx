@@ -43,7 +43,7 @@ export default function Service() {
 
   return (
     <>
-      <PageHead title="Service" sub={m && !m.manage ? 'Your service jobs. Press Work done when the job is finished.' : 'Field work — CC camera installation, new internet connection and more: give the job to a technician, then complete it with an invoice.'}>
+      <PageHead title="Service (CC Camera)" sub={m && !m.manage ? 'Your service jobs. Press Work done when the job is finished.' : 'Field work — CC camera installation, new internet connection and more: give the job to a technician, then complete it with an invoice.'}>
         {m?.admin && <Btn onClick={() => setTypes(true)}>Service list</Btn>}
         {m?.manage && <Btn kind="primary" disabled={!m.types.some((t) => t.active !== false)} title={m.types.some((t) => t.active !== false) ? '' : 'Add a service in the Service list first'} onClick={() => setForm({})}>New service</Btn>}
       </PageHead>

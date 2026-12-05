@@ -6,6 +6,7 @@ import { bizDocHtml, isBizTpl, docOpen, docHead, printDocs, m2fmt, invoicePaymen
 import { printParties } from './partyDocs';
 import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1 } from './format';
 import { printHtml, esc, shopContacts } from './export';
+import { invoiceVat } from './vat';
 
 function shopHead(s) {
   return `<div class="c"><b class="shop">${esc(s.shop_name || 'Karvio')}</b>
@@ -50,6 +51,7 @@ export function receiptHtml(detail, widthOverride, height = 0) {
   const note = String(s.invoice_note || '').trim();
   const { sale, items, customer } = detail;
   const payment = invoicePaymentSummary(detail);
+  const vt = invoiceVat(detail, s);
   const pays = Array.isArray(sale.payments) ? sale.payments : safeJson(sale.payments, []);
   const lines = items.map((i) => {
     const sers = splitList(i.serials);
@@ -79,6 +81,7 @@ export function receiptHtml(detail, widthOverride, height = 0) {
   <div>Date: ${esc(fdatetime(sale.created_at || sale.date))}</div>
   <div>Customer: ${esc(sale.customer_name)}${customer && customer.phones ? ' (' + esc(splitList(customer.phones)[0]) + ')' : ''}</div>
   <div>Served by: ${esc(cap1(sale.user_name || ''))}</div>
+  ${vt && vt.bin ? `<div>${esc(vt.label)} reg. (BIN): <b>${esc(vt.bin)}</b></div>` : ''}
   ${sale.status === 'cancelled' ? '<div class="c"><b>*** CANCELLED ***</b></div>' : ''}
   <hr>
   <table>${lines}</table>
@@ -86,7 +89,8 @@ export function receiptHtml(detail, widthOverride, height = 0) {
   <table>
     <tr><td>Subtotal</td><td class="r">${esc(money(sale.subtotal, false))}</td></tr>
     ${sale.discount ? `<tr><td>Discount</td><td class="r">-${esc(money(sale.discount, false))}</td></tr>` : ''}
-    <tr class="tot"><td>TOTAL</td><td class="r">${esc(money(sale.total))}</td></tr>
+    <tr class="tot"><td>TOTAL${vt ? ` (incl. ${esc(vt.label)})` : ''}</td><td class="r">${esc(money(sale.total))}</td></tr>
+    ${vt ? `<tr><td class="sm">${esc(vt.label)} ${esc(String(vt.rate))}% included</td><td class="r sm">${esc(money(vt.vat, false))}</td></tr><tr><td class="sm">Price without ${esc(vt.label)}</td><td class="r sm">${esc(money(vt.net, false))}</td></tr>` : ''}
     ${payment.returned > 0 ? `<tr><td>Returned value</td><td class="r">${esc(money(payment.returned, false))}</td></tr><tr><td>Net invoice amount</td><td class="r">${esc(money(payment.net, false))}</td></tr>` : ''}
     ${pays.map((p) => `<tr><td>${payment.current ? 'At sale' : 'Paid'} (${esc(p.account_name)})</td><td class="r">${esc(money(p.amount, false))}</td></tr>`).join('')}
     ${sale.credit_used ? `<tr><td>${payment.current ? 'At sale' : 'Paid'} (advance)</td><td class="r">${esc(money(sale.credit_used, false))}</td></tr>` : ''}

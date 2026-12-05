@@ -119,3 +119,33 @@ export async function excelPurchases(list, filename) {
   XLSX.utils.book_append_sheet(wb, b, 'Items & serials');
   XLSX.writeFile(wb, filename);
 }
+
+/** A purchase order to send to the supplier. o = po.detail; sup = the supplier (phones, address). */
+export function purchaseOrderHtml(o, sup = {}) {
+  const items = o.items || [], showCost = items.some((i) => Number(i.cost) > 0);
+  const total = items.reduce((s, i) => s + Number(i.qty) * Number(i.cost || 0), 0);
+  if (isBizTpl()) return bizDocHtml({
+    title: 'Purchase Order',
+    left: [['Supplier', `<b>${esc(o.supplier_name || '—')}</b>`], ['Address', esc(sup.address || '')], ['Contact No', esc(splitList(sup.phones || '').join(', '))]],
+    right: [['Order No', `<b>${esc(o.po_no)}</b>`], ['Date', esc(fdate(o.date))], ['Ordered By', esc(o.user || '')], ['Status', esc(o.status === 'open' ? 'Open' : o.status === 'received' ? `Received (${o.purchase_no || ''})` : 'Cancelled')]],
+    cancelled: o.status === 'cancelled' ? o.cancel_reason || '' : null,
+    cols: [{ label: 'S/L', w: 38, cls: 'cn' }, { label: 'Item Descriptions' }, { label: 'Unit', w: 56, cls: 'cn' }, { label: 'Quantity', w: 72, cls: 'cn' }, ...(showCost ? [{ label: 'Expected Price', w: 96, cls: 'r' }, { label: 'Total', w: 100, cls: 'r' }] : [])],
+    rows: items.map((i, n) => [n + 1, esc(i.name), esc(i.unit || 'pcs'), esc(qty(i.qty)), ...(showCost ? [esc(m2fmt(i.cost)), esc(m2fmt(Number(i.qty) * Number(i.cost || 0)))] : [])]),
+    words: showCost ? total : 0,
+    totals: showCost ? [['Expected TOTAL', esc(m2fmt(total)), true]] : [],
+    foot: o.note ? `<div class="bfootnote"><b>Note:</b> ${esc(o.note)}</div>` : '',
+    sign: 'Authorised Signature'
+  });
+  const rows = items.map((i, n) => `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b></td><td>${esc(i.unit || 'pcs')}</td><td class="r">${esc(qty(i.qty))}</td>${showCost ? `<td class="r">${esc(money(i.cost, false))}</td><td class="r">${esc(money(Number(i.qty) * Number(i.cost || 0), false))}</td>` : ''}</tr>`).join('');
+  return `${docOpen()}${docHead('PURCHASE ORDER', `<b>${esc(o.po_no)}</b><br>Date: ${esc(fdate(o.date))}<br><span class="sm">Ordered by ${esc(o.user || '')}</span>`)}
+    ${o.status === 'cancelled' ? `<div class="cx">CANCELLED — ${esc(o.cancel_reason || '')}</div>` : ''}
+    <div class="meta">
+      <div class="box"><b class="t">Supplier</b><b>${esc(o.supplier_name || '—')}</b>${sup.phones ? `<div>Phone: ${esc(splitList(sup.phones).join(', '))}</div>` : ''}${sup.address ? `<div>${esc(sup.address)}</div>` : ''}</div>
+      <div class="box"><b class="t">Please send</b><div>${items.length} product${items.length === 1 ? '' : 's'}</div>${o.note ? `<div class="sm">Note: ${esc(o.note)}</div>` : ''}</div>
+    </div>
+    <table><thead><tr><th style="width:28px">#</th><th>Product</th><th style="width:56px">Unit</th><th class="r" style="width:60px">Qty</th>${showCost ? '<th class="r" style="width:92px">Expected price</th><th class="r" style="width:96px">Total</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
+    ${showCost ? `<table class="tot"><tr class="g"><td>Expected total</td><td class="r">${esc(money(total))}</td></tr></table>` : ''}
+    <div class="foot"><span>Printed ${esc(new Date().toLocaleString())}</span><span>Authorised by: ____________________</span></div>
+  </div>`;
+}
+export const printPurchaseOrder = (o, sup) => printDocs([purchaseOrderHtml(o, sup)]);

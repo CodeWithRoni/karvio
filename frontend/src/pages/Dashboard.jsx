@@ -5,7 +5,9 @@ import { money, qty, fdate } from '../lib/format';
 import { useApi, PageHead, Tabs, ErrorBox, Btn, Empty } from '../components/ui';
 import { DashboardSkeleton } from '../components/Skeleton';
 import LiveClock from '../components/LiveClock';
-import { useCardOn } from '../lib/dashboardCards';
+import { useCardOn, DASH_CARDS, hiddenCards, myHiddenCards } from '../lib/dashboardCards';
+import { api } from '../lib/api';
+import { Modal, useAction } from '../components/ui';
 import { CollectionReminders, RepairAlerts, ApprovalAlerts, InventoryHealth, TopProducts } from '../components/DashboardExtras';
 import SalesChart from '../components/SalesChart';
 import { useNotes, NotesButton, NoteReminders } from '../components/DashNotes';
@@ -85,6 +87,7 @@ export default function Dashboard() {
   const [hist, setHist] = useState('sales');
   const setScope = (v) => { setScopeState(v); try { localStorage.setItem(SCOPE_KEY, v); } catch { /* private mode */ } };
   const notes = useNotes();
+  const [custom, setCustom] = useState(false);
 
   if (loading && !d) return <DashboardSkeleton />;
   if (error && !d) return <ErrorBox error={error} onRetry={reload} />;
@@ -119,6 +122,7 @@ export default function Dashboard() {
       <PageHead title={d.limited ? `Hello, ${d.user}` : 'Dashboard'}
         sub={<span className="dash-when">{fdate(d.date)}{d.limited ? ' — your own sales' : ''}<LiveClock compact /></span>}>
         <NotesButton notes={notes} />
+        <Btn onClick={() => setCustom(true)} title="Choose the cards you see — only for you">Customize</Btn>
         <Btn onClick={reload} busy={loading}>Refresh</Btn>
         {can('service') && role !== 'technician' && <Link to="/service" className="btn">New service</Link>}
         {can('repairs') && <Link to="/repairs?new=1" className="btn">New repair</Link>}
@@ -318,7 +322,43 @@ export default function Dashboard() {
         <InventoryHealth stock={on('stock_summary') ? d.stock_summary : null} product={on('product_summary') ? d.product_summary : null} productCost={d.product_summary_cost} />
       )}
       <NoteReminders notes={notes} />
+      {custom && <CustomizeCards limited={d.limited} onClose={() => setCustom(false)} />}
     </>
+  );
+}
+
+/**
+ * Dashboard → Customize: each user picks the cards they see, only for themselves (other users keep theirs).
+ * Cards the admin hid for everyone (Settings → Dashboard) are not offered.
+ */
+function CustomizeCards({ limited, onClose }) {
+  const settings = useStore((s) => s.settings);
+  const shopHidden = hiddenCards(settings);
+  // A limited user (own sales only) sees just these cards anyway.
+  const offered = DASH_CARDS.filter(([k]) => !shopHidden.includes(k) && (!limited || ['reminders', 'sales', 'new_dues', 'chart', 'leaderboard', 'top_products', 'low_stock'].includes(k)));
+  const [hidden, setHidden] = useState(() => myHiddenCards(settings));
+  const [busy, run] = useAction();
+  const toggle = (k) => setHidden((h) => (h.includes(k) ? h.filter((x) => x !== k) : [...h, k]));
+  const save = async () => {
+    const r = await run(() => api('dashboard.mine', { hidden }), 'Your dashboard is saved');
+    if (!r) return;
+    useStore.setState((st) => ({ settings: { ...st.settings, dashboard_mine: JSON.stringify(r.hidden) } })); onClose();
+  };
+  return (
+    <Modal open onClose={onClose} size="lg" title="Customize your dashboard" footer={<>
+      <Btn onClick={() => setHidden([])}>Show all</Btn>
+      <span className="spacer" />
+      <Btn onClick={onClose}>Cancel</Btn>
+      <Btn kind="primary" busy={busy} onClick={save}>Save</Btn>
+    </>}>
+      <p className="muted" style={{ marginTop: 0 }}>Tick the cards you want to see. This is only for you — other users keep their own choice, on every device you sign in on.</p>
+      <div className="dash-pick">
+        {offered.map(([k, label]) => (
+          <label key={k} className={`check dash-opt ${hidden.includes(k) ? '' : 'on'}`}><input type="checkbox" checked={!hidden.includes(k)} onChange={() => toggle(k)} /> {label}</label>
+        ))}
+      </div>
+      {shopHidden.length > 0 && <p className="field-hint">{shopHidden.length} card{shopHidden.length === 1 ? ' is' : 's are'} turned off for everyone by the admin (Settings → Dashboard).</p>}
+    </Modal>
   );
 }
 

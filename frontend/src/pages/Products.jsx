@@ -7,6 +7,9 @@ import DataTable from '../components/DataTable';
 import { stockQuantityTotal, stockMoneyTotal } from '../lib/stockTotals';
 import ProductImport, { exportProducts } from '../components/ProductImport';
 import PriceList from '../components/PriceList';
+import ProductBulkEdit from '../components/ProductBulkEdit';
+import PurchaseOrderForm, { suggestQty } from '../components/PurchaseOrderForm';
+import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { PageHead, Modal, Btn, ClearFiltersButton, Field, Badge, Select, Empty, useAction, useConfirm, noWheel } from '../components/ui';
 
@@ -24,6 +27,9 @@ export default function Stock() {
   const [edit, setEdit] = useState(null);
   const [adj, setAdj] = useState(null);
   const [dialog, setDialog] = useState('');
+  const [bulk, setBulk] = useState(null); // { rows, clear } — ticked products to edit together
+  const [order, setOrder] = useState(null); // ticked products to put on a purchase order
+  const nav = useNavigate();
   const lowDef = Number(useStore.getState().settings.low_stock_default || 5);
 
   const catMap = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c.name])), [categories]);
@@ -79,6 +85,13 @@ export default function Stock() {
             <ClearFiltersButton onClick={() => setF({ cat: '', sub: '', brand: '', qty: '', low: false, inactive: false })} />
           </div>
           <DataTable title="Stock report" rows={rows} columns={cols} sumFilter={(r) => !r.service} onRowClick={can('products') ? (r) => setEdit(r) : undefined}
+            selectionActions={can('products') || can('purchase') ? (picked, clear) => {
+              const stock = picked.filter((r) => !r.service);
+              return <>
+                {can('purchase') && stock.length > 0 && <Btn size="sm" onClick={() => setOrder({ items: stock.map((r) => ({ product_id: r.id, qty: suggestQty(r, lowDef) })), clear })} title="Make a purchase order for the ticked products">Order {stock.length}</Btn>}
+                {can('products') && <Btn size="sm" kind="primary" onClick={() => setBulk({ rows: picked, clear })}>Edit {picked.length} product{picked.length === 1 ? '' : 's'}</Btn>}
+              </>;
+            } : undefined}
             empty={products.length ? <Empty icon="search" title="No products match these filters">Clear a filter above, or tick "Show inactive" to include hidden products.</Empty>
               : <Empty icon="box" title="No products yet" action={<>{can('products') && <Btn onClick={() => setDialog('import')}>Import from Excel</Btn>}{can('purchase') && <Link to="/purchase-new" className="btn">Record a purchase</Link>}{can('products') && <Btn kind="primary" onClick={() => setEdit({ ...blank, low_stock: '' })}>Add product</Btn>}</>}>Add your first product. Its cost comes from purchases; the selling price from a purchase or the Price manager.</Empty>} />
           <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Totals include all matching stock products across pages and table search. Quantities are grouped by unit; services are excluded. Cost and Stock value totals = stock × unit cost; Price total = stock × selling price, including reserved stock.</p>
@@ -86,6 +99,8 @@ export default function Stock() {
 
       {edit && <ProductForm initial={edit} onClose={() => setEdit(null)} />}
       {adj && <AdjustForm product={adj} onClose={() => setAdj(null)} />}
+      {bulk && <ProductBulkEdit rows={bulk.rows} onClose={() => setBulk(null)} onDone={bulk.clear} />}
+      {order && <PurchaseOrderForm initial={{ items: order.items }} onClose={() => setOrder(null)} onSaved={() => { order.clear(); nav('/purchase-orders'); }} />}
     </>
   );
 }

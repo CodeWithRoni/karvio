@@ -304,7 +304,7 @@ function LinkDays({ label, hint, value, def, onChange }) {
 }
 
 function InvoiceSettings() {
-  const { f, setF, bind, save, busy } = useSettingsForm(['invoice_template', 'invoice_paper', 'invoice_custom_width', 'invoice_custom_height', 'invoice_note', 'shop_footer', 'receipt_width', 'invoice_qr', 'invoice_link_days', 'quote_link_days', 'invoice_link_base']);
+  const { f, setF, bind, save, busy } = useSettingsForm(['invoice_template', 'invoice_paper', 'invoice_custom_width', 'invoice_custom_height', 'invoice_note', 'shop_footer', 'receipt_width', 'invoice_qr', 'invoice_link_days', 'quote_link_days', 'invoice_link_base', 'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode']);
   const settings = useStore((s) => s.settings);
   const paper = f.invoice_paper || String(f.receipt_width || 80);
   const tpl = f.invoice_template || 'classic';
@@ -357,6 +357,22 @@ function InvoiceSettings() {
       </Field>
       {f.invoice_note && <p className="wide muted" style={{ margin: 0 }}>Preview: <b>Note:</b> {f.invoice_note}</p>}
       <label className="check wide"><input type="checkbox" checked={f.invoice_qr !== 'false'} onChange={(e) => setF({ ...f, invoice_qr: String(e.target.checked) })} /> Print a QR code with the invoice number (scan it in Advanced search to find the invoice for warranty, service or returns)</label>
+      <section className="wide vat-box" aria-label="VAT">
+        <label className="check"><input type="checkbox" checked={f.vat_enabled === 'true'} onChange={(e) => setF({ ...f, vat_enabled: String(e.target.checked) })} /> <b>Show VAT on invoices</b></label>
+        <small className="muted">Your prices already include VAT. The invoice shows the VAT part, the price without VAT and your BIN. Totals, payments and profit do not change.</small>
+        {f.vat_enabled === 'true' && <div className="vat-grid">
+          <Field label="VAT rate (%)"><input type="number" min="0" max="100" step="0.01" {...bind('vat_rate')} placeholder="e.g. 5" /></Field>
+          <Field label="Name on invoice" hint="e.g. VAT, Tax"><input {...bind('vat_label')} placeholder="VAT" maxLength={20} /></Field>
+          <Field label="BIN / VAT reg. no." hint="Leave empty to hide"><input {...bind('vat_bin')} placeholder="e.g. 001234567-0101" maxLength={40} /></Field>
+          <Field label="When" hint={f.vat_mode === 'choose' ? 'Tick “VAT invoice” in POS or “With VAT” on a sale' : 'Every invoice shows VAT'}>
+            <select value={f.vat_mode || 'always'} onChange={(e) => setF({ ...f, vat_mode: e.target.value })}>
+              <option value="always">On every invoice</option>
+              <option value="choose">Only when I tick it</option>
+            </select>
+          </Field>
+          {Number(f.vat_rate) > 0 && <p className="muted vat-eg">Example: an invoice of 1,000 includes {f.vat_label || 'VAT'} {Math.round(1000 * Number(f.vat_rate) / (100 + Number(f.vat_rate)) * 100) / 100}.</p>}
+        </div>}
+      </section>
       <div className="wide row end">
         <Btn onClick={sample}>Print a sample</Btn>
         <Btn kind="primary" busy={busy} onClick={saveAll}>Save invoice settings</Btn>

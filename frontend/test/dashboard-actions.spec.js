@@ -13,7 +13,7 @@ test('business overview switches between today, this month and all time; shortcu
  const dialog=page.getByRole('dialog',{name:'New repair job',exact:true});await expect(dialog).toBeVisible();
  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);
  await page.getByRole('link',{name:/^Dashboard/}).click();await page.getByRole('link',{name:'New service',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Service',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Service (CC Camera)',exact:true})).toBeVisible();
  await page.getByRole('link',{name:/^Dashboard/}).click();await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });

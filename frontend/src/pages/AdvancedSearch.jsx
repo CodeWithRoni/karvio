@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import CameraScanButton from '../components/CameraScanButton';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
@@ -54,6 +55,14 @@ export default function History() {
     find({ q: term });
   };
   const pickProduct = (p) => { setQ(p.name); find({ product_id: p.id }); };
+  // Opened from Ctrl+K search: ?q=<text> or ?product=<id>&name=<name> runs the search straight away.
+  const [params] = useSearchParams();
+  const fromUrl = `${params.get('q') || ''}|${params.get('product') || ''}`;
+  useEffect(() => {
+    const pid = params.get('product'), text = params.get('q');
+    if (pid) { setQ(params.get('name') || ''); find({ product_id: pid }); }
+    else if (text) { setQ(text); find({ q: text }); }
+  }, [fromUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = (type, id, no) => setDoc({ type, id, no });
   const canOpen = (type) => !!DOC_PERM[type] && can(DOC_PERM[type]);
   const DocNo = ({ type, id, no }) => (canOpen(type) && id

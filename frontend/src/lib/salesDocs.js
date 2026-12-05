@@ -2,6 +2,7 @@
 import { useStore } from './store';
 import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1, round2 } from './format';
 import { printHtml, esc, shopContacts } from './export';
+import { invoiceVat } from './vat';
 import { pdfPages } from './pdfPages';
 import { invoiceQr, logoImg } from './qr';
 
@@ -123,6 +124,7 @@ const bizPageCss = () => {
 };
 function businessInvoiceHtml(d) {
   const st = d.shop || useStore.getState().settings;
+  const vt = invoiceVat(d, st);
   const s = d.sale, c = d.customer || {};
   const row = (k, v) => `<tr><td class="k">${k}</td><td class="c">:</td><td>${v}</td></tr>`;
   const rows = d.items.map((i, n) => {
@@ -145,7 +147,7 @@ function businessInvoiceHtml(d) {
     <div class="bbar">Invoice/ Bill</div>
     <div class="binfo">
       <table>${row('Sold To', `<b>${walkIn ? 'CASH' : esc(s.customer_name)}</b>`)}${row('Address', !walkIn && c.addresses ? esc(String(c.addresses).split('|').map((x) => x.trim()).filter(Boolean).join('; ')) : '—')}${row('Contact No', walkIn ? esc(st.shop_tel || st.shop_phone || '—') : phone || '—')}${row('Invoice No', esc(s.invoice_no))}</table>
-      <table>${row('Date', esc(fdate(s.date || s.created_at)))}${row('Sold By', user)}${row('Billing By', user)}${row('Sales Person By', user)}</table>
+      <table>${row('Date', esc(fdate(s.date || s.created_at)))}${row('Sold By', user)}${row('Billing By', user)}${row('Sales Person By', user)}${vt && vt.bin ? row(`${esc(vt.label)} Reg. (BIN)`, `<b>${esc(vt.bin)}</b>`) : ''}</table>
     </div>
     ${s.status === 'cancelled' ? `<div class="cx">CANCELLED — ${esc(s.cancel_reason || '')}</div>` : ''}
     <table class="bitems"><thead><tr><th style="width:38px">S/L</th><th>Item Descriptions</th><th style="width:72px">Warranty Days</th><th style="width:96px">Unit Price</th><th style="width:72px">Quantity</th><th style="width:100px">Total</th></tr></thead><tbody>${rows}</tbody></table>
@@ -162,7 +164,8 @@ function businessInvoiceHtml(d) {
       <table class="btot">
         <tr><td class="k">TOTAL :</td><td class="r">${esc(m2(s.subtotal, false))}</td></tr>
         <tr><td class="k">Discount :</td><td class="r">${esc(m2(s.discount || 0, false))}</td></tr>
-        <tr><td class="k">Grand TOTAL :</td><td class="r"><b>${esc(m2(total, false))}</b></td></tr>
+        <tr><td class="k">Grand TOTAL${vt ? ` (incl. ${esc(vt.label)})` : ''} :</td><td class="r"><b>${esc(m2(total, false))}</b></td></tr>
+        ${vt ? `<tr><td class="k">${esc(vt.label)} ${esc(String(vt.rate))}% included :</td><td class="r">${esc(m2(vt.vat, false))}</td></tr><tr><td class="k">Price without ${esc(vt.label)} :</td><td class="r">${esc(m2(vt.net, false))}</td></tr>` : ''}
       </table>
     </div>
     <div class="bspace"></div>
@@ -227,7 +230,8 @@ export function saleInvoiceHtml(d) {
   const tpl = st.invoice_template || 'classic';
   if (tpl === 'business') return businessInvoiceHtml(d);
   const payment = invoicePaymentSummary(d);
-  return `<div class="sdoc tpl-${esc(tpl)}">${head('INVOICE', `<b>${esc(s.invoice_no)}</b><br>${esc(fdatetime(s.created_at || s.date))}<br><span class="sm">Served by ${esc(s.user_name || '')}</span>`, st)}
+  const vt = invoiceVat(d, st);
+  return `<div class="sdoc tpl-${esc(tpl)}">${head(vt ? `${esc(vt.label.toUpperCase())} INVOICE` : 'INVOICE', `<b>${esc(s.invoice_no)}</b><br>${esc(fdatetime(s.created_at || s.date))}<br><span class="sm">Served by ${esc(s.user_name || '')}</span>${vt && vt.bin ? `<br><span class="sm">${esc(vt.label)} reg. (BIN): <b>${esc(vt.bin)}</b></span>` : ''}`, st)}
     ${s.status === 'cancelled' ? `<div class="cx">CANCELLED — ${esc(s.cancel_reason || '')}</div>` : ''}
     <div class="meta">
       <div class="box"><b class="t">Customer</b><b>${esc(s.customer_name || 'Cash')}</b>${c.phones ? `<div>Phone: ${esc(splitList(c.phones).join(', '))}</div>` : ''}${c.addresses ? `<div>${esc(String(c.addresses).split('|').join('; '))}</div>` : ''}</div>
@@ -237,7 +241,8 @@ export function saleInvoiceHtml(d) {
     <table class="tot">
       <tr><td>Subtotal</td><td class="r">${esc(money(s.subtotal, false))}</td></tr>
       ${s.discount ? `<tr><td>Discount</td><td class="r">-${esc(money(s.discount, false))}</td></tr>` : ''}
-      <tr class="g"><td>Total</td><td class="r">${esc(money(s.total))}</td></tr>
+      <tr class="g"><td>Total${vt ? ` (incl. ${esc(vt.label)})` : ''}</td><td class="r">${esc(money(s.total))}</td></tr>
+      ${vt ? `<tr><td>${esc(vt.label)} ${esc(String(vt.rate))}% included</td><td class="r">${esc(money(vt.vat, false))}</td></tr><tr><td>Price without ${esc(vt.label)}</td><td class="r">${esc(money(vt.net, false))}</td></tr>` : ''}
       ${payment.returned > 0 ? `<tr><td>Returned value</td><td class="r">${esc(money(payment.returned, false))}</td></tr><tr><td>Net invoice amount</td><td class="r">${esc(money(payment.net, false))}</td></tr>` : ''}
       <tr><td>${payment.current ? 'Paid now' : 'Paid'}</td><td class="r">${esc(money(payment.paid, false))}</td></tr>
       ${payment.due > 0 ? `<tr><td><b>Due</b></td><td class="r"><b>${esc(money(payment.due))}</b></td></tr>` : ''}

@@ -369,9 +369,9 @@ test('side menu cards and links appear in order', async ({ page }) => {
   expect(await links('Home')).toEqual(['Dashboard', 'Advanced Search']);
   expect(await links('Sales')).toEqual(['Point Of Sale', 'Sales', 'Sales Return', 'Sales Exchange', 'Online Orders', 'Quotation', 'Customers', 'Collection']);
   expect(await links('Courier')).toEqual(['Courier Information', 'Delivery Challan', 'Delivery Report']);
-  expect(await links('Purchase')).toEqual(['Purchase', 'Purchase Return', 'Make Purchase', 'Suppliers', 'Payment']);
+  expect(await links('Purchase')).toEqual(['Purchase', 'Purchase Return', 'Make Purchase', 'Purchase Order', 'Suppliers', 'Payment']);
   expect(await links('Stock')).toEqual(['Product', 'Product Setup', 'Price Manager', 'Barcode Labels', 'Stock Count']);
-  expect(await links('Service & Warranty')).toEqual(['Repairs', 'Service', 'Warranty Claims']);
+  expect(await links('Service & Warranty')).toEqual(['Repairs', 'Service (CC Camera)', 'Warranty Claims']);
   expect(await links('Money & Reports')).toEqual(['Cash, Bank & MFS', 'Shift & Day Close', 'Day Book', 'Expenses', 'Profit', 'Reports Hub']);
   expect(await links('Admin')).toEqual(['Users & Roles', 'Activity Log', 'ERP Color', 'Settings']);
   await page.keyboard.press('Alt+8');

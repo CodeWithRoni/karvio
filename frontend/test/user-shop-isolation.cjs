@@ -76,7 +76,7 @@ target='shop2';eq(drafts.loadPosDraft(),null);
 const format={money:n=>String(n),qty:n=>String(n),fdate:n=>String(n),fdatetime:n=>String(n),splitList:s=>String(s||'').split(',').filter(Boolean),today:()=> '2026-11-11',cap1:s=>{const t=String(s??'');return t?t[0].toUpperCase()+t.slice(1):t;}};
 const settings={getState:()=>({settings:{invoice_template:'business'}})};
 let printed='';
-const imports={'./store':{useStore:settings},'./format':format,'./export':{esc:s=>String(s??''),shopContacts:()=>'',printHtml:html=>{printed=html;}},'./purchaseDocs':{pdfPages:()=>{}},'./pdfPages':{pdfPages:()=>{}},'./qr':{invoiceQr:()=>'',logoImg:()=>'',qrSvg:()=>''}};
+const imports={'./store':{useStore:settings},'./format':format,'./export':{esc:s=>String(s??''),shopContacts:()=>'',printHtml:html=>{printed=html;}},'./purchaseDocs':{pdfPages:()=>{}},'./pdfPages':{pdfPages:()=>{}},'./qr':{invoiceQr:()=>'',logoImg:()=>'',qrSvg:()=>''},'./vat':{invoiceVat:()=>null,vatSettings:()=>({on:false})}};
 const docs=load('../src/lib/salesDocs.js',imports);
 const document={sale:{...sale.sale,customer_name:'Snapshot'},customer:{balance:99999},items:[],returns:[]};
 let html=docs.saleDocHtml(document);

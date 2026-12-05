@@ -16,6 +16,7 @@ const shapes = {
   '/quotation': <><rect x="2" y="4" width="14" height="12" rx="2"/><path d="M5 21h8m-4-5v5"/><rect x="19" y="3" width="3" height="18" rx="1"/><path d="M20 7h1m-1 10h1"/></>,
   '/customers': <><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 2 4v2"/></>,
   '/repairs': <><path d="M14 4a6 6 0 0 0-7 7l-4 6a2.5 2.5 0 0 0 4 4l6-5a6 6 0 0 0 7-7l-4 3-4-4 2-4Z"/></>,
+  '/purchase-orders': <><path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 3v3h6V3"/><path d="M8.5 11h7M8.5 15h4"/><path d="m15 16 1.5 1.5L19 15"/></>,
   '/service': <><path d="M4 13v-2a8 8 0 0 1 16 0v2m0 5v1a3 3 0 0 1-3 3h-4"/><rect x="2" y="11" width="5" height="8" rx="2"/><rect x="17" y="11" width="5" height="8" rx="2"/><path d="M10 22h3"/></>,
   '/products': <><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 5v9l9 5 9-5V8m-9 5v9M7.5 5.5l9 5"/></>,
   Courier: <><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></>,

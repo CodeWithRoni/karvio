@@ -4,6 +4,7 @@ import ProductHover, { clearPriceCards } from '../components/ProductPriceCard';
 import InvoiceSearch from '../components/InvoiceSearch';
 import PosProductTree, { ProductTreeIcon } from '../components/PosProductTree';
 import { useStore, shopDay } from '../lib/store';
+import { vatSettings } from '../lib/vat';
 import { api } from '../lib/api';
 import { money, qty as fqty, round2, isDecimalUnit, fdate, fdatetime } from '../lib/format';
 import { printReceipt, printInvoice, printPreviousDueReceipt } from '../lib/receipt';
@@ -50,6 +51,7 @@ export default function POS() {
   const [tier, setTier] = useState('retail');
   const [note, setNote] = useState('');
   const [sendSms, setSendSms] = useState(false); // SMS to the customer is off unless switched on for this sale
+  const [vatInv, setVatInv] = useState(false); // VAT mode "choose": print this invoice as a VAT invoice
   const [serialFor, setSerialFor] = useState(null);
   const [quick, setQuick] = useState(null);
   const [done, setDone] = useState(null);
@@ -200,7 +202,7 @@ export default function POS() {
   const [confirmUI, ask] = useConfirm();
   const clearAsk = () => (editing ? { title: `Stop editing ${editing.invoice_no}?`, message: `Nothing changes on ${editing.invoice_no}. The screen is cleared for a new sale.`, confirmLabel: 'Stop editing' }
     : { title: 'Clear the cart?', message: 'All items, the customer and payments on this screen will be removed.' });
-  const reset = () => { setPayPrevious(false); setPreviousPays(defaultPay('')); setNextPay(''); setSendSms(false); setCart([]); setCustomerId(''); setDiscount(''); setPaysRaw(defaultPay()); setPayTouched(false); setUseCredit(false); setNote(''); setEditing(null); searchRef.current?.focus(); };
+  const reset = () => { setPayPrevious(false); setPreviousPays(defaultPay('')); setNextPay(''); setSendSms(false); setVatInv(false); setCart([]); setCustomerId(''); setDiscount(''); setPaysRaw(defaultPay()); setPayTouched(false); setUseCredit(false); setNote(''); setEditing(null); searchRef.current?.focus(); };
   useEffect(() => onShopDraftsCleared(() => { reset(); setHolds([]); refresh('products').catch(() => {}); }), []);
 
   // Hold: put this cart aside (items, customer, discount, price tier, note) and start a fresh one.
@@ -227,6 +229,9 @@ export default function POS() {
   const dropHold = async (h) => { if (await ask({ title: 'Remove held sale?', message: `${h.label} · ${h.items} item${h.items === 1 ? '' : 's'} · ${money(h.total)} will be removed. Nothing was sold.`, confirmLabel: 'Remove' })) putHolds(holds.filter((x) => x.id !== h.id)); };
 
   const gatewayOn = settings.sms_enabled === 'true';
+  const vatCfg = vatSettings(settings);
+  const vatChoose = vatCfg.on && vatCfg.rate > 0 && vatCfg.mode === 'choose';
+  const withVat = (r) => (r && vatChoose && vatInv ? { ...r, vat: true } : r);
   const phone = customer?.phones?.split(',')[0]?.trim() || '';
   const smsReady = gatewayOn && !!customer && !!phone;
 
@@ -251,11 +256,11 @@ export default function POS() {
       }));
       if (print) {
         // Complete & print: straight to the print dialog, no summary window.
-        printInvoice(res);
-        if (res.previous_due_payment) setDone({...res,change});
+        printInvoice(withVat(res));
+        if (res.previous_due_payment) setDone({...withVat(res),change});
         toast(`${res.sale.invoice_no} saved${change > 0 ? ` — return change ${money(change)}` : ''}${res.sms && !res.sms.ok ? ' (SMS failed)' : ''}`, 'ok');
         searchRef.current?.focus();
-      } else setDone({ ...res, change });
+      } else setDone({ ...withVat(res), change });
       reset();
       setHist({}); setSupW({}); clearPriceCards();
       refresh('products', 'customers').catch(() => toast('Sale saved. Reload the page to refresh stock and customer balances.', 'err'));
@@ -301,7 +306,7 @@ export default function POS() {
       }));
       if (!res) return;
       setEditSave(null);
-      if (print) printInvoice(res);
+      if (print) printInvoice(withVat(res));
       toast(`${res.sale.invoice_no} updated${change > 0 ? ` — return change ${money(change)}` : ''}`, 'ok');
       reset(); setHist({}); clearPriceCards();
       refresh('products', 'customers').catch(() => {});
@@ -539,6 +544,7 @@ export default function POS() {
           </div>
           <button type="button" role="switch" aria-checked={smsReady && sendSms} aria-label="Send SMS to customer" className="switch" disabled={!smsReady} onClick={() => setSendSms(!sendSms)}><span /></button>
         </div>
+        {vatChoose && <label className="check vat-tick"><input type="checkbox" checked={vatInv} onChange={(e) => setVatInv(e.target.checked)} /> {vatCfg.label} invoice <small className="muted">(shows {vatCfg.label} {vatCfg.rate}% included)</small></label>}
         <div className="row">
           <Btn kind="primary" size="lg" style={{ flex: 1 }} busy={busy} disabled={!cart.length} onClick={() => checkout(true)}>{editing ? 'Save & print' : 'Complete & print'}</Btn>
           <Btn size="lg" disabled={!cart.length || busy} onClick={() => checkout(false)}>{editing ? 'Save changes' : 'Complete'}</Btn>

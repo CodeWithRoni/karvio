@@ -2623,3 +2623,94 @@ td.bs-total { font-weight: 700; }
   .cart tbody td.price-cell .ph-vals { flex-wrap: nowrap; }
   .cart tbody td.r b, .cart tbody td.x-cell .x { display: inline-flex; align-items: center; min-height: 32px; }
 }
+/* POS product tree: services (no stock) in their own folder, below the product groups. */
+.pos-tree-services { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.pos-tree-services > .pos-tree-branch { color: var(--fiber); font-weight: 700; }
+.pos-tree-services .pos-tree-tool { color: var(--fiber); }
+.pos-tree-count { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; min-width: 20px; padding: 1px 7px; border-radius: 99px; text-align: center;
+  background: color-mix(in srgb, var(--fiber) 16%, transparent); color: var(--text); }
+/* WhatsApp button (customer / supplier statement) */
+.btn.wa-btn { display: inline-flex; align-items: center; gap: 6px; color: #fff; background: #1faa53; border-color: transparent; }
+.btn.wa-btn:hover:not(:disabled) { background: #178f45; }
+.btn.wa-btn:disabled { background: var(--panel-2); color: var(--muted); }
+/* Products → bulk edit */
+.bulk-grid { display: flex; flex-direction: column; gap: 10px; }
+.bulk-row { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.bulk-row > .check { font-weight: 700; padding-top: 26px; }
+.bulk-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.bulk-fields > * { flex: 1 1 180px; }
+.bulk-fields[aria-disabled='true'] { opacity: .5; }
+.bulk-why { margin-right: auto; font-size: 12.5px; }
+@media (max-width: 640px) { .bulk-row { grid-template-columns: 1fr; } .bulk-row > .check { padding-top: 0; } }
+/* Ctrl+K: search everything */
+.cmdk-open { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.cmdk-open span { flex: 1; }
+.cmdk-open:hover { border-color: color-mix(in srgb, var(--fiber) 55%, var(--line)); color: var(--text); }
+.cmdk-open kbd, .cmdk kbd { font: 600 10.5px/1 ui-monospace, monospace; padding: 3px 5px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+.cmdk-back { position: fixed; inset: 0; z-index: 1000; background: rgba(5, 12, 20, .55); backdrop-filter: blur(2px); display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 16px; }
+.cmdk { width: min(640px, 100%); max-height: 72vh; display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .35); overflow: hidden; animation: cmdk-in .14s ease-out; }
+@keyframes cmdk-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+.cmdk-input { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.cmdk-input input { flex: 1; border: 0; background: transparent; font-size: 16px; padding: 4px 0; min-height: 0; box-shadow: none; outline: none; color: var(--text); }
+.cmdk-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+.cmdk-sec { padding: 10px 10px 4px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cmdk-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; cursor: pointer; }
+.cmdk-item.on { background: color-mix(in srgb, var(--fiber) 16%, var(--panel-2)); }
+.cmdk-ico { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+.cmdk-item.on .cmdk-ico { color: var(--fiber); }
+.cmdk-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cmdk-text b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-text small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-empty { padding: 18px; text-align: center; color: var(--muted); }
+.cmdk-foot { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.cmdk-foot span { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 640px) { .cmdk-back { padding-top: 12px; } .cmdk-foot { display: none; } }
+/* Purchase orders */
+.po-form-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 10px; }
+.po-lines th, .po-lines td { padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.po-lines th { font-size: 12px; color: var(--muted); text-align: left; background: var(--panel-2); }
+.po-lines th.r, .po-lines td.r { text-align: right; }
+.po-lines input { min-height: 32px; padding: 4px 8px; }
+.po-lines input.bad { border-color: var(--bad); }
+.po-lines tfoot td { background: var(--panel-2); }
+.po-receive-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px;
+  background: color-mix(in srgb, var(--fiber) 12%, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--fiber) 45%, var(--line)); }
+@media (max-width: 640px) { .po-form-top { grid-template-columns: 1fr; } }
+/* Settings → Invoice → VAT */
+.vat-box{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:12px 14px}
+.vat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:4px}
+.vat-eg{grid-column:1/-1;margin:0}
+.vat-tick { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 2px 0 6px; }
+.vat-tick small { font-size: 11px; }
+/* Reports → Staff commission */
+.cm-month { gap: 6px; align-items: center; flex-wrap: nowrap; }
+.cm-month input { width: 150px; }
+.cm-bar { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.cm-track { position: relative; display: block; width: 80px; height: 7px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cm-track i { position: absolute; inset: 0 auto 0 0; background: var(--warn, #f59e0b); border-radius: 99px; }
+.cm-bar.done .cm-track i { background: var(--ok, #16a34a); }
+.cm-bar b { min-width: 44px; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cm-bar.done b { color: var(--ok); }
+.cm-set { display: flex; flex-direction: column; gap: 14px; }
+.cm-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.cm-cols section { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.cm-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 300px; overflow: auto; }
+.cm-list label { display: flex; align-items: center; gap: 8px; }
+.cm-list label span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-list input { width: 110px; }
+.cm-list em { font-style: normal; color: var(--muted); }
+/* Warranty claims → items at vendors (supplier RMA) */
+.rma-strip { margin: 0 0 14px; }
+.rma-title { display: block; margin-bottom: 8px; }
+.rma-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.rma-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--line); }
+.rma-card.slow { border-left-color: var(--warn); }
+.rma-card.late { border-left-color: var(--bad); }
+.rma-head { display: flex; flex-direction: column; }
+.rma-card ul { margin: 0; padding: 0; list-style: none; font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
+.rma-card li em { font-style: normal; color: var(--muted); margin-left: 4px; }
+.rma-card .btn { align-self: flex-start; }
+.linklike { background: none; border: 0; padding: 0; color: var(--accent-ink, inherit); text-decoration: underline; cursor: pointer; font: inherit; }
+.rma-cards > .card + .card { margin-top: 0; }

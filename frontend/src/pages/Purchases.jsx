@@ -5,7 +5,7 @@ import { purchaseDetails } from '../lib/purchaseDetails';
 import { Pager, DEFAULT_PAGE_SIZE } from '../components/Pager';
 import { returnValue } from '../lib/returnValue';
 import { useEffect, useRef, useState, Fragment } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useStore, shopDay } from '../lib/store';
 import { api } from '../lib/api';
 import { money, qty as fqty, fdate, monthStart, today, splitList, round2, isDecimalUnit } from '../lib/format';
@@ -130,9 +130,15 @@ function PurchaseList({ list, f, setF, onOpen }) {
 
 function NewPurchase({ onDone }) {
   const { suppliers, products, refresh, toast } = useStore();
-  const [supplier, setSupplier] = useState('');
+  // Opened from Purchase Order → Receive goods: the order's supplier and products are filled in; saving marks it Received.
+  const po = useLocation().state?.po || null;
+  const [supplier, setSupplier] = useState(po?.supplier_id || '');
   const [date, setDate] = useState(() => shopDay(0)); // the shop's date (server), not this computer's clock
-  const [lines, setLines] = useState([]);
+  const [lines, setLines] = useState(() => (po ? po.items.filter((i) => products.some((p) => p.id === i.product_id)).map((i) => {
+    const p = products.find((x) => x.id === i.product_id);
+    const serial = !p.service && p.has_warranty && p.warranty_type === 'serial';
+    return { product_id: p.id, qty: serial ? 0 : i.qty, cost: Number(i.cost) > 0 ? i.cost : (p.cost_price || ''), costTyped: Number(i.cost) > 0, sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [] };
+  }) : []));
   const [openId, setOpenId] = useState(''); // the line whose serial box is expanded
   const [discount, setDiscount] = useState('');
   const [pays, setPays] = useState(() => defaultPay(''));
@@ -164,6 +170,9 @@ function NewPurchase({ onDone }) {
       if (lp && lp.cost > 0) setLines((ls) => ls.map((l) => (l.product_id === id && !l.costTyped ? { ...l, cost: lp.cost } : l)));
     }).catch(() => setLastBuy((m) => ({ ...m, [id]: null })));
   };
+
+  // Lines filled in from a purchase order: load the last purchase prices and supplier prices once.
+  useEffect(() => { if (po) lines.forEach((l) => loadLastBuy(l.product_id)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cash is pre-selected once accounts are loaded; the amount stays empty (= buy on credit) until typed.
   const accCount = useStore((st) => st.accounts.length);
@@ -242,7 +251,7 @@ function NewPurchase({ onDone }) {
     }
     const payload = {
       ...(previousPaid > 0 ? {previous_due_payments: previousPayments, expected_previous_due: prev} : {}),
-      supplier_id: supplier, date, discount: Number(discount) || 0, note, supplier_invoice: supInv.trim(), payments: cleanPays(pays),
+      supplier_id: supplier, date, discount: Number(discount) || 0, note, supplier_invoice: supInv.trim(), payments: cleanPays(pays), ...(po ? { po_id: po.id } : {}),
       items: lines.map((l) => ({ product_id: l.product_id, qty: Number(l.qty), cost: Number(l.cost), sale_price: l.sale === '' ? '' : Number(l.sale), wholesale_price: l.whole === '' ? '' : Number(l.whole), serials: l.serials.join('\n'), supplier_warranty_expiry:l.supplier_warranty_expiry || '' }))
     };
     saving.current = true;
@@ -268,6 +277,11 @@ function NewPurchase({ onDone }) {
   return (
     <div className="split">
       <div className="grid">
+        {po && (
+          <div className="po-receive-bar" role="status">
+            <span>Receiving purchase order <b>{po.po_no}</b> from <b>{po.supplier_name}</b> — change quantities and costs to what actually arrived{lines.some((l) => !l.qty) ? ', scan the serial numbers' : ''}. Saving this purchase marks the order Received.</span>
+          </div>
+        )}
         {supplier
           ? <ProductSearch camera onPick={add} noServices placeholder="Scan or search the product you received" />
           : <div className="psearch camera-field">

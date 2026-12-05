@@ -131,6 +131,18 @@ export async function excelLedger(kind, d, rows, filename) {
   XLSX.writeFile(wb, filename);
 }
 
+/** The customer's / supplier's balance today, for WhatsApp from their statement (no date range). */
+export function balanceMessage(kind, party, balance) {
+  const s = useStore.getState().settings, lines = [`Assalamu Alaikum ${party.name},`];
+  if (balance > 0.004) lines.push(kind === 'customer' ? `Your due with ${s.shop_name || 'us'} on ${fdate(today())}: Tk ${n(balance)}` : `Our balance to pay you on ${fdate(today())}: Tk ${n(balance)}`);
+  else if (balance < -0.004) lines.push(kind === 'customer' ? `You have an advance of Tk ${n(-balance)} with ${s.shop_name || 'us'}.` : `You owe us Tk ${n(-balance)} (advance paid).`);
+  else lines.push(`Your account with ${s.shop_name || 'us'} is clear — nothing due. Thank you!`);
+  if (kind === 'customer' && balance > 0.004 && party.next_payment_date) lines.push(`Promised payment date: ${fdate(party.next_payment_date)}`);
+  if (kind === 'customer' && balance > 0.004) lines.push('Please pay at your convenience. Thank you.');
+  const phone = splitList(s.shop_phone || s.shop_tel || '')[0]; if (phone) lines.push(`${s.shop_name || ''} ${phone}`.trim());
+  return lines.join('\n');
+}
+
 /** A short balance message for WhatsApp. */
 export function ledgerMessage(kind, d) {
   const s = useStore.getState().settings, p = d.party, dues = d.aging.invoices;

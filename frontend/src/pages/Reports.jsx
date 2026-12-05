@@ -2,11 +2,13 @@ import { quantityTotal } from '../lib/quantityTotals';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
+import { vatSettings } from '../lib/vat';
 import { monthStart, today, addDays, money, qty, fdate } from '../lib/format';
 import { api } from '../lib/api';
 import { PurchaseDetail } from './Purchases';
 import { MoneyReport, AgingReport, IndividualReport } from './PartyReports';
 import { StaffReport } from './StaffReport';
+import { CommissionReport } from '../components/CommissionReport';
 import DataTable from '../components/DataTable';
 import Statement from '../components/Statement';
 import { useApi, PageHead, Field, Select, DateRange, ErrorBox, Tabs, Badge, Modal, Btn } from '../components/ui';
@@ -34,7 +36,7 @@ export default function Reports() {
   const [params] = useSearchParams();
   const canStatements = can('cost');
   // Party reports (own filters, see PartyReports.jsx): what the user may see of customers and suppliers.
-  const partyList = [['staff', 'Staff leaderboard'], ...(can('customers') ? [['due_collections', 'Due collection']] : []), ...(can('suppliers') ? [['supplier_payments', 'Supplier payments']] : []),
+  const partyList = [['staff', 'Staff leaderboard'], ['commission', 'Staff commission'], ...(can('customers') ? [['due_collections', 'Due collection']] : []), ...(can('suppliers') ? [['supplier_payments', 'Supplier payments']] : []),
     ...(can('customers') || can('suppliers') ? [['aging', 'Aging report (dues by age)'], ['individual', 'Individual report (one customer / supplier)']] : [])];
   const PARTY = Object.fromEntries(partyList);
   const list = canStatements ? [...REPORTS, ...partyList, ['slow_stock', 'Slow-moving stock'], ['supplier_prices', 'Supplier prices'], ['supplier_rebates', 'Supplier rebates'], ['below_cost', 'Sales below cost'], ...Object.entries(STATEMENTS).map(([k, v]) => [k, v[1]])] : [...REPORTS, ...partyList];
@@ -73,6 +75,7 @@ export default function Reports() {
         {type === 'aging' && <AgingReport picker={picker} />}
         {type === 'individual' && <IndividualReport picker={picker} />}
         {type === 'staff' && <StaffReport picker={picker} />}
+        {type === 'commission' && <CommissionReport picker={picker} />}
       </>
     );
   }
@@ -141,6 +144,15 @@ export default function Reports() {
           )}
         </>
       )}
+      {type === 'sales' && r?.totals?.total > 0 && (() => {
+        const v = vatSettings(settings);
+        if (!v.on || !(v.rate > 0) || v.mode !== 'always' || status === 'cancelled') return null;
+        const vat = Math.round(r.totals.total * v.rate / (100 + v.rate) * 100) / 100;
+        return <div className="om-kpis pr-kpis">
+          <div className="card"><span>{v.label} included in these sales</span><b>{money(vat)}</b><small>{v.rate}% inside {money(r.totals.total)}</small></div>
+          <div className="card"><span>Sales without {v.label}</span><b>{money(Math.round((r.totals.total - vat) * 100) / 100)}</b><small>before returns</small></div>
+        </div>;
+      })()}
       {r?.summary && (
         <div className="row" style={{ marginBottom: 12 }}>{Object.entries(r.summary).map(([k, v]) => <Badge key={k} tone={k === 'Delivered' ? 'muted' : k === 'Pending' ? 'warn' : 'info'}>{k}: {v}</Badge>)}</div>
       )}

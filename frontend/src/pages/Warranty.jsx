@@ -25,14 +25,17 @@ export default function Warranty() {
         <Tabs tabs={[['open', 'Open'], ...STATUSES.map((s) => [s, s]), ['all', 'All']]} value={status} onChange={setStatus} />
       </div>
       <ErrorBox error={list.error} onRetry={list.reload} />
+      {(status === 'open' || status === 'Sent to Vendor') && <AtVendor rows={list.data || []} onOpen={setSel} />}
       <DataTable title="Warranty claims" loading={list.loading} rows={list.data || []} docExport={claimDocs} onRowClick={setSel}
         columns={[
           { key: 'claim_no', label: 'Claim #' }, { key: 'date', label: 'Received', type: 'date' },
           { key: 'product_name', label: 'Product' }, { key: 'serial', label: 'Serial' }, { key: 'invoice_no', label: 'Invoice' },
           { key: 'customer_name', label: 'Customer' }, { key: 'phone', label: 'Phone' }, { key: 'issue', label: 'Problem', className: 'clip' },
           { key: 'in_warranty', label: 'Coverage', value: (r) => (r.in_warranty ? 'In warranty' : 'Expired'), render: (r) => <Badge tone={r.in_warranty ? 'ok' : 'bad'}>{r.in_warranty ? 'In warranty' : 'Expired'}</Badge> },
+          { key: 'supplier_name', label: 'Bought from' },
           { key: 'vendor', label: 'Vendor' },
-          { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> }
+          { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
+          { key: 'days_at_vendor', label: 'Days at vendor', type: 'num', render: (r) => (r.days_at_vendor === '' || r.days_at_vendor == null ? '' : <b className={r.days_at_vendor > 30 ? 'bad' : r.days_at_vendor > 14 ? 'warn' : ''}>{r.days_at_vendor}</b>) }
         ]} />
       {newOpen && <NewClaim onClose={() => setNewOpen(false)} onDone={list.reload} />}
       {sel && <ClaimDetail claim={sel} onClose={() => setSel(null)} onDone={() => { list.reload(); setSel(null); }} />}
@@ -95,6 +98,7 @@ function NewClaim({ onClose, onDone }) {
 function ClaimDetail({ claim, onClose, onDone }) {
   const [status, setStatus] = useState(claim.status);
   const [vendor, setVendor] = useState(claim.vendor || '');
+  const suppliers = useStore((s) => s.suppliers);
   const [note, setNote] = useState('');
   const [busy, run] = useAction();
   const [newSerial, setNewSerial] = useState('');
@@ -122,7 +126,7 @@ function ClaimDetail({ claim, onClose, onDone }) {
         {claim.log.map((l, i) => <li key={i} data-k="warranty"><div className="t-head"><b>{l.status}</b><span className="t-meta">{fdatetime(l.ts)} · {l.user}</span></div>{l.note && <div>{l.note}</div>}</li>)}
       </ul>
       <div className="form" style={{ marginTop: 6 }}>
-        <Field label="New status"><select value={status} onChange={(e) => setStatus(e.target.value)} disabled={closed}>{allowed.map((s) => <option key={s}>{s}</option>)}</select></Field>
+        <Field label="New status"><select value={status} onChange={(e) => { setStatus(e.target.value); if (e.target.value === 'Sent to Vendor' && !vendor.trim() && claim.supplier_name) setVendor(claim.supplier_name); }} disabled={closed}>{allowed.map((s) => <option key={s}>{s}</option>)}</select></Field>
         {replacing && claim.serial && (
           <Field label="Replacement serial (from stock)" hint="This unit is sold to the customer on the same invoice; the faulty one is kept for the vendor.">
             <select value={newSerial} onChange={(e) => setNewSerial(e.target.value)}>
@@ -132,7 +136,10 @@ function ClaimDetail({ claim, onClose, onDone }) {
           </Field>
         )}
         {replacing && !claim.serial && <p className="muted" style={{ gridColumn: '1 / -1', margin: 0 }}>One unit of {claim.product_name} leaves stock as the replacement.</p>}
-        <Field label="Vendor / service centre"><input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="e.g. Smart Technologies" /></Field>
+        <Field label="Vendor / service centre" hint={claim.supplier_name ? `Bought from ${claim.supplier_name}${claim.supplier_from === 'serial' ? ' (this serial)' : ' (last purchase)'}` : 'Pick a supplier or type a service centre'}>
+          <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="e.g. Smart Technologies" list="claim-vendors" />
+          <datalist id="claim-vendors">{(suppliers || []).map((x) => <option key={x.id} value={x.name} />)}</datalist>
+        </Field>
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Vendor reference" /></Field>
       </div>
       {rep && (rep.kind === 'serial' || rep.kind === 'unit') && (
@@ -147,6 +154,45 @@ function ClaimDetail({ claim, onClose, onDone }) {
       )}
     </Modal>
   );
+}
+
+/** Supplier RMA: items now at each vendor, oldest first, with a list to print and hand over / chase. */
+function AtVendor({ rows, onOpen }) {
+  const at = rows.filter((r) => r.status === 'Sent to Vendor');
+  if (!at.length) return null;
+  const by = {};
+  at.forEach((r) => { const k = r.vendor || 'Vendor not set'; (by[k] = by[k] || []).push(r); });
+  const groups = Object.entries(by).map(([vendor, list]) => ({ vendor, list: list.sort((a, b) => (b.days_at_vendor || 0) - (a.days_at_vendor || 0)) }))
+    .sort((a, b) => (b.list[0].days_at_vendor || 0) - (a.list[0].days_at_vendor || 0));
+  return (
+    <section className="rma-strip" aria-label="Items at vendors">
+      <b className="rma-title">At vendors — {at.length} item{at.length === 1 ? '' : 's'}</b>
+      <div className="rma-cards">
+        {groups.map((g) => {
+          const old = g.list[0].days_at_vendor || 0;
+          return (
+            <div key={g.vendor} className={`card rma-card ${old > 30 ? 'late' : old > 14 ? 'slow' : ''}`}>
+              <div className="rma-head"><b>{g.vendor}</b><span className="muted">{g.list.length} item{g.list.length === 1 ? '' : 's'} · oldest {old} day{old === 1 ? '' : 's'}</span></div>
+              <ul>{g.list.slice(0, 4).map((r) => <li key={r.id}><button type="button" className="linklike" onClick={() => onOpen(r)}>{r.claim_no}</button> {r.product_name}{r.serial ? ` · ${r.serial}` : ''} <em>{r.days_at_vendor || 0}d</em></li>)}</ul>
+              {g.list.length > 4 && <small className="muted">+{g.list.length - 4} more</small>}
+              <Btn size="sm" onClick={() => printRmaList(g.vendor, g.list)}>Print RMA list</Btn>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function printRmaList(vendor, list) {
+  const s = useStore.getState().settings;
+  const rows = list.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.claim_no)}</td><td>${esc(r.product_name)}</td><td>${esc(r.serial || '—')}</td><td>${esc(r.issue || '')}</td><td>${esc(fdate(r.sent_date) || '')}</td><td class="r">${esc(String(r.days_at_vendor || 0))}</td></tr>`).join('');
+  printHtml(`<style>@page{size:A4;margin:14mm}body{font:12px/1.45 system-ui,'Hind Siliguri',sans-serif;color:#000}h1{font-size:18px;margin:0}h2{font-size:15px;margin:14px 0 6px}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eee}.r{text-align:right}.sign{display:flex;justify-content:space-between;margin-top:46px}</style>
+  <h1>${esc(s.shop_name || 'Karvio')}</h1><div>${shopContacts(s)}</div>
+  <h2>RMA list — ${esc(vendor)}</h2><div>Printed ${esc(fdate(new Date().toISOString().slice(0, 10)))} · ${list.length} item${list.length === 1 ? '' : 's'}</div><br>
+  <table><thead><tr><th>#</th><th>Claim</th><th>Product</th><th>Serial</th><th>Problem</th><th>Sent</th><th class="r">Days</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="sign"><div>Handed over by ____________</div><div>Received by (vendor) ____________</div></div>`);
 }
 
 function printClaimSlip(c) {

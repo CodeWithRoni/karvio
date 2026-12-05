@@ -6,6 +6,7 @@ import { isOffline, endpoint } from '../lib/api';
 import { saveBrand } from '../lib/brand';
 import NavIcon from './NavIcon';
 import RenewNotice from './RenewNotice';
+import CommandPalette from './CommandPalette';
 import { cap1 } from '../lib/format';
 
 // Karvio app mark (files in public/, so they work on GitHub Pages, desktop and mobile builds).
@@ -54,6 +55,7 @@ export const NAV = [
   { to: '/purchases', label: 'Purchase', perm: 'purchase', key: '6' },
   { to: '/purchase-returns', label: 'Purchase Return', perm: 'purchase' },
   { to: '/purchase-new', label: 'Make Purchase', perm: 'purchase' },
+  { to: '/purchase-orders', label: 'Purchase Order', perm: 'purchase' },
   { to: '/suppliers', label: 'Suppliers', perm: 'suppliers' },
   { to: '/payment', label: 'Payment', perm: 'suppliers' },
   { group: 'Stock' },
@@ -66,7 +68,7 @@ export const NAV = [
   { to: '/branch-stock', label: 'Branch Stock', perm: 'reports', branches: true },
   { group: 'Service & Warranty' },
   { to: '/repairs', label: 'Repairs', perm: 'repairs' },
-  { to: '/service', label: 'Service', perm: 'service' },
+  { to: '/service', label: 'Service (CC Camera)', perm: 'service' },
   { to: '/warranty', label: 'Warranty Claims', perm: 'warranty', key: '7' },
   { group: 'Party Ledger' },
   { to: '/customer-ledger-report', label: 'Customer Ledger Report', perm: '*' }, // '*' = admin only
@@ -164,6 +166,10 @@ export default function Layout() {
           </div>
           <small className="brand-sub">{isOffline() ? 'Offline · saved on this PC' : 'Karvio · Shop management & POS'}</small>
           <BranchPicker />
+          <button type="button" className="cmdk-open" onClick={() => { setOpen(false); window.dispatchEvent(new Event('karvio:search')); }} title="Search everything (Ctrl+K)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <span>Search…</span><kbd>Ctrl K</kbd>
+          </button>
         </div>
         <nav className="nav">
           {groups.map((g) => {
@@ -198,6 +204,7 @@ export default function Layout() {
           <span>{settings.shop_name || 'Karvio'}</span>
         </div>
         {/* A page whose file is still loading shows its placeholder here only: the menu never leaves the screen. */}
+        <CommandPalette />
         <main className="content"><RenewNotice show={user?.role === 'admin'} /><Suspense fallback={<Loading />}><Outlet key={branchKey} /></Suspense></main>
       </div>
     </div>
