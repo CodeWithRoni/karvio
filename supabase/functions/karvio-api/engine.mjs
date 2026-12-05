@@ -1127,7 +1127,8 @@ function productsList_(user) {
     if (showCost && isSerialProduct_(c) && c.stock_here > 0) c.cost_price = round_(num_(c.inventory_cost) / c.stock_here, 4);
   });
   // Without "See stock quantities": in stock or not, never how many (1 / 0; the totals and reservations are hidden too).
-  if (user && !can_(user, 'stock.qty') && !can_(user, 'products')) list.forEach(function (c) { // product editors always see quantities
+  // Staff who edit products, buy stock or read reports see quantities there anyway, so they always do.
+  if (user && !['stock.qty', 'products', 'purchase', 'reports'].some(function (k) { return can_(user, k); })) list.forEach(function (c) {
     if (isService_(c)) return;
     var has = num_(c.stock) > 0 ? 1 : 0;
     c.in_stock = !!has; c.stock = has; c.available = has; c.stock_hidden = true;

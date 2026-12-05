@@ -97,7 +97,7 @@ eq((await q('products.list', {}, {branch: uttara})).find((p) => p.id === tea.id)
 console.log(`Features 12: ${checks} checks passed (branches).`);
 
 // A fixed-branch staff member with reporting privileges sees branch-specific statistics.
-await q('rolePerms.save', {sales: ['reports', 'pos', 'cost', 'sales.all', 'accounts', 'warranty', 'purchase', 'repairs', 'service', 'suppliers']});
+await q('rolePerms.save', {sales: ['reports', 'pos', 'cost', 'sales.all', 'accounts', 'warranty', 'purchase', 'repairs', 'service', 'suppliers', 'dash.money']}); // dashboard money is a permission too
 await q('account.entry', {kind:'deposit',account_id:cash,amount:500,note:'Main cash'}, {branch:mirpur});
 await q('account.entry', {kind:'deposit',account_id:uttaraCash,amount:100,note:'Local cash'}, {branch:uttara});
 const localSale = (await q('sales.list', {}, {branch:uttara})).find(s=>s.total===9000);

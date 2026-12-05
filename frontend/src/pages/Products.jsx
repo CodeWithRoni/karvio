@@ -48,7 +48,7 @@ export default function Stock() {
   }).map((p) => ({ ...p, group: catMap[p.category_id] || '', category: catMap[p.subcategory_id] || '', brand: brandMap[p.brand_id] || '', value: Number.isFinite(p.inventory_cost) ? p.inventory_cost : p.stock * (p.cost_price || 0) })), [products, f, catMap, brandMap, lowDef]);
 
   // Without "See stock quantities" the server sends only in stock / out of stock: no numbers, totals or quantity filters here.
-  const qtyOn = can('stock.qty') || can('products');
+  const qtyOn = can({ any: ['stock.qty', 'products', 'purchase', 'reports'] });
   const cols0 = [
     { key: 'name', label: 'Product', render: (r) => <><b>{r.name}</b>{!r.active && <> <Badge>inactive</Badge></>}<div className="muted" style={{ fontSize: 12 }}>{[r.sku, r.barcode].filter(Boolean).join(' / ')}</div></> , value: (r) => r.name },
     { key: 'group', label: 'Product group' },
