@@ -207,8 +207,8 @@ function Sheet({ d, setData, onSlip }) {
         </div>
       )}
       <p className="muted hr-help">Net salary = salary − absent cut − advance − other cut + bonus. Paying books a Salary expense for that person, so Expenses and profit include it. Salary and advances stay within the person's Monthly expenses line for the month; bonus and commission are outside it.</p>
-      {pay && <PayForm d={d} pay={pay} onClose={() => setPay(null)} onDone={(r) => { setData(r); setPay(null); if (r.slip) onSlip(r.slip); }} />}
-      {all && <PayAll d={d} onClose={() => setAll(false)} onDone={(r) => { setData(r); setAll(false); }} />}
+      {pay && <PayForm d={d} pay={pay} onClose={() => setPay(null)} onDone={(r) => { setPay(null); if (r.pending_approval) return; setData(r); if (r.slip) onSlip(r.slip); }} />}
+      {all && <PayAll d={d} onClose={() => setAll(false)} onDone={(r) => { setAll(false); if (!r.pending_approval) setData(r); }} />}
       {adj && <AdjustForm d={d} row={adj} onClose={() => setAdj(null)} onDone={(r) => { setData(r); setAdj(null); }} />}
       {list && (
         <Modal open size="md" title={`${list.name} — ${d.month_name}`} onClose={() => setList(null)} footer={<Btn onClick={() => setList(null)}>Close</Btn>}>
@@ -303,7 +303,7 @@ function Advances({ d, setData, onSlip }) {
             <td className="r"><Btn size="sm" onClick={async () => onSlip(await api('hr.slip', { id: p.id }))}>View / print</Btn></td></tr>)}</tbody>
           <tfoot><tr><td colSpan={4}>Total</td><td className="r"><b>{money(list.reduce((s, p) => s + p.amount, 0), false)}</b></td><td /></tr></tfoot></table></div>
       )}
-      {pay && <PayForm d={d} pay={{ row: null, kind: 'advance' }} onClose={() => setPay(false)} onDone={(r) => { setData(r); setPay(false); if (r.slip) onSlip(r.slip); }} />}
+      {pay && <PayForm d={d} pay={{ row: null, kind: 'advance' }} onClose={() => setPay(false)} onDone={(r) => { setPay(false); if (r.pending_approval) return; setData(r); if (r.slip) onSlip(r.slip); }} />}
     </>
   );
 }

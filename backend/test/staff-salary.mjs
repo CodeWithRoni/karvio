@@ -85,4 +85,26 @@ const f=q('hr.attendance.fill',{month:cur});ok(f.filled.present+f.filled.absent>
 const rm=f.marks[rafi.id]||{};ok(rm[Number(today.slice(8))]!=='A','today, with a sale, is not marked absent');
 bad('hr.attendance',{month:prev,marks:{[rafi.id]:{40:'A'}}},/not in/);
 bad('hr.attendance',{month:prev,marks:{[rafi.id]:{2:'X'}}},/Use P, A, L or H/);
+// a manager whose expenses need approval: salary payments wait for the admin too
+q('user.save',{id:sumon.id,name:'Sumon',username:'sumon',role:'manager',phone:'01712000012',active:true,perms:['staff_salary','expenses'],approvals:['expense']});
+const st2=login('sumon').token;
+const before=q('hr.month',{month:prev}).rows.find(x=>x.id===rafi.id);
+const held=q('hr.pay',{month:prev,staff_id:rafi.id,kind:'advance',amount:500,account_id:cash},st2);
+ok(held.pending_approval&&held.approval.summary.party==='Advance — Rafi ('+['January','February','March','April','May','June','July','August','September','October','November','December'][Number(prev.slice(5))-1]+' '+prev.slice(0,4)+')'&&held.approval.summary.amount===500,'held for approval: '+JSON.stringify(held.approval.summary));
+ok(q('hr.month',{month:prev}).rows.find(x=>x.id===rafi.id).advance===before.advance,'nothing paid yet');
+const dec=q('approval.decide',{id:held.approval.id,decision:'approve'});
+ok(dec.status==='approved'&&/^ADV-/.test(dec.result_no)&&q('hr.month',{month:prev}).rows.find(x=>x.id===rafi.id).advance===before.advance+500,'approved: the advance is paid with its slip');
+// branches: a manager fixed to one branch sees commission earned in every branch
+let br=q('branch.save',{name:'Main Branch'});br=q('branch.save',{name:'Uttara'});
+const mainB=br.list.find(b=>b.main).id, uttara=br.list.find(b=>b.name==='Uttara').id;
+q('branch.assign',{users:{[sumon.id]:mainB}});
+const comBefore=q('hr.month',{month:cur}).rows.find(x=>x.id===rafi.id).commission;
+const inB=(a,pl,t)=>apply(createRuntime(structuredClone(state)).execute({action:a,payload:pl,token:t,request_id:crypto.randomUUID(),branch:uttara}));
+const pu=inB('purchase.create',{items:[{product_id:pr.id,qty:1,cost:8000}],payments:[{account_id:cash,amount:8000}]},token);assert.equal(pu.ok,true,pu.error);
+const rt=login('rafi').token;const rsale=inB('sale.create',{items:[{product_id:pr.id,qty:1,price:10000}],payments:[{account_id:cash,amount:10000}]},rt);
+assert.equal(rsale.ok,true,rsale.error);{
+  const all=q('hr.month',{month:cur}).rows.find(x=>x.id===rafi.id).commission;
+  const fromMain=q('hr.month',{month:cur},login('sumon').token).rows.find(x=>x.id===rafi.id).commission;
+  ok(all===comBefore+100&&fromMain===all,'commission counts every branch, also for a branch manager: '+all+' / '+fromMain);
+}
 console.log('staff-salary:',checks,'checks passed');

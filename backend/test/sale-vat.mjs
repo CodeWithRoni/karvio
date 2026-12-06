@@ -30,6 +30,16 @@ ok(q('invoice.public',{token:tok},'').vat===true,'the customer link shows VAT');
 // edit keeps the mark (admin password)
 const ed=q('sale.edit',{id:a.sale.id,password:'vat-owner-password-1',customer_id:cu.id,items:[{product_id:pr.id,qty:1,price:1000}],payments:[{account_id:cash,amount:1000}]});
 ok(ed.vat===true&&q('sale.detail',{id:ed.sale.id}).vat===true&&q('sales.list',{vat_only:true}).length===1,'the edited invoice stays a VAT invoice');
+// edit with the POS tick: off, then on again
+let e2=q('sale.edit',{id:ed.sale.id,password:'vat-owner-password-1',customer_id:cu.id,items:[{product_id:pr.id,qty:1,price:1000}],payments:[{account_id:cash,amount:1000}],vat:false});
+ok(e2.vat===false&&q('sales.list',{vat_only:true}).length===0,'edit with the tick off removes the mark');
+e2=q('sale.edit',{id:e2.sale.id,password:'vat-owner-password-1',customer_id:cu.id,items:[{product_id:pr.id,qty:1,price:1000}],payments:[{account_id:cash,amount:1000}],vat:true});
+ok(e2.vat===true&&q('sale.detail',{id:e2.sale.id}).vat===true,'edit with the tick on adds it');
+// exchange of a VAT invoice: the new invoice is a VAT invoice
+const pr2=q('product.save',{name:'Vat item 2',sale_price:1050});
+q('purchase.create',{items:[{product_id:pr2.id,qty:2,cost:500}],payments:[{account_id:cash,amount:1000}]});
+const x=q('sale.exchange',{sale_id:e2.sale.id,items:[{sale_item_id:e2.items[0].id,qty:1}],replacement:[{product_id:pr2.id,qty:1,price:1000}],account_id:cash,payments:[]});
+ok(q('sales.list',{vat_only:true}).length===2,'the exchange invoice is a VAT invoice too');
 // admin toggle; staff cannot
 let d=q('sale.vat',{id:b.sale.id,vat:true});ok(d.vat===true,'admin turns it on later');
 d=q('sale.vat',{id:b.sale.id,vat:false});ok(d.vat===false,'and off');

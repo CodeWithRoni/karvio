@@ -283,7 +283,7 @@ export default function POS() {
     let pays0 = []; try { pays0 = (Array.isArray(s.payments) ? s.payments : JSON.parse(s.payments || '[]')).map((x) => ({ account_id: x.account_id, amount: String(x.amount) })); } catch { pays0 = []; }
     reset();
     setCart(d.items.map((i) => ({ product_id: i.product_id, qty: Number(i.qty), price: i.price, serials: i.serials ? String(i.serials).split(',').map((x) => x.trim()).filter(Boolean) : [], warranty_days: Number(i.warranty_days) > 0 ? Number(i.warranty_days) : '' })));
-    setCustomerId(s.customer_id || ''); setDiscount(Number(s.discount) ? String(s.discount) : ''); setNote(s.note || ''); setTier('retail');
+    setCustomerId(s.customer_id || ''); setDiscount(Number(s.discount) ? String(s.discount) : ''); setNote(s.note || ''); setTier('retail'); setVatInv(d.vat === true);
     setNextPay(s.next_payment_date || '');
     setPaysRaw(pays0.length ? pays0 : defaultPay('')); setPayTouched(true);
     setEditing({ id: s.id, invoice_no: s.invoice_no, date: s.date, user_name: s.user_name, customer_id: s.customer_id || '', credit_used: Number(s.credit_used) || 0, due_now: Number(s.due_now ?? s.due) || 0, qty, serials });
@@ -300,7 +300,7 @@ export default function POS() {
     checkingOut.current = true;
     try {
       const res = await run(() => api('sale.edit', {
-        id: editing.id, password, reason, customer_id: customerId, discount: disc, note, credit_used: credit,
+        id: editing.id, password, reason, customer_id: customerId, discount: disc, note, credit_used: credit, ...(vatChoose ? { vat: !!vatInv } : {}),
         next_payment_date: due > 0.004 ? nextPay : '',
         items: cart.map((l) => ({ product_id: l.product_id, qty: Number(l.qty), price: Number(l.price), serials: l.serials, warranty_days: l.warranty_days === '' ? 0 : l.warranty_days })),
         payments: payList

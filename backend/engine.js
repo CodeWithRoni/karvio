@@ -3106,7 +3106,8 @@ function branchReport_(p, user) {
  * not change) until an admin approves it — then it is saved as that person's work — or rejects it with a reason. */
 var APPROVAL_SHEET = '__KarvioApprovals', APPROVAL_MAX = 20000;
 var APPROVAL_KINDS = { purchase: 'Purchase', payment: 'Supplier payment', collection: 'Collection', expense: 'Expense', transfer: 'Branch transfer' };
-var APPROVAL_ROUTE = { 'purchase.create': 'purchase', 'supplier.payment': 'payment', 'customer.payment': 'collection', 'expense.create': 'expense', 'courier.manual.paid': 'expense', 'branch.transfer.send': 'transfer' };
+var APPROVAL_ROUTE = { 'purchase.create': 'purchase', 'supplier.payment': 'payment', 'customer.payment': 'collection', 'expense.create': 'expense', 'courier.manual.paid': 'expense', 'branch.transfer.send': 'transfer',
+  'hr.pay': 'expense', 'hr.pay.all': 'expense' }; // salary, advances and commission are expenses too
 var DEFAULT_APPROVAL_SMS = '{staff} sent a {kind} for approval: {details}. Open Karvio → Approval. {shop}';
 function approvalUsers_() { try { var m = JSON.parse(getSetting_('approval_users', '{}') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
 function approvalKindsOf_(uid) { var k = approvalUsers_()[uid]; return Array.isArray(k) ? k.filter(function (x) { return APPROVAL_KINDS[x]; }) : []; }
@@ -3155,6 +3156,7 @@ function approvalSummary_(kind, p, r) {
   }
   if (kind === 'payment') return { party: name('Suppliers', p.supplier_id), amount: round_(num_(p.amount)), date: String(p.date || '').slice(0, 10), account: name('Accounts', p.account_id), note: p.note || '', direction: p.direction || 'pay' };
   if (kind === 'collection') return { party: (r && r.customer) || name('Customers', p.customer_id), amount: round_(num_(p.amount)), date: String((r && r.date) || p.date || '').slice(0, 10), account: (r && r.account) || name('Accounts', p.account_id), note: p.note || '', direction: p.direction || 'receive' };
+  if (kind === 'expense' && r && r.hr_summary) return Object.assign({ date: String(p.date || '').slice(0, 10), account: name('Accounts', p.account_id), note: p.note || '' }, r.hr_summary);
   if (kind === 'expense') return { party: p.category || (r && r.category) || '', amount: round_(num_(p.amount)), date: String((r && r.date) || p.date || '').slice(0, 10), account: name('Accounts', p.account_id), note: p.note || '' };
   var t = r || {};
   return { party: (t.from_name || '') + ' → ' + (t.to_name || ''), amount: 0, date: String(t.date || '').slice(0, 10), note: p.note || '',
@@ -5800,6 +5802,7 @@ function saleExchange_(p, user) {
     detail = saleCreate_({ items: repl, payments: pays, note: 'Exchange ' + ret.return_no + ' for ' + sale.invoice_no + (p.note ? ' · ' + p.note : ''), send_sms: false }, user);
   }
   if (Math.abs(num_(detail.sale.total) - replTotal) > 0.005) fail_('Replacement total mismatch; nothing was saved');
+  if (saleVat_(sale)) setSaleVat_(detail.sale, true); // the exchange invoice is a VAT invoice when the first one was
   if (p.expected_total !== undefined && Math.abs(num_(p.expected_total) - replTotal) > 0.005) fail_('The replacement total changed. Reopen the exchange and check it again');
   update_('SalesReturns', ret.id, { note: 'Exchanged for ' + detail.sale.invoice_no + (p.note ? ' · ' + p.note : '') });
   audit_(user, 'sale_exchange', { from_invoice: sale.invoice_no, return_no: ret.return_no, new_invoice: detail.sale.invoice_no, return_value: returnTotal, replacement_total: replTotal, refund: refundWanted });
@@ -6596,7 +6599,11 @@ function saleEditIn_(s, p, user, reason) {
     note: p.note === undefined ? s.note : p.note, next_payment_date: p.next_payment_date === undefined ? next : p.next_payment_date, send_sms: false }, user,
     { invoice_no: s.invoice_no, date: String(s.date).slice(0, 10), user_id: s.user_id, user_name: s.user_name, created_at: s.created_at });
   var newId = detail.sale.id;
-  if (saleVat_(s)) { setSaleVat_(s, false); setSaleVat_(detail.sale, true); detail.vat = true; } // the corrected invoice stays a VAT invoice
+  // The corrected invoice keeps the VAT mark, or takes the POS tick sent with the edit.
+  var vatOn = p.vat === undefined ? saleVat_(s) : p.vat === true;
+  if (saleVat_(s)) setSaleVat_(s, false);
+  if (vatOn) setSaleVat_(detail.sale, true);
+  detail.vat = vatOn;
   // Links to the invoice follow the corrected version.
   all_('InvoiceLinks').filter(function (l) { return l.sale_id === s.id; }).forEach(function (l) { update_('InvoiceLinks', l.id, { sale_id: newId }); });
   var orders = orderRows_();
@@ -8775,7 +8782,9 @@ var HR_SYSTEM_USER = { id: '__salary', name: 'Salary sheet', role: 'admin' };
 function hrSheet_(month) {
   var cfg = hrCfg_(), att = hrAtt_(month), adj = hrAdj_(month), days = hrDays_(month, cfg, att), pays = hrPays_(), lines = hrSalaryLines_();
   var staffMap = expenseStaffMap_(), exps = all_('Expenses').filter(function (e) { return e.status === 'active' && isSalaryCat_(e.category); });
-  var com = {}; try { (commissionReport_({ month: month }, HR_SYSTEM_USER).rows || []).forEach(function (r) { com[r.staff_id] = num_(r.payable); }); } catch (err) {}
+  // Commission of the whole shop, every branch: a manager fixed to one branch still sees what each person earned.
+  var com = {}, who = _reqUser; _reqUser = null;
+  try { (commissionReport_({ month: month }, HR_SYSTEM_USER).rows || []).forEach(function (r) { com[r.staff_id] = num_(r.payable); }); } catch (err) {} finally { _reqUser = who; }
   var work = days.filter(function (x) { return !x.off && !x.hol; }), W = work.length, today = today_();
   var rows = hrStaff_(month, lines, pays).map(function (u) {
     var sc = cfg.staff[u.id] || {}, joined = sc.joined || '', left = sc.left || '', line = lines[u.id] || null, mk = att.marks[u.id] || {};
@@ -8930,14 +8939,19 @@ function hrPay_(p, user) {
   var month = hrMonth_(p.month), kind = String(p.kind || ''); if (HR_KINDS.indexOf(kind) < 0) fail_('Choose salary, advance or commission');
   var row = hrSheet_(month).rows.filter(function (r) { return r.id === String(p.staff_id || ''); })[0]; if (!row) fail_('Staff member not found');
   var r = hrPayOne_(month, kind, row, p.amount, p, user);
-  var out = hrMonthView_({ month: month }); out.paid = r; out.slip = hrSlip_({ id: r.expense_id }, user); return out;
+  var out = hrMonthView_({ month: month }); out.paid = r; out.slip = hrSlip_({ id: r.expense_id }, user); out.no = r.slip;
+  out.hr_summary = { party: { salary: 'Salary', advance: 'Advance', commission: 'Commission' }[kind] + ' — ' + row.name + ' (' + hrMonthName_(month) + ')', amount: round_(p.amount) }; // for an approval request
+  return out;
 }
 /** "Pay all due": every person's remaining salary for the month, from one account. */
 function hrPayAll_(p, user) {
   var month = hrMonth_(p.month), rows = hrSheet_(month).rows.filter(function (r) { return r.line && r.due > 0.005; });
   if (!rows.length) fail_('Nobody has salary due for ' + hrMonthName_(month));
   var paid = rows.map(function (row) { return Object.assign({ name: row.name, amount: row.due }, hrPayOne_(month, 'salary', row, row.due, p, user)); });
-  var out = hrMonthView_({ month: month }); out.paid_all = paid; return out;
+  var out = hrMonthView_({ month: month }); out.paid_all = paid; out.no = paid.map(function (x) { return x.slip; }).join(', ');
+  out.hr_summary = { party: 'Salary — ' + paid.length + ' staff (' + hrMonthName_(month) + ')', amount: round_(sum_(paid, function (x) { return x.amount; })),
+    lines: paid.map(function (x) { return { name: x.name, qty: 1, price: x.amount, total: x.amount }; }) };
+  return out;
 }
 function hrSlip_(p, user) {
   var id = String(p.id || ''), x = hrPays_()[id], e = all_('Expenses').filter(function (r) { return r.id === id; })[0];
