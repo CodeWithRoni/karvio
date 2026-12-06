@@ -986,9 +986,9 @@ function masterSave_(p, user) {
   var m = MASTER[p.kind]; if (!m) fail_('Unknown master type');
   var row = {}; m.fields.forEach(function (f) { row[f] = p[f] === undefined ? '' : p[f]; });
   if (p.kind === 'warranty_period') {
-    row.days = Math.round(num_(row.days));
+    row.days = String(row.days).toLowerCase() === 'lifetime' ? WARRANTY_LIFETIME_DAYS : Math.min(Math.round(num_(row.days)), WARRANTY_LIFETIME_DAYS);
     if (row.days <= 0) fail_('Warranty days must be greater than 0');
-    row.label = String(row.label || '').trim() || (row.days + ' days');
+    row.label = String(row.label || '').trim() || (row.days === WARRANTY_LIFETIME_DAYS ? 'Lifetime' : row.days + ' days');
   } else if (p.kind === 'unit') {
     var units = units_(), curU = p.id ? indexBy_(units)[p.id] : null;
     if (p.id && !curU) fail_('Selling unit not found');
@@ -1270,6 +1270,7 @@ function productsImportPlan_(p) {
     var unitIn = importText_(r.unit, 30), unit = unitIn ? unitNames[low(unitIn)] : null;
     if (unitIn && !unit) errors.push('Unknown selling unit "' + unitIn + '" (add it in Products & stock → Categories, brands & warranty)');
     var service = importBool_(r.service);
+    if (/^(life ?time|life)$/i.test(importText_(r.warranty_days))) r.warranty_days = WARRANTY_LIFETIME_DAYS; // "Lifetime" in the warranty days column
     var nums = {}; ['sale_price', 'wholesale_price', 'low_stock', 'warranty_days'].forEach(function (k) {
       var n = importNumber_(r[k]); if (n !== null && (isNaN(n) || n < 0)) errors.push(k.replace('_', ' ') + ' must be a number, 0 or more'); nums[k] = n;
     });
@@ -5347,6 +5348,10 @@ function poReceived_(id, pur, user) {
   poPut_(o); audit_(user, 'po_received', o.po_no + ' → ' + pur.invoice_no);
 }
 
+/* Lifetime warranty: kept as 36500 days (customer side, end date about 100 years after the sale) and as the date
+ * 9999-12-31 (supplier side), so it never ends, never shows days left and never gets the "ending soon" SMS. */
+var WARRANTY_LIFETIME_DAYS = 36500, WARRANTY_LIFETIME_DATE = '9999-12-31';
+function warrantyLifetime_(days, expiry) { return num_(days) >= WARRANTY_LIFETIME_DAYS || String(expiry || '') >= '2100'; }
 function supplierWarrantyDate_(value) {
   if (value === undefined || value === null || value === '') return '';
   var s = String(value), d = new Date(s + 'T12:00:00Z');
@@ -6846,7 +6851,7 @@ function warrantyLookup_(p) {
     out.push({
       sale_id: sale.id, sale_item_id: si.id, invoice_no: sale.invoice_no, sale_date: sale.date, customer_id: sale.customer_id, customer_name: sale.customer_name,
       product_id: si.product_id, product_name: si.name, serial: serial || '', warranty_type: si.warranty_type, warranty_days: si.warranty_days,
-      expiry: exp, in_warranty: !!exp && left >= 0, days_left: left, sale_status: sale.status,
+      expiry: exp, in_warranty: !!exp && left >= 0, days_left: left, lifetime: warrantyLifetime_(si.warranty_days, exp), sale_status: sale.status,
       claims: claims.filter(function (c) { return claimMatchesLine_(c, sale, si, serial); }).map(function (c) { return { id: c.id, claim_no: c.claim_no, status: c.status, date: c.date }; })
     });
   }
@@ -7080,7 +7085,7 @@ function itemHistory_(p, user) {
     res.summary = {
       serial: rec.serial, product: pr.name || '', status: rec.status, purchase_invoice: pur ? pur.invoice_no : '', supplier: pur ? pur.supplier_name : '',
       purchase_date: inDate, cost: can_(user, 'cost') && (!fixed || pur) ? rec.cost : undefined, sale_invoice: visibleSale ? visibleSale.invoice_no : '', customer: visibleSale ? visibleSale.customer_name : '',
-      sale_date: visibleSale ? visibleSale.date : '', sale_price: visibleSale && si ? si.price : undefined, warranty_expiry: exp, in_warranty: !!exp && exp >= today_(), days_left: exp ? daysBetween_(today_(), exp) : null,
+      sale_date: visibleSale ? visibleSale.date : '', sale_price: visibleSale && si ? si.price : undefined, warranty_expiry: exp, in_warranty: !!exp && exp >= today_(), days_left: exp ? daysBetween_(today_(), exp) : null, lifetime: !!exp && warrantyLifetime_(si && si.warranty_days, exp),
       days_in_inventory: inDate ? daysBetween_(inDate, outDate) : null
     };
     var ids = {}; serialRecs.forEach(function (s) { ids[s.product_id] = 1; });

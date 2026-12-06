@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
+import { LIFETIME_DAYS, warrantyText } from '../lib/format';
 import { Modal, Btn, Field, Select, useAction } from './ui';
 
 const az = (list) => [...list].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, { sensitivity: 'base', numeric: true }));
@@ -17,7 +18,7 @@ export default function ProductBulkEdit({ rows, onClose, onDone }) {
   const tops = useMemo(() => az(categories.filter((c) => !c.parent_id)), [categories]);
   const subs = useMemo(() => az(categories.filter((c) => c.parent_id && c.parent_id === v.category_id)), [categories, v.category_id]);
   const services = rows.filter((r) => r.service).length;
-  const days = [...new Set(warrantyPeriods.map((w) => w.days))].filter(Boolean).sort((a, b) => a - b);
+  const days = [...new Set([...warrantyPeriods.map((w) => Number(w.days)), LIFETIME_DAYS])].filter(Boolean).sort((a, b) => a - b);
 
   const problems = [];
   if (!Object.values(on).some(Boolean)) problems.push('Tick what to change');
@@ -72,7 +73,7 @@ export default function ProductBulkEdit({ rows, onClose, onDone }) {
               <Field label="Tracking"><select value={v.warranty_type} onChange={(e) => setV({ ...v, warranty_type: e.target.value })} disabled={!on.warranty}><option value="invoice">Invoice-based</option><option value="serial">Serial-based (serial / IMEI)</option></select></Field>
               <Field label="Period"><select value={v.warranty_days} onChange={(e) => setV({ ...v, warranty_days: e.target.value })} disabled={!on.warranty}>
                 <option value="">Choose…</option>
-                {days.map((d) => <option key={d} value={d}>{warrantyPeriods.find((w) => w.days === d)?.label || `${d} days`}</option>)}
+                {days.map((d) => <option key={d} value={d}>{warrantyText(d, warrantyPeriods)}</option>)}
               </select></Field>
             </>}
           </span>

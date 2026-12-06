@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../lib/api';
-import { fdate, fdatetime } from '../lib/format';
+import { fdate, fdatetime, isLifetimeDate } from '../lib/format';
 import { printHtml, esc, shopContacts } from '../lib/export';
 import { useStore } from '../lib/store';
 import DataTable from '../components/DataTable';
@@ -81,7 +81,7 @@ function NewClaim({ onClose, onDone }) {
             <tr key={i} className="click" onClick={() => { setPick(r); }}>
               <td><input type="radio" checked={pick === r} onChange={() => setPick(r)} aria-label="Select item" /></td>
               <td>{r.product_name}</td><td>{r.serial || '—'}</td><td>{r.invoice_no}<div className="muted">{fdate(r.sale_date)}</div></td><td>{r.customer_name}</td>
-              <td>{r.expiry ? <Badge tone={r.in_warranty ? 'ok' : 'bad'}>{r.in_warranty ? `${r.days_left} days left` : `Expired ${fdate(r.expiry)}`}</Badge> : <Badge>No warranty</Badge>}</td>
+              <td>{r.expiry ? <Badge tone={r.in_warranty ? 'ok' : 'bad'}>{r.lifetime || isLifetimeDate(r.expiry) ? 'Lifetime warranty' : r.in_warranty ? `${r.days_left} days left` : `Expired ${fdate(r.expiry)}`}</Badge> : <Badge>No warranty</Badge>}</td>
               <td>{r.claims.map((c) => <div key={c.id}>{c.claim_no} <Badge tone={statusTone(c.status)}>{c.status}</Badge></div>)}</td>
             </tr>
           ))}</tbody>
@@ -122,7 +122,7 @@ function ClaimDetail({ claim, onClose, onDone }) {
       <div className="kv">
         <div><span>Product</span><b>{claim.product_name}</b></div><div><span>Serial</span><b>{claim.serial || '—'}</b></div>
         <div><span>Invoice</span><b>{claim.invoice_no}</b></div><div><span>Customer</span><b>{claim.customer_name} {claim.phone}</b></div>
-        <div><span>Warranty until</span><b>{fdate(claim.expiry) || '—'}</b></div><div><span>Problem</span><b>{claim.issue}</b></div>
+        <div><span>Warranty until</span><b>{isLifetimeDate(claim.expiry) ? 'Lifetime' : fdate(claim.expiry) || '—'}</b></div><div><span>Problem</span><b>{claim.issue}</b></div>
       </div>
       <h3 style={{ margin: '18px 0 10px' }}>Progress</h3>
       <ul className="timeline">
@@ -205,7 +205,7 @@ function printClaimSlip(c) {
   <div class="c"><b>WARRANTY RECEIVING SLIP</b></div>
   <div>Claim: <b>${esc(c.claim_no)}</b></div><div>Date: ${esc(fdate(c.date))}</div><div>Customer: ${esc(c.customer_name)} ${esc(c.phone || '')}</div>
   <div>Invoice: ${esc(c.invoice_no)}</div><div>Item: ${esc(c.product_name)}</div><div>Serial: ${esc(c.serial || '—')}</div>
-  <div>Problem: ${esc(c.issue || '')}</div><div>Warranty till: ${esc(fdate(c.expiry) || 'N/A')} ${c.in_warranty ? '' : '(EXPIRED)'}</div><hr>
+  <div>Problem: ${esc(c.issue || '')}</div><div>Warranty till: ${esc(isLifetimeDate(c.expiry) ? 'Lifetime' : fdate(c.expiry) || 'N/A')} ${c.in_warranty ? '' : '(EXPIRED)'}</div><hr>
   <div class="sm">Please bring this slip when collecting your item. Delivery time depends on the vendor.</div><br><br><div>Customer signature ____________</div>`);
 }
 

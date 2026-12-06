@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
-import { unitPrice, money, qty as fqty, fdate, splitList } from '../lib/format';
+import { unitPrice, money, qty as fqty, fdate, splitList, isLifetime } from '../lib/format';
 
 const sers = (v) => splitList(String(v || '').replace(/\n/g, ','));
 
@@ -84,7 +84,7 @@ export default function PublicInvoice({ token }) {
               <div className="pi-item" key={i.id || n}>
                 <div className="pi-name"><b>{i.name}</b>
                   {sn.length > 0 && <div className="pi-sn">S/N: {sn.join(', ')}</div>}
-                  {i.warranty_expiry && <div className="pi-war">Warranty till {fdate(i.warranty_expiry)}{i.warranty_type === 'invoice' ? ' · keep this invoice' : ''}</div>}
+                  {i.warranty_expiry && <div className="pi-war">{isLifetime(i.warranty_days) ? 'Lifetime warranty' : `Warranty till ${fdate(i.warranty_expiry)}`}{i.warranty_type === 'invoice' ? ' · keep this invoice' : ''}</div>}
                   {Number(i.returned_qty) > 0 && <div className="pi-war">Returned: {fqty(i.returned_qty)}</div>}
                 </div>
                 <div className="pi-qty">{fqty(i.qty, i.unit)} × {unitPrice(i.price)}</div>

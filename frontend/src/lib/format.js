@@ -55,3 +55,12 @@ export const splitList = (s, sep = ',') => String(s || '').split(sep).map((x) =>
 /** A product's stock for people who may not see quantities (the server then sends stock_hidden): only in / out of stock. */
 export const stockQty = (p, value = p?.stock) => (p?.stock_hidden ? (Number(value) > 0 ? 'In stock' : 'Out of stock') : qty(value, p?.unit));
 export const stockText = (p, value = p?.stock) => (p?.stock_hidden ? (Number(value) > 0 ? 'In stock' : 'Out of stock') : `${qty(value, p?.unit)} in stock`);
+
+/* Lifetime warranty: kept as 36500 days (customer) or the date 9999-12-31 (supplier). Shown as "Lifetime", never as
+ * days, an end date, days left or expired. */
+export const LIFETIME_DAYS = 36500;
+export const LIFETIME_DATE = '9999-12-31';
+export const isLifetime = (days) => Number(days) >= LIFETIME_DAYS;
+export const isLifetimeDate = (d) => String(d || '') >= '2100';
+/** "Lifetime", or the period: a warranty-period label when given, else "N days". */
+export const warrantyText = (days, periods) => (isLifetime(days) ? 'Lifetime' : (periods || []).find((w) => Number(w.days) === Number(days))?.label || `${days} days`);

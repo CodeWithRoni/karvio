@@ -6,7 +6,7 @@ import PosProductTree, { ProductTreeIcon } from '../components/PosProductTree';
 import { useStore, shopDay } from '../lib/store';
 import { vatSettings } from '../lib/vat';
 import { api } from '../lib/api';
-import { money, qty as fqty, round2, isDecimalUnit, fdate, fdatetime } from '../lib/format';
+import { money, qty as fqty, round2, isDecimalUnit, fdate, fdatetime, isLifetime, isLifetimeDate, LIFETIME_DAYS } from '../lib/format';
 import { printReceipt, printInvoice, printPreviousDueReceipt } from '../lib/receipt';
 import { Btn, Modal, Field, Tabs, useAction, useHotkeys, useConfirm, noWheel, useApi, Badge } from '../components/ui';
 import { Link } from 'react-router-dom';
@@ -397,7 +397,7 @@ export default function POS() {
                         ? <div><button className="serial-ok" onClick={() => setSerialFor(i)}>S/N: {l.serials.join(', ')}</button></div>
                         : <div><button className="serial-need" onClick={() => setSerialFor(i)}>Pick serial numbers{l.want ? ` (${l.want} planned)` : ''}</button></div>)}
                       {(p.has_warranty || Number(l.warranty_days) > 0) && (() => {
-                        const opts = [...new Set([Number(p.warranty_days), ...warrantyPeriods.map((w) => Number(w.days)), 0])].sort((a, b) => a - b);
+                        const opts = [...new Set([Number(p.warranty_days), ...warrantyPeriods.map((w) => Number(w.days)), 0, LIFETIME_DAYS])].sort((a, b) => a - b);
                         const custom = l.w_custom || !opts.includes(Number(l.warranty_days));
                         const days = Number(l.warranty_days) || 0;
                         const tone = !days ? 'none' : days >= 365 ? 'long' : 'mid';
@@ -407,7 +407,7 @@ export default function POS() {
                             <span className="wc-label">Warranty</span>
                             <span className="wc-sel">
                               <select value={custom ? 'custom' : l.warranty_days} onChange={(e) => upd(i, e.target.value === 'custom' ? { w_custom: true } : { w_custom: false, warranty_days: e.target.value })} aria-label="Warranty period">
-                                {opts.map((d) => <option key={d} value={d}>{d ? `${d} days` : 'No warranty'}</option>)}
+                                {opts.map((d) => <option key={d} value={d}>{isLifetime(d) ? 'Lifetime' : d ? `${d} days` : 'No warranty'}</option>)}
                                 <option value="custom">Custom days…</option>
                               </select>
                               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
@@ -421,9 +421,10 @@ export default function POS() {
                         const w = supW[swKey(l)];
                         if (!w || !w.state) return null;
                         const ago = w.days < 0 ? -w.days : 0;
-                        const text = w.state === 'unset' ? 'Supplier warranty not set'
+                        const life = w.state !== 'unset' && isLifetimeDate(w.expiry);
+                        const text = w.state === 'unset' ? 'Supplier warranty not set' : life ? 'Supplier warranty: Lifetime'
                           : w.state === 'expired' ? 'Supplier warranty expired' : `Supplier warranty: ${w.days} day${w.days === 1 ? '' : 's'} left`;
-                        const sub = w.state === 'unset' ? '' : w.state === 'expired' ? (ago ? `${ago} day${ago === 1 ? '' : 's'} ago` : 'today') : `till ${fdate(w.expiry)}`;
+                        const sub = w.state === 'unset' || life ? '' : w.state === 'expired' ? (ago ? `${ago} day${ago === 1 ? '' : 's'} ago` : 'today') : `till ${fdate(w.expiry)}`;
                         return (
                           <div className={`supw supw-${w.state}`} title="From the purchase this stock came from (set under Purchase)">
                             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h13v10H3z" /><path d="M16 10h4l1 3v4h-5" /><circle cx="7" cy="18" r="1.6" /><circle cx="18" cy="18" r="1.6" /></svg>

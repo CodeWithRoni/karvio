@@ -310,7 +310,7 @@ export default function MasterData() {
             <li className="md-row" key={w.id}>
               {tick('warranty_period', w)}
               <span className="md-name" title={w.label}>{w.label}</span>
-              {String(w.label).trim().toLowerCase() !== `${w.days} days` && <span className="md-pill">{w.days} days</span>}
+              {Number(w.days) >= 36500 ? <span className="md-pill">Lifetime</span> : String(w.label).trim().toLowerCase() !== `${w.days} days` && <span className="md-pill">{w.days} days</span>}
               <div className="md-actions">
                 <ActBtn tone="edit" icon="edit" onClick={() => setEdit({ kind: 'warranty_period', item: w, field: 'label', value: w.label })} aria-label={`Rename ${w.label}`}>Rename</ActBtn>
                 <ActBtn tone="delete" icon="trash" onClick={() => del('warranty_period', w)} aria-label={`Delete ${w.label}`}>Delete</ActBtn>

@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import CameraScanButton from '../components/CameraScanButton';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
-import { money, fdate, fdatetime, qty as fqty, stockQty, stockText } from '../lib/format';
+import { money, fdate, fdatetime, qty as fqty, stockQty, stockText, isLifetime, isLifetimeDate } from '../lib/format';
 import { PageHead, Btn, Badge, statusTone, Empty, ErrorBox, Loading } from '../components/ui';
 import DocViewer, { DOC_PERM } from '../components/DocViewer';
 
@@ -16,7 +16,7 @@ const evLabel = (e) => EV[e]?.[0] || (e.startsWith('warranty_') ? 'Warranty: ' +
 const evKind = (e) => EV[e]?.[1] || (e.startsWith('warranty') ? 'warranty' : 'sale');
 // timeline references that open a document
 const REF_DOC = { sale: 'sale', purchase: 'purchase', sreturn: 'sreturn', preturn: 'preturn', claim: 'claim' };
-const wText = (d) => (!d ? '' : d % 365 === 0 ? `${d / 365} year${d === 365 ? '' : 's'}` : d % 30 === 0 ? `${d / 30} month${d === 30 ? '' : 's'}` : `${d} days`);
+const wText = (d) => (!d ? '' : isLifetime(d) ? 'Lifetime' : d % 365 === 0 ? `${d / 365} year${d === 365 ? '' : 's'}` : d % 30 === 0 ? `${d / 30} month${d === 30 ? '' : 's'}` : `${d} days`);
 
 // the cards after the product card, in this order
 const CARDS = [
@@ -159,7 +159,7 @@ function ProductInfo({ p, serials, onSerial }) {
       {sn && (
         <div className="hc-serial">
           <div><span>Serial</span><b className="hc-sn">{sn.serial}</b> <Badge tone={statusTone(sn.status)}>{String(sn.status).replace('_', ' ')}</Badge></div>
-          {sn.warranty_expiry ? <div><span>Warranty</span><b><Badge tone={sn.in_warranty ? 'ok' : 'bad'}>{sn.in_warranty ? `${sn.days_left} days left` : 'Expired'}</Badge> till {fdate(sn.warranty_expiry)}</b></div> : null}
+          {sn.warranty_expiry ? <div><span>Warranty</span><b>{sn.lifetime || isLifetimeDate(sn.warranty_expiry) ? <Badge tone="ok">Lifetime</Badge> : <><Badge tone={sn.in_warranty ? 'ok' : 'bad'}>{sn.in_warranty ? `${sn.days_left} days left` : 'Expired'}</Badge> till {fdate(sn.warranty_expiry)}</>}</b></div> : null}
           <div><span>Days in stock</span><b>{sn.days_in_inventory}</b></div>
         </div>
       )}
@@ -193,7 +193,7 @@ function LineInfo({ p, kind, onProduct, onSerial }) {
         {l.price !== undefined && <span>× {money(l.price, false)}</span>}
         {l.cost !== undefined && <span>× {money(l.cost, false)}</span>}
         {[p.brand, p.sku && `Model ${p.sku}`].filter(Boolean).map((t) => <span key={t} className="muted">{t}</span>)}
-        {kind === 'sale_invoice' && l.warranty_expiry && <span><Badge tone="violet">warranty till {fdate(l.warranty_expiry)}</Badge></span>}
+        {kind === 'sale_invoice' && l.warranty_expiry && <span><Badge tone="violet">{isLifetimeDate(l.warranty_expiry) ? 'lifetime warranty' : `warranty till ${fdate(l.warranty_expiry)}`}</Badge></span>}
       </div>
       {sers.length > 0 && <div className="hc-sers">{sers.map((sn) => <button key={sn} type="button" onClick={() => onSerial(sn)}>{sn}</button>)}</div>}
     </li>

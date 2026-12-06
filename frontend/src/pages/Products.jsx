@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { money, qty as fqty, isDecimalUnit } from '../lib/format';
+import { money, qty as fqty, isDecimalUnit, isLifetime, warrantyText, LIFETIME_DAYS } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { stockQuantityTotal, stockMoneyTotal } from '../lib/stockTotals';
 import ProductImport, { exportProducts } from '../components/ProductImport';
@@ -61,7 +61,7 @@ export default function Stock() {
     ...(can('cost') ? [{ key: 'cost_price', label: 'Cost', type: 'money', sum: true, total: (rows) => stockMoneyTotal(rows, 'cost_price') }] : []),
     { key: 'sale_price', label: 'Price', type: 'money', sum: true, total: (rows) => stockMoneyTotal(rows, 'sale_price') },
     ...(can('cost') ? [{ key: 'value', label: 'Stock value', type: 'money', sum: true }] : []),
-    { key: 'warranty', label: 'Warranty', value: (r) => (r.has_warranty ? `${r.warranty_days}d ${r.warranty_type === 'serial' ? 'serial' : 'invoice'}` : ''), render: (r) => r.has_warranty ? <Badge tone="violet">{r.warranty_days}d · {r.warranty_type === 'serial' ? 'serial' : 'invoice'}</Badge> : '' },
+    { key: 'warranty', label: 'Warranty', value: (r) => (r.has_warranty ? `${isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} ${r.warranty_type === 'serial' ? 'serial' : 'invoice'}` : ''), render: (r) => r.has_warranty ? <Badge tone="violet">{isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} · {r.warranty_type === 'serial' ? 'serial' : 'invoice'}</Badge> : '' },
     ...(can('products') ? [{ key: 'act', label: '', noSort: true, noExport: true, render: (r) => !r.service && !(r.has_warranty && r.warranty_type === 'serial') && <Btn size="sm" onClick={(e) => { e.stopPropagation(); setAdj(r); }}>Adjust</Btn> }] : [])
   ];
   const cols = qtyOn ? cols0 : [
@@ -204,11 +204,16 @@ function ProductForm({ initial, onClose }) {
               </Field>}
               <Field label="Default warranty period">
                 <select value={f.warranty_days} onChange={s('warranty_days')}>
-                  {[...new Set([Number(f.warranty_days) || 0, ...warrantyPeriods.map((w) => w.days)])].filter(Boolean).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{warrantyPeriods.find((w) => w.days === d)?.label || `${d} days`}</option>)}
+                  {[...new Set([Number(f.warranty_days) || 0, ...warrantyPeriods.map((w) => Number(w.days)), LIFETIME_DAYS])].filter(Boolean).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{warrantyText(d, warrantyPeriods)}</option>)}
                   {!f.warranty_days && <option value={0}>Choose…</option>}
                 </select>
               </Field>
-              <Field label="Or custom days"><input type="number" min="1" value={f.warranty_days} onChange={s('warranty_days')} /></Field>
+              <Field label="Or custom days" hint="Lifetime: no end date on the invoice, never expires">
+                <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                  <input type="number" min="1" max={LIFETIME_DAYS - 1} value={isLifetime(f.warranty_days) ? '' : f.warranty_days} placeholder={isLifetime(f.warranty_days) ? 'Lifetime' : ''} disabled={isLifetime(f.warranty_days)} onChange={s('warranty_days')} style={{ flex: 1 }} />
+                  <label className="check" style={{ whiteSpace: 'nowrap' }}><input type="checkbox" checked={isLifetime(f.warranty_days)} onChange={(e) => setF({ ...f, warranty_days: e.target.checked ? LIFETIME_DAYS : '' })} /> Lifetime</label>
+                </div>
+              </Field>
               <p className="muted wide" style={{ margin: 0 }}>{f.service ? 'Service warranty is proved by the invoice.' : f.warranty_type === 'serial' ? 'Serial numbers are required when buying and selling this item, and every serial gets its own history.' : 'Warranty is proved by the invoice — good for cables and small accessories.'}</p>
             </div>
           )}

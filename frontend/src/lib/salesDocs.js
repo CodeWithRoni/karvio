@@ -1,6 +1,6 @@
 // Sales invoices and warranty claims as full A4 documents: print, PDF (one per page) and Excel.
 import { useStore } from './store';
-import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1, round2 } from './format';
+import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1, round2, isLifetime, isLifetimeDate } from './format';
 import { printHtml, esc, shopContacts } from './export';
 import { invoiceVat } from './vat';
 import { pdfPages } from './pdfPages';
@@ -130,7 +130,7 @@ function businessInvoiceHtml(d) {
   const rows = d.items.map((i, n) => {
     const sn = sers(i.serials);
     return `<tr><td class="cn">${n + 1}</td><td>${esc(i.name)}${sn.length ? `<div class="sn">${esc(sn.join(', '))}</div>` : ''}${i.returned_qty ? `<div class="sn">Returned: ${esc(qty(i.returned_qty))}</div>` : ''}</td>
-      <td class="cn">${Number(i.warranty_days) > 0 ? esc(i.warranty_days) : '—'}</td><td class="r">${esc(unitPrice(i.price, true))}</td><td class="cn">${esc(qty(i.qty))}${i.unit && i.unit !== 'pcs' ? ' ' + esc(i.unit) : ''}</td><td class="r">${esc(m2(i.total, false))}</td></tr>`;
+      <td class="cn">${isLifetime(i.warranty_days) ? 'Lifetime' : Number(i.warranty_days) > 0 ? esc(i.warranty_days) : '—'}</td><td class="r">${esc(unitPrice(i.price, true))}</td><td class="cn">${esc(qty(i.qty))}${i.unit && i.unit !== 'pcs' ? ' ' + esc(i.unit) : ''}</td><td class="r">${esc(m2(i.total, false))}</td></tr>`;
   }).join('');
   const total = Number(s.total) || 0, paid = Number(s.live_invoice ? (s.paid_now ?? s.paid) : s.paid) || 0;
   let snapshot = null;
@@ -222,7 +222,7 @@ export function saleInvoiceHtml(d) {
   const s = d.sale, c = d.customer || {};
   const rows = d.items.map((i, n) => {
     const sn = sers(i.serials);
-    return `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b>${sn.length ? `<div class="sn">S/N: ${esc(sn.join(', '))}</div>` : ''}${i.warranty_expiry ? `<div class="sm">Warranty ${esc(i.warranty_days)} days — till ${esc(fdate(i.warranty_expiry))}${i.warranty_type === 'invoice' ? ' (keep this invoice)' : ''}</div>` : ''}${i.returned_qty ? `<div class="sm">Returned: ${esc(qty(i.returned_qty))}</div>` : ''}</td>
+    return `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b>${sn.length ? `<div class="sn">S/N: ${esc(sn.join(', '))}</div>` : ''}${i.warranty_expiry ? `<div class="sm">${isLifetime(i.warranty_days) ? 'Lifetime warranty' : `Warranty ${esc(i.warranty_days)} days — till ${esc(fdate(i.warranty_expiry))}`}${i.warranty_type === 'invoice' ? ' (keep this invoice)' : ''}</div>` : ''}${i.returned_qty ? `<div class="sm">Returned: ${esc(qty(i.returned_qty))}</div>` : ''}</td>
       <td>${esc(i.unit || 'pcs')}</td><td class="r">${esc(qty(i.qty))}</td><td class="r">${esc(unitPrice(i.price))}</td><td class="r">${esc(money(i.total, false))}</td></tr>`;
   }).join('');
   const pl = pays(s);
@@ -292,7 +292,7 @@ export async function excelSales(list, filename) {
   list.forEach((d) => {
     const s = d.sale, c = d.customer || {}, ph = splitList(c.phones || '').join(', ');
     a.push([s.invoice_no, String(s.date).slice(0, 10), s.status, s.customer_name, ph, String(c.addresses || '').split('|').join('; '), s.subtotal, s.discount, s.total, s.paid, s.due, pays(s).map((x) => `${x.account_name || ''} ${x.amount}`).join('; '), s.user_name || '', s.note || '']);
-    d.items.forEach((i) => b.push([s.invoice_no, String(s.date).slice(0, 10), s.customer_name, ph, i.name, i.unit || 'pcs', i.qty, i.price, i.total, sers(i.serials).join(', '), i.warranty_days || '', i.warranty_expiry ? String(i.warranty_expiry).slice(0, 10) : '', i.returned_qty || 0]));
+    d.items.forEach((i) => b.push([s.invoice_no, String(s.date).slice(0, 10), s.customer_name, ph, i.name, i.unit || 'pcs', i.qty, i.price, i.total, sers(i.serials).join(', '), isLifetime(i.warranty_days) ? 'Lifetime' : i.warranty_days || '', isLifetime(i.warranty_days) ? 'Lifetime' : i.warranty_expiry ? String(i.warranty_expiry).slice(0, 10) : '', i.returned_qty || 0]));
   });
   const wb = XLSX.utils.book_new();
   const sa = XLSX.utils.aoa_to_sheet(a); sa['!cols'] = a[0].map((h, i) => ({ wch: [3, 5, 11].includes(i) ? 30 : 13 }));
@@ -309,7 +309,7 @@ export function claimHtml(c) {
     right: [['Claim No', `<b>${esc(c.claim_no)}</b>`], ['Received', esc(fdate(c.date))], ['Status', `<b>${esc(c.status)}</b>`]],
     blocks: `<div class="bblock"><b class="t">Problem reported</b>${esc(c.issue || '—')}${c.vendor ? `<div style="margin-top:6px"><b class="t">Vendor / service centre</b>${esc(c.vendor)}</div>` : ''}</div>`,
     cols: [{ label: 'S/L', w: 38, cls: 'cn' }, { label: 'Product' }, { label: 'Serial No', w: 170 }, { label: 'Warranty Till', w: 110, cls: 'cn' }, { label: 'Warranty', w: 96, cls: 'cn' }],
-    rows: [['1', esc(c.product_name || ''), `<span class="sn">${esc(c.serial || '—')}</span>`, esc(fdate(c.expiry) || 'N/A'), `<b>${c.in_warranty ? 'In warranty' : 'EXPIRED'}</b>`]],
+    rows: [['1', esc(c.product_name || ''), `<span class="sn">${esc(c.serial || '—')}</span>`, esc(isLifetimeDate(c.expiry) ? 'Lifetime' : fdate(c.expiry) || 'N/A'), `<b>${c.in_warranty ? 'In warranty' : 'EXPIRED'}</b>`]],
     foot: `<div class="bblock" style="margin-top:10px;min-width:420px"><b class="t">Progress</b><ul>${(c.log || []).map((l) => `<li><b>${esc(l.status)}</b> — ${esc(fdatetime(l.ts))} · ${esc(l.user || '')}${l.note ? ` — ${esc(l.note)}` : ''}</li>`).join('') || '<li>—</li>'}</ul></div>`,
     note: true, sign: 'Customer Signature'
   });
@@ -317,7 +317,7 @@ export function claimHtml(c) {
   return `<div class="sdoc tpl-${esc(docTpl())}">${head('WARRANTY CLAIM', `<b>${esc(c.claim_no)}</b><br>Received ${esc(fdate(c.date))}<br>Status: <b>${esc(c.status)}</b>`)}
     <div class="meta">
       <div class="box"><b class="t">Customer</b><b>${esc(c.customer_name || '—')}</b><div>${esc(c.phone || '')}</div><div class="sm">Invoice: ${esc(c.invoice_no || '—')}</div></div>
-      <div class="box"><b class="t">Product</b><b>${esc(c.product_name || '')}</b><div class="sn">Serial: ${esc(c.serial || '—')}</div><div>Warranty till: ${esc(fdate(c.expiry) || 'N/A')} — <b>${c.in_warranty ? 'In warranty' : 'EXPIRED'}</b></div></div>
+      <div class="box"><b class="t">Product</b><b>${esc(c.product_name || '')}</b><div class="sn">Serial: ${esc(c.serial || '—')}</div><div>Warranty till: ${esc(isLifetimeDate(c.expiry) ? 'Lifetime' : fdate(c.expiry) || 'N/A')} — <b>${c.in_warranty ? 'In warranty' : 'EXPIRED'}</b></div></div>
     </div>
     <div class="box" style="margin-bottom:12px"><b class="t">Problem reported</b>${esc(c.issue || '—')}${c.vendor ? `<div style="margin-top:6px"><b class="t">Vendor / service centre</b>${esc(c.vendor)}</div>` : ''}</div>
     <div class="box"><b class="t">Progress</b><ul class="log" style="margin:4px 0 0;padding-left:18px">${log || '<li>—</li>'}</ul></div>

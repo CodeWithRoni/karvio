@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, Fragment } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useStore, shopDay } from '../lib/store';
 import { api } from '../lib/api';
-import { money, qty as fqty, fdate, monthStart, today, splitList, round2, isDecimalUnit } from '../lib/format';
+import { money, qty as fqty, fdate, monthStart, today, splitList, round2, isDecimalUnit, isLifetimeDate, LIFETIME_DATE } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { useApi, PageHead, DateRange, Badge, statusTone, Modal, Btn, ClearFiltersButton, Field, Loading, ErrorBox, useAction, useConfirm, Select, noWheel } from '../components/ui';
 import { ProductSearch, PaymentSplit, cleanPays, defaultPay, ReverseDialog } from '../components/widgets';
@@ -321,7 +321,7 @@ function NewPurchase({ onDone }) {
                     <div className="muted" style={{ fontSize: 12 }}>in stock {fqty(p?.stock, p?.unit)} · per {p?.unit}
                       {serial && !open && <> · <span className={l.serials.length ? 'sn-count' : 'sn-count bad'}>{l.serials.length ? `${l.serials.length} serial${l.serials.length === 1 ? '' : 's'} — click to edit` : 'serials missing'}</span></>}
                     </div>
-                    <details className="supplier-warranty-input" onClick={e=>e.stopPropagation()}><summary>Supplier warranty {l.supplier_warranty_expiry ? `· ${fdate(l.supplier_warranty_expiry)}` : '(optional)'}</summary><label>Expiry date<DateInput aria-label={`Supplier warranty expiry for ${p?.name}`} value={l.supplier_warranty_expiry || ''} onChange={e=>upd(l.product_id,{supplier_warranty_expiry:e.target.value})}/></label><small className="muted">Use the supplier's actual expiry. Leave blank if not known.</small></details>
+                    <details className="supplier-warranty-input" onClick={e=>e.stopPropagation()}><summary>Supplier warranty {l.supplier_warranty_expiry ? `· ${supDate(l.supplier_warranty_expiry)}` : '(optional)'}</summary><label>Expiry date<SupplierExpiry label={`Supplier warranty expiry for ${p?.name}`} value={l.supplier_warranty_expiry || ''} onChange={v=>upd(l.product_id,{supplier_warranty_expiry:v})}/></label><small className="muted">Use the supplier's actual expiry. Leave blank if not known.</small></details>
                   </td>
                   <td data-label="Qty"><input type="number" min="0" step={isDecimalUnit(p?.unit) ? 'any' : 1} value={l.qty} readOnly={serial} title={serial ? 'Counted from the serial numbers' : undefined}
                     className={`${serial ? 'readonly-qty' : ''} ${tried && b.qty ? 'invalid' : ''}`} onChange={(e) => upd(l.product_id, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${p?.name}`} /></td>
@@ -463,7 +463,7 @@ export function PurchaseDetail({ id, onClose, onChanged }) {
               <Fragment key={i.id}>
                 <tr className={serials.length ? 'pd-has-sn' : ''}>
                   <td className="pd-name"><b>{i.name}</b>{i.description && i.description !== i.name && <div className="muted pd-desc">{i.description}</div>}
-                    <div className="pd-warranty"><span className="muted">Supplier warranty: {i.supplier_warranty_expiry ? fdate(i.supplier_warranty_expiry) : 'Not set'}</span>{p.status === 'active' && can('purchase') && !i.supplier_warranty_expiry && <button className="link" onClick={() => setWarranty(i)}>Set supplier warranty</button>}</div>
+                    <div className="pd-warranty"><span className="muted">Supplier warranty: {i.supplier_warranty_expiry ? supDate(i.supplier_warranty_expiry) : 'Not set'}</span>{p.status === 'active' && can('purchase') && !i.supplier_warranty_expiry && <button className="link" onClick={() => setWarranty(i)}>Set supplier warranty</button>}</div>
                   </td>
                   <td>{i.unit}</td><td className="r num">{fqty(i.qty, i.unit)}</td><td className="r num">{money(i.cost, false)}</td><td className="r num">{money(i.total, false)}</td>
                 </tr>
@@ -539,7 +539,7 @@ function EditPurchase({ detail, onClose, onDone }) {
         <table className="dc-hist wide"><thead><tr><th>Product</th><th className="r">Qty</th><th className="r">Unit cost</th><th className="r">Amount</th><th /></tr></thead>
           <tbody>{lines.map((l, i) => (
             <tr key={l.product_id + i}><td>{l.name}{l.serial && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
-              <label className="pe-exp"><span className="muted">Supplier warranty</span><DateInput value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} aria-label={`Supplier warranty expiry for ${l.name}`} /></label></td>
+              <label className="pe-exp"><span className="muted">Supplier warranty</span><SupplierExpiry value={l.expiry} onChange={(v) => set(i, { expiry: v })} label={`Supplier warranty expiry for ${l.name}`} /></label></td>
               <td className="r">{l.serial ? count(l) : <input className="sc-in" type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
               <td className="r"><input className="sc-in" type="number" min="0" step="any" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} onWheel={noWheel} aria-label={`Unit cost of ${l.name}`} /></td>
               <td className="r num">{money(count(l) * (Number(l.cost) || 0), false)}</td>
@@ -557,11 +557,22 @@ function EditPurchase({ detail, onClose, onDone }) {
   );
 }
 
+/** Supplier warranty: a date, or Lifetime (kept as 9999-12-31). */
+const supDate = (d) => (isLifetimeDate(d) ? 'Lifetime' : fdate(d));
+function SupplierExpiry({ value, onChange, label }) {
+  const life = isLifetimeDate(value);
+  return (
+    <span className="sup-exp">
+      {life ? <input value="Lifetime" disabled aria-label={label} /> : <DateInput value={value || ''} onChange={(e) => onChange(e.target.value)} aria-label={label} />}
+      <label className="check"><input type="checkbox" checked={life} onChange={(e) => onChange(e.target.checked ? LIFETIME_DATE : '')} aria-label={`${label}: lifetime`} /> Lifetime</label>
+    </span>
+  );
+}
 function SupplierWarrantyForm({item,onClose,onDone}) {
   const [expiry,setExpiry]=useState(item.supplier_warranty_expiry || '');
   const [busy,run]=useAction();
   const save=async()=>{await run(()=>api('purchase.warranty',{item_id:item.id,expiry}),'Supplier warranty updated');onDone();};
-  return <Modal open title="Supplier warranty expiry" size="sm" onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={save}>Save warranty date</Btn></>}><p>{item.name}</p><Field label="Supplier warranty expiry" hint="Leave empty if unknown. This changes the warranty date only; purchase quantity, cost and payments stay unchanged."><DateInput value={expiry} onChange={e=>setExpiry(e.target.value)}/></Field></Modal>;
+  return <Modal open title="Supplier warranty expiry" size="sm" onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={save}>Save warranty date</Btn></>}><p>{item.name}</p><Field label="Supplier warranty expiry" hint="Leave empty if unknown. This changes the warranty date only; purchase quantity, cost and payments stay unchanged."><SupplierExpiry value={expiry} onChange={setExpiry} label="Supplier warranty expiry"/></Field></Modal>;
 }
 
 function PReturnForm({ detail, onClose, onDone }) {

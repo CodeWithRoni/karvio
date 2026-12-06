@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { printHtml } from '../lib/export';
-import { money, qty as fqty, fdate } from '../lib/format';
+import { money, qty as fqty, fdate, isLifetime } from '../lib/format';
 import { ROLLS, SHEETS, DEFAULT_OPTS, layoutOf, layoutErrors, codeProblem, codeFormat, scanRisk, minWidthFor, pagesHtml, fitScale } from '../lib/labels';
 import { PageHead, Btn, Field, Tabs, Badge, Empty, DeleteBtn, useAction, useApi } from '../components/ui';
 import { ProductSearch } from '../components/widgets';
@@ -26,6 +26,7 @@ function loadOpts() {
 export function warrantyText(p) {
   const d = Number(p.warranty_days) || 0;
   if (!p.has_warranty || d <= 0) return '';
+  if (isLifetime(d)) return 'Lifetime warranty';
   if (d % 365 === 0) return `${d / 365} Year${d / 365 > 1 ? 's' : ''} warranty`;
   if (d % 30 === 0) return `${d / 30} Month${d / 30 > 1 ? 's' : ''} warranty`;
   return `${d} Days warranty`;

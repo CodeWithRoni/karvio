@@ -4,7 +4,7 @@ import { qrSvg, logoImg } from './qr';
 import { useStore } from './store';
 import { bizDocHtml, isBizTpl, docOpen, docHead, printDocs, m2fmt, invoicePaymentSummary } from './salesDocs';
 import { printParties } from './partyDocs';
-import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1 } from './format';
+import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1, isLifetime } from './format';
 import { printHtml, esc, shopContacts } from './export';
 import { invoiceVat } from './vat';
 
@@ -58,7 +58,7 @@ export function receiptHtml(detail, widthOverride, height = 0) {
     return `<tr><td colspan="3" class="nm">${esc(i.name)}</td></tr>
       <tr><td>${esc(qty(i.qty, i.unit))} × ${esc(unitPrice(i.price))}</td><td></td><td class="r">${esc(money(i.total, false))}</td></tr>
       ${sers.length ? `<tr><td colspan="3" class="sm">S/N: ${esc(sers.join(', '))}</td></tr>` : ''}
-      ${i.warranty_expiry ? `<tr><td colspan="3" class="sm">Warranty: ${esc(i.warranty_days)} days (till ${esc(fdate(i.warranty_expiry))})${i.warranty_type === 'invoice' ? ' — keep this receipt' : ''}</td></tr>` : ''}`;
+      ${i.warranty_expiry ? `<tr><td colspan="3" class="sm">Warranty: ${isLifetime(i.warranty_days) ? 'Lifetime' : `${esc(i.warranty_days)} days (till ${esc(fdate(i.warranty_expiry))})`}${i.warranty_type === 'invoice' ? ' — keep this receipt' : ''}</td></tr>` : ''}`;
   }).join('');
   const font = tpl === 'minimal' ? "system-ui,'Hind Siliguri',sans-serif" : "'Courier New','Hind Siliguri',ui-monospace,monospace";
   return `

@@ -78,7 +78,7 @@ bad(call('products.list', {}), 'sign in', 'unauthenticated request rejected');
 
 let boot = ok(A('bootstrap', {}), 'bootstrap');
 eq(boot.categories.length > 20, true, 'seeded categories (3 top + sub)');
-eq(boot.warrantyPeriods.map((w) => w.days), [7, 30, 90, 180, 300, 900, 1500], 'default warranty periods');
+eq(boot.warrantyPeriods.map((w) => w.days), [7, 30, 90, 180, 300, 900, 36500], 'default warranty periods (Lifetime instead of 1500 days)');
 const cash = boot.accounts[0];
 ok(A('account.save', { id: cash.id, name: 'Cash', type: 'cash', opening_balance: 100000 }), 'cash opening balance');
 const bkash = ok(A('account.save', { name: 'bKash', type: 'mfs', number: '01711000000', opening_balance: 0 }), 'create bKash');

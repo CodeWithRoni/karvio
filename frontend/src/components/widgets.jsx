@@ -201,6 +201,7 @@ export function QuickCustomer({ open, onClose, onCreated, initial = '' }) {
 /* ------------------------------------------------------------------
  * Customer picker (search by name / phone)
  * ---------------------------------------------------------------- */
+const byName = (a, b) => String(a.name || '').trim().localeCompare(String(b.name || '').trim(), 'en', { sensitivity: 'base', numeric: true });
 export function CustomerPicker({ value, onChange, onAddNew }) {
   const customers = useStore((s) => s.customers);
   const [q, setQ] = useState('');
@@ -217,7 +218,7 @@ export function CustomerPicker({ value, onChange, onAddNew }) {
       const hay = `${c.name} ${c.phones} ${String(c.addresses || '').replace(/\|/g, ' ')}`.toLowerCase();
       if (words.every((w) => hay.includes(w))) return true;
       return digits.length >= 3 && String(c.phones || '').replace(/\D/g, '').includes(digits);
-    }).slice(0, LIST_MAX);
+    }).sort(byName).slice(0, LIST_MAX); // A–Z by name
   }, [q, customers]);
 
   const listRef = useRef();
