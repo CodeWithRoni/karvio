@@ -3755,7 +3755,7 @@ function databaseReset_(p, user) {
   var sm = settingsMap_();
   var settings = keepSettings ? Object.keys(sm).filter(function (k) {
     // Attendance, salary payments, VAT marks and warranty SMS records belong to the old data (hr_cfg, the rules, stays).
-    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|vat_|wsms_|imei2_|imei_products$)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
+    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|svat_|wsms_|imei2_|imei_products$)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
   }).map(function (k) { return [k, sm[k]]; }) : [];
 
   wipeAll_(ss);

@@ -139,7 +139,7 @@ const cash2 = Q('bootstrap', {}).accounts[0];
 same(Q('sale.create', { items: [{ product_id: p2.id, qty: 1, price: 150 }], payments: [{ account_id: cash2.id, amount: 150 }] }).sale.invoice_no, 'INV-000001', 'invoice numbers start again');
 
 // keeping the other users and the shop settings when asked
-Q('settings.save', { values: { shop_name: 'COMPUTER PLUS' } });
+Q('settings.save', { values: { shop_name: 'COMPUTER PLUS', vat_enabled: 'true', vat_rate: '5', vat_bin: '001234567-0101' } });
 Q('user.save', { name: 'Roni', username: 'roni', password: 'roni123-test-2026', role: 'admin' });
 const branch = Q('branch.save', { name: 'Main Branch' }).list[0];
 const showroom = Q('branch.save', { name: 'Showroom' }).list.find((b) => !b.main);
@@ -157,6 +157,7 @@ const boot2 = Q('bootstrap', {});
 const resetBranches = Q('branches.get', {});
 same([resetBranches.on, resetBranches.list, resetBranches.user_branches, resetBranches.account_branches], [false, [], {}, {}], 'reset clears branches and assignments even when settings are kept');
 same(boot2.settings.shop_name, 'COMPUTER PLUS', 'shop name kept');
+same([boot2.settings.vat_enabled, boot2.settings.vat_rate, boot2.settings.vat_bin], ['true', '5', '001234567-0101'], 'VAT settings kept');
 same(boot2.products.length, 0, 'business data still cleared');
 login('roni', 'roni123-test-2026'); checks++;
 const p3 = Q('product.save', { name: 'Cable' });
