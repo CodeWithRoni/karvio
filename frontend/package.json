@@ -1,7 +1,7 @@
 {
   "name": "karvio",
   "private": true,
-  "version": "1.3.1",
+  "version": "1.4.0",
   "author": {
     "name": "Karvio",
     "email": "CodeWithRoni@users.noreply.github.com"
@@ -115,7 +115,9 @@
       ],
       "icon": "branding/macos/icon.icns",
       "category": "public.app-category.business",
-      "extendInfo": { "NSCameraUsageDescription": "Karvio uses the camera to scan product barcodes and serial numbers." },
+      "extendInfo": {
+        "NSCameraUsageDescription": "Karvio uses the camera to scan product barcodes and serial numbers."
+      },
       "identity": null
     },
     "dmg": {
