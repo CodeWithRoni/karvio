@@ -1109,9 +1109,11 @@ function productsList_(user) {
       held.value += cost;
     }
   });
+  var imeiIds = imeiProductIds_();
   var list = all_('Products').map(function (p) {
     var c = Object.assign({}, p); delete c._row;
     c.has_history = !!history[p.id];
+    if (imeiIds[p.id] && isSerialProduct_(p)) c.imei = true; // "IMEI (mobile)": IMEI 1 + IMEI 2 on purchase and sale
     c.reserved = reservations[p.id] || 0;
     c.available = Math.max(0, round_(p.stock - c.reserved, 4));
     var serial = isSerialProduct_(p);
@@ -1158,6 +1160,10 @@ function productSave_(p, user) {
   // A service has no serial numbers, so its warranty is always proven by the invoice.
   var wType = hasW ? (service || p.warranty_type === 'invoice' ? 'invoice' : 'serial') : '';
   if (hasW && wType === 'serial' && isDecimalUnit_(unit)) fail_('Serial-based warranty needs a unit sold in whole numbers (like pcs)');
+  // "IMEI (mobile)" is serial tracking with IMEI 1 + IMEI 2; only a mobile phone shop (imei_on) can choose it.
+  var imei = p.imei === undefined ? undefined : (p.imei === true || p.imei === 'true');
+  if (imei && !(hasW && wType === 'serial')) fail_('IMEI (mobile) needs serial tracking with a warranty');
+  if (imei && !imeiOn_() && !(p.id && imeiProductIds_()[p.id])) fail_('Turn on "Mobile phone shop — use IMEI" in Settings → Shop first');
   var barcode = String(p.barcode || '').trim(), sku = String(p.sku || '').trim();
   var self = p.id ? all_('Products').filter(function (x) { return x.id === p.id; })[0] : null, low = function (v) { return String(v || '').trim().toLowerCase(); };
   // A scan must find one product: each barcode is unique (ignoring capital letters) and is never another product's SKU.
@@ -1197,10 +1203,14 @@ function productSave_(p, user) {
     if (cur && service) row.cost_price = 0;
     if (cur && isSerialProduct_(cur) && (!hasW || wType !== 'serial') && (num_(cur.stock) > 0 || all_('SerialItems').some(function(i) { return i.product_id === cur.id; })))
       fail_('Cannot change warranty type after serial-tracked stock or serial history exists. Create a separate product');
-    return update_('Products', p.id, row);
+    var saved = update_('Products', p.id, row);
+    if (imei !== undefined) setImeiProduct_(p.id, imei && hasW && wType === 'serial');
+    return saved;
   }
   row.stock = 0; row.created_at = now_();
-  return insert_('Products', row);
+  var made = insert_('Products', row);
+  if (imei) setImeiProduct_(made.id, true);
+  return made;
 }
 /**
  * Bulk edit: the same change on many products at once (one atomic save — any problem saves nothing).
@@ -1412,11 +1422,11 @@ function serialsList_(p) {
     return s.product_id === p.product_id && (!p.status || s.status === p.status) &&
       (!_branch || serialBranch_(s.id) === _branch) && (s.status !== 'in_stock' || !reserved[s.id]);
   })
-    .map(function (s) { return { serial: s.serial, status: s.status }; });
+    .map(function (s) { var o = { serial: s.serial, status: s.status }, b = imeiAll_().one[s.serial]; if (b) o.imei2 = b; return o; });
 }
 /** Find which product a scanned serial number belongs to (case-insensitive). In-stock units win over sold ones. */
 function serialFind_(p) {
-  var code = String(p.serial || '').trim().toLowerCase(); if (!code) return null;
+  var code = imeiResolve_(p.serial).toLowerCase(); if (!code) return null; // a scanned IMEI 2 finds its phone
   var hits = all_('SerialItems').filter(function (s) { return String(s.serial).trim().toLowerCase() === code; });
   if (!hits.length) return null;
   // The same serial can exist on different products; never guess which one is being sold.
@@ -1427,7 +1437,9 @@ function serialFind_(p) {
     return { ambiguous: true, serial: pool[0].serial, products: Object.keys(products).map(function (id) { return { product_id: id, name: names[id] ? names[id].name : '' }; }) };
   }
   var h = pool[pool.length - 1]; // Latest lifecycle when no in-stock copy remains.
-  return { product_id: h.product_id, serial: h.serial, status: h.status };
+  var out = { product_id: h.product_id, serial: h.serial, status: h.status }, two = imeiAll_().one[h.serial];
+  if (two) out.imei2 = two;
+  return out;
 }
 /** Numeric inventory columns retain four decimals; reject quantities that would be lost. */
 function inventoryQuantity_(value, label, allowZero) {
@@ -3743,7 +3755,7 @@ function databaseReset_(p, user) {
   var sm = settingsMap_();
   var settings = keepSettings ? Object.keys(sm).filter(function (k) {
     // Attendance, salary payments, VAT marks and warranty SMS records belong to the old data (hr_cfg, the rules, stays).
-    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|vat_|wsms_)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
+    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|vat_|wsms_|imei2_|imei_products$)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
   }).map(function (k) { return [k, sm[k]]; }) : [];
 
   wipeAll_(ss);
@@ -3765,7 +3777,7 @@ function databaseReset_(p, user) {
 var SECRET_KEYS = ['sms_api_key', 'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_redx_token'];
 function settingsGet_(p, user) {
   var m = Object.assign({}, settingsMap_());
-  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k.indexOf('imei2_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
   // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
   Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
@@ -3809,7 +3821,7 @@ function settingsSave_(p, user) {
     'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_pathao_store_id', 'courier_pathao_sandbox', 'courier_redx_token', 'courier_redx_sandbox',
     'sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_customer', 'sms_on_service_done', 'sms_due_template',
     'invoice_link_days', 'quote_link_days', 'sms_repair_done_numbers', 'sms_on_approval', 'sms_approval_template', 'sms_approval_numbers',
-    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode', 'sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template'];
+    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode', 'sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template', 'imei_on'];
   var vals = Object.assign({}, p.values || {});
   Object.keys(COURIERS).forEach(function (key) {
     var field = 'courier_rates_' + key;
@@ -3818,6 +3830,11 @@ function settingsSave_(p, user) {
     vals[field] = validateCourierRates_(vals[field]);
     allowed.push(field);
   });
+  if (vals.imei_on !== undefined) {
+    // Shop type: only the admin turns the mobile-phone (IMEI) boxes on or off.
+    if (user.role !== 'admin') fail_('Only an admin can change the shop type');
+    vals.imei_on = vals.imei_on === true || vals.imei_on === 'true' ? 'true' : '';
+  }
   if (vals.shop_logo !== undefined) {
     var logo = String(vals.shop_logo || '');
     // A small picture only (the app shrinks it before upload): it travels with every invoice and the sign-in screen.
@@ -4127,7 +4144,7 @@ function invoicePublic_(p) {
     items: d.items.map(function (i) { return pick(i, ['id', 'name', 'unit', 'qty', 'price', 'total', 'serials', 'warranty_type', 'warranty_days', 'warranty_expiry', 'returned_qty']); }),
     customer: d.customer ? pick(d.customer, ['name', 'phones', 'addresses', 'balance']) : null,
     returns: d.returns.map(function (r) { return pick(r, ['return_no', 'date', 'total', 'status']); }),
-    shop: shop, vat: d.vat,
+    shop: shop, vat: d.vat, imei2: d.imei2 || undefined,
     expires_at: link.expires_at, lifetime: String(link.expires_at).slice(0, 4) === '9999'
   };
 }
@@ -5072,6 +5089,112 @@ function serialOnOtherProduct_(productId, serial) {
   return pr ? pr.name : 'another product';
 }
 function isSerialProduct_(pr) { return !pr.service && pr.has_warranty && pr.warranty_type === 'serial'; }
+
+/* ---- IMEI (Settings → Shop → Shop type → "Mobile phone shop — use IMEI", setting imei_on) ----
+ * A phone is a serial product whose serial number is its IMEI 1, so stock, sales, returns, exchanges and claims
+ * work exactly as for any serial. The products set to "IMEI (mobile)" are listed in Settings 'imei_products', and
+ * each phone's IMEI 2 is kept in Settings 'imei2_<product id>' = { IMEI 1: IMEI 2 }. Either IMEI finds the phone.
+ * Turning imei_on off later keeps every IMEI already saved; only new products can no longer be set to IMEI. */
+function imeiOn_() { return getSetting_('imei_on', '') === 'true'; }
+function imeiProductIds_() {
+  var out = {}, list = jsonSetting_('imei_products', []);
+  (Array.isArray(list) ? list : []).forEach(function (id) { out[String(id)] = 1; });
+  return out;
+}
+function isImeiProduct_(pr) { return !!pr && isSerialProduct_(pr) && !!imeiProductIds_()[pr.id]; }
+function setImeiProduct_(id, on) {
+  var ids = imeiProductIds_(), had = !!ids[id];
+  if (had === !!on) return;
+  if (on) ids[id] = 1; else delete ids[id];
+  setSetting_('imei_products', JSON.stringify(Object.keys(ids)));
+}
+/** 15 digits whose last digit is the Luhn check digit (a single typing mistake never passes). */
+function imeiValid_(v) {
+  var s = String(v || ''); if (!/^\d{15}$/.test(s)) return false;
+  var t = 0; for (var i = 0; i < 15; i++) { var d = Number(s[i]); if (i % 2) { d *= 2; if (d > 9) d -= 9; } t += d; }
+  return t % 10 === 0;
+}
+/** Every saved pair: one = { IMEI 1: IMEI 2 }, two = { IMEI 2: IMEI 1 }. */
+function imeiAll_() {
+  if (_mem.__imei) return _mem.__imei;
+  var one = {}, two = {}, m = settingsMap_();
+  Object.keys(m).forEach(function (k) {
+    if (k.indexOf('imei2_') !== 0) return;
+    var x = {}; try { x = JSON.parse(m[k] || '{}') || {}; } catch (e) {}
+    Object.keys(x).forEach(function (a) { if (x[a]) { one[a] = x[a]; two[x[a]] = a; } });
+  });
+  return (_mem.__imei = { one: one, two: two });
+}
+/** A scanned or typed IMEI 2 becomes the phone's IMEI 1 (its serial number); anything else is returned as given. */
+function imeiResolve_(code) { var c = String(code || '').trim(); return imeiAll_().two[c] || c; }
+/** { IMEI 1: IMEI 2 } for the serials given (only those that have an IMEI 2). */
+function imeiPairs_(serials) {
+  var one = imeiAll_().one, out = {};
+  (serials || []).forEach(function (s) { s = String(s || '').trim(); if (one[s]) out[s] = one[s]; });
+  return out;
+}
+/** A serial number still in use somewhere (anything but a cancelled purchase or a unit sent back to the supplier). */
+function serialLive_(code) {
+  var k = String(code || '').trim().toLowerCase();
+  return all_('SerialItems').some(function (s) { return s.status !== 'cancelled' && s.status !== 'returned_supplier' && String(s.serial).trim().toLowerCase() === k; });
+}
+/** Save the IMEI 2 of the phones of one product (an empty IMEI 2 removes it). Any older pair that used the same IMEI 2
+ *  for another phone no longer in use is dropped, so either IMEI always finds one phone. */
+function imeiSave_(productId, pairs) {
+  var keys = Object.keys(pairs || {}); if (!keys.length) return;
+  var m = settingsMap_(), taken = {};
+  keys.forEach(function (a) { if (pairs[a]) taken[pairs[a]] = a; });
+  Object.keys(m).forEach(function (k) {
+    if (k.indexOf('imei2_') !== 0 || k === 'imei2_' + productId) return;
+    var x = {}; try { x = JSON.parse(m[k] || '{}') || {}; } catch (e) { return; }
+    var changed = false;
+    Object.keys(x).forEach(function (a) { if ((taken[x[a]] && taken[x[a]] !== a) || pairs.hasOwnProperty(a)) { delete x[a]; changed = true; } });
+    if (changed) setSetting_(k, JSON.stringify(x));
+  });
+  var own = jsonSetting_('imei2_' + productId, {});
+  Object.keys(own).forEach(function (a) { if (taken[own[a]] && taken[own[a]] !== a) delete own[a]; });
+  keys.forEach(function (a) { if (pairs[a]) own[a] = pairs[a]; else delete own[a]; });
+  setSetting_('imei2_' + productId, JSON.stringify(own));
+  delete _mem.__imei;
+}
+/** Make Purchase checks typed IMEIs as they are entered: which are already a phone in the shop (IMEI 1 or IMEI 2). */
+function imeiCheck_(p) {
+  var list = (Array.isArray(p.imeis) ? p.imeis : []).map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 2000);
+  var want = {}; list.forEach(function (x) { want[x] = 1; });
+  var used = {}, names = indexBy_(all_('Products')), all = imeiAll_(), live = {};
+  all_('SerialItems').forEach(function (sn) {
+    if (sn.status === 'cancelled' || sn.status === 'returned_supplier') return;
+    var k = String(sn.serial).trim(), pr = names[sn.product_id], label = pr ? pr.name : 'another product';
+    live[k] = label;
+    if (want[k]) used[k] = label;
+  });
+  Object.keys(want).forEach(function (x) { var a = all.two[x]; if (a && live[a] && !used[x]) used[x] = live[a] + ' (IMEI 2 of ' + a + ')'; });
+  return { used: used };
+}
+/** Purchase of an IMEI phone: every IMEI 1 (the serial) and IMEI 2 is a real IMEI, none is entered twice, and none
+ *  belongs to another phone in the shop. it.imei2 = { IMEI 1: IMEI 2 } (IMEI 2 may be empty for a single-SIM phone). */
+function imeiCheckLine_(pr, sers, given, seen) {
+  var all = imeiAll_(), pairs = {}, map = given && typeof given === 'object' && !Array.isArray(given) ? given : {};
+  sers.forEach(function (a) {
+    if (!imeiValid_(a)) fail_('IMEI ' + a + ' of ' + pr.name + ' is not a valid IMEI (15 digits; check for a typing mistake)');
+    // Not sent (an older screen, or an edit that left the phone as it was): keep the IMEI 2 already saved for it.
+    var b = String(map.hasOwnProperty(a) ? (map[a] == null ? '' : map[a]) : all.one[a] || '').trim();
+    if (all.two[a] && all.two[a] !== a && serialLive_(all.two[a])) fail_('IMEI ' + a + ' is already the IMEI 2 of another phone in the shop (' + all.two[a] + ')');
+    if (seen['imei|' + a]) fail_('IMEI ' + a + ' is entered twice in this purchase');
+    seen['imei|' + a] = 1;
+    if (b) {
+      if (!imeiValid_(b)) fail_('IMEI 2 ' + b + ' of ' + pr.name + ' is not a valid IMEI (15 digits; check for a typing mistake)');
+      if (b === a) fail_('IMEI 1 and IMEI 2 of a phone cannot be the same (' + a + ')');
+      if (seen['imei|' + b]) fail_('IMEI ' + b + ' is entered twice in this purchase');
+      seen['imei|' + b] = 1;
+      if (serialLive_(b)) fail_('IMEI ' + b + ' is already in the shop as the IMEI 1 of another phone');
+      var owner = all.two[b];
+      if (owner && owner !== a && serialLive_(owner)) fail_('IMEI ' + b + ' is already the IMEI 2 of another phone in the shop (' + owner + ')');
+    }
+    pairs[a] = b;
+  });
+  return pairs;
+}
 /**
  * Serial-tracked products: the product's cost is the average of the purchase costs of the units now in stock.
  * Each unit still sells at its own cost (profit stays exact); this keeps the shown cost and stock value right
@@ -5168,7 +5291,7 @@ function purchaseCreate_(p, user, keep) {
     var newWhole = it.wholesale_price === '' || it.wholesale_price == null ? null : num_(it.wholesale_price);
     if (newSale < 0 || (newWhole !== null && newWhole < 0)) fail_('Invalid selling price for ' + pr.name);
     if (newSale <= 0 && !(pr.sale_price > 0)) fail_('Set the retail price for ' + pr.name + ' — it has no selling price yet');
-    var sers = [];
+    var sers = [], imeiPairs = null;
     if (isSerialProduct_(pr)) {
       if (qty % 1 !== 0) fail_('Quantity for ' + pr.name + ' must be a whole number');
       sers = splitSerials_(it.serials);
@@ -5184,9 +5307,10 @@ function purchaseCreate_(p, user, keep) {
         if (seen[anyKey] && seen[anyKey] !== pr.id) fail_('Serial ' + s + ' is entered for two different products in this purchase');
         seen[anyKey] = pr.id;
       });
+      if (isImeiProduct_(pr)) imeiPairs = imeiCheckLine_(pr, sers, it.imei2, seen);
     } else if (!isDecimalUnit_(pr.unit) && qty % 1 !== 0) fail_('Quantity for ' + pr.name + ' must be a whole number');
     var total = round_(qty * cost);
-    lines.push({ pr: pr, qty: qty, cost: cost, total: total, serials: sers, sale: newSale, whole: newWhole, supplierExpiry: supplierWarrantyDate_(it.supplier_warranty_expiry) });
+    lines.push({ pr: pr, qty: qty, cost: cost, total: total, serials: sers, imei: imeiPairs, sale: newSale, whole: newWhole, supplierExpiry: supplierWarrantyDate_(it.supplier_warranty_expiry) });
     subtotal += total;
   });
 
@@ -5264,6 +5388,7 @@ function purchaseCreate_(p, user, keep) {
     if (!l.serials.length) events.push({ serial: '', product_id: pr.id, product_name: pr.name, event: 'purchase', ref_type: 'purchase', ref_id: pur.id, ref_no: inv, party: pur.supplier_name, qty: l.qty, amount: l.total, note: 'Stock received' });
   });
   insertMany_('SerialItems', newSerials).forEach(function (s) { serialIndex_()[s.product_id + '|' + s.serial] = s; });
+  lines.forEach(function (l) { if (l.imei) imeiSave_(l.pr.id, l.imei); });
   pays.forEach(function (x) { acctTxn_(x.account_id, 'out', x.amount, 'purchase', pur.id, 'Purchase ' + inv, user, date); });
   if (supplier) insert_('SupplierLedger', { date: date, supplier_id: supplier.id, type: 'purchase', ref_id: pur.id, ref_no: inv, debit: paid, credit: total, note: 'Purchase ' + inv + (supInv ? ' · Supplier invoice ' + supInv : ''), voided: false });
   evBatch_(user, events);
@@ -5395,7 +5520,8 @@ function purchaseDetail_(p) {
     }),
     supplier: pur.supplier_id ? all_('Suppliers').filter(function (s) { return s.id === pur.supplier_id; })[0] || null : null,
     returns: returns,
-    rebates: rebateRows_().filter(function (r) { return r.purchase_id === pur.id; })
+    rebates: rebateRows_().filter(function (r) { return r.purchase_id === pur.id; }),
+    imei2: imeiPairs_([].concat.apply([], items.map(function (i) { return parseList_(i.serials); })))
   };
 }
 /** Full details of several purchases at once (for exporting / printing the selected invoices). */
@@ -5588,6 +5714,8 @@ function saleDetail_(p, user) {
   });
   s = Object.assign({}, s, { due_now: saleOpenDues_()[s.id] || 0 }); // copy: rows come from the shared per-request cache
   var out = { sale: s, items: itemsOut, customer: customer, returns: returns, vat: saleVat_(s) };
+  var sold = []; items.forEach(function (i) { if (i.serials) sold = sold.concat(parseList_(i.serials)); });
+  var pairs = sold.length ? imeiPairs_(sold) : {}; if (Object.keys(pairs).length) out.imei2 = pairs; // IMEI 2 of the phones on this invoice
   if (customer) { out.customer = Object.assign({}, customer); out.customer.balance = customerBalances_()[customer.id] || 0; }
   if (!user || !can_(user, 'cost')) out = stripCost_(out, user || { role: 'sales' });
   return out;
@@ -6843,7 +6971,7 @@ function claimMatchesLine_(c, sale, si, serial) {
   return !ref || ref.sale_item_id === si.id;
 }
 function warrantyLookup_(p) {
-  var q = String(p.q || '').trim(); if (!q) fail_('Enter a serial number or invoice number');
+  var q = imeiResolve_(p.q); if (!q) fail_('Enter a serial number or invoice number');
   var today = today_(), sales = indexBy_(all_('Sales')), out = [];
   var claims = all_('WarrantyClaims');
   function build(si, sale, serial) {
@@ -6852,7 +6980,7 @@ function warrantyLookup_(p) {
     out.push({
       sale_id: sale.id, sale_item_id: si.id, invoice_no: sale.invoice_no, sale_date: sale.date, customer_id: sale.customer_id, customer_name: sale.customer_name,
       product_id: si.product_id, product_name: si.name, serial: serial || '', warranty_type: si.warranty_type, warranty_days: si.warranty_days,
-      expiry: exp, in_warranty: !!exp && left >= 0, days_left: left, lifetime: warrantyLifetime_(si.warranty_days, exp), sale_status: sale.status,
+      expiry: exp, in_warranty: !!exp && left >= 0, days_left: left, lifetime: warrantyLifetime_(si.warranty_days, exp), sale_status: sale.status, imei2: serial ? imeiAll_().one[serial] || '' : '',
       claims: claims.filter(function (c) { return claimMatchesLine_(c, sale, si, serial); }).map(function (c) { return { id: c.id, claim_no: c.claim_no, status: c.status, date: c.date }; })
     });
   }
@@ -6901,7 +7029,8 @@ function claimCreate_(p, user) {
     issue: p.issue || '', expiry: si.warranty_expiry, in_warranty: inW, status: 'Pending', vendor: '', log: log, delivered_date: '', updated_at: now_()
   });
   evBatch_(user, [{ serial: serial, product_id: si.product_id, product_name: si.name, event: 'warranty_in', ref_type: 'claim', ref_id: c.id, ref_no: no, party: sale.customer_name, qty: 1, amount: 0, note: p.issue || 'Warranty claim received' }]);
-  return c;
+  var two = serial ? imeiAll_().one[serial] : '';
+  return two ? Object.assign({}, c, { imei2: two }) : c; // a phone: its IMEI 2 prints on the receiving slip
 }
 function claimUpdate_(p, user) {
   var c = all_('WarrantyClaims').filter(function (x) { return x.id === p.id; })[0]; if (!c) fail_('Claim not found');
@@ -7008,7 +7137,7 @@ function claimRestock_(p, user) {
   return r;
 }
 function claimsList_(p, user, allRows) {
-  var q = String(p.q || '').toLowerCase();
+  var one = imeiAll_().one, q = imeiResolve_(p.q).toLowerCase();
   return all_('WarrantyClaims').filter(function (c) {
     // Claims carry no branch of their own: staff fixed to a branch see the claims on that branch's invoices.
     if (c.sale_id && !branchSees_('Sales', c.sale_id)) return false;
@@ -7017,7 +7146,7 @@ function claimsList_(p, user, allRows) {
     else if (p.status && c.status !== p.status) return false;
     return !q || (c.claim_no + ' ' + c.serial + ' ' + c.invoice_no + ' ' + c.product_name + ' ' + c.customer_name + ' ' + c.phone).toLowerCase().indexOf(q) >= 0;
   }).sort(function (a, b) { return b._row - a._row; }).map(function (c) { var o = Object.assign({}, c); delete o._row; try { o.log = JSON.parse(c.log || '[]'); } catch (e) { o.log = []; } return o; })
-    .map(claimSupplier_());
+    .map(claimSupplier_()).map(function (o) { if (o.serial && one[o.serial]) o.imei2 = one[o.serial]; return o; });
 }
 /** Supplier RMA: who sold us the unit (the purchase of that serial, else the last purchase of the product) and when it went to the vendor. */
 function claimSupplier_() {
@@ -7049,6 +7178,7 @@ function itemHistory_(p, user) {
     p = { q: picked.name, exact_product: picked.id };
   }
   var q = String(p.q || '').trim(); if (!q) fail_('Enter a serial number, barcode or invoice number');
+  if (!p.exact_product) q = imeiResolve_(q); // IMEI 2 of a phone → its IMEI 1 (the serial number)
   var ql = q.toLowerCase(), events = all_('ItemEvents'), res = { query: q, kind: 'none', summary: null, items: [], timeline: [], claims: [], returns: [], cards: null };
   var pmap = indexBy_(all_('Products')), sales = indexBy_(all_('Sales')), purs = indexBy_(all_('Purchases').filter(function(d){return branchSees_('Purchases',d.id);}));
   var returnsById = indexBy_(all_('SalesReturns')), claimsById = indexBy_(all_('WarrantyClaims')), fixed = branchFixed_(user);
@@ -7084,7 +7214,7 @@ function itemHistory_(p, user) {
     var exp = si ? si.warranty_expiry : '';
     var visibleSale = ownSale(sale) ? sale : null;
     res.summary = {
-      serial: rec.serial, product: pr.name || '', status: rec.status, purchase_invoice: pur ? pur.invoice_no : '', supplier: pur ? pur.supplier_name : '',
+      serial: rec.serial, imei2: imeiAll_().one[rec.serial] || '', product: pr.name || '', status: rec.status, purchase_invoice: pur ? pur.invoice_no : '', supplier: pur ? pur.supplier_name : '',
       purchase_date: inDate, cost: can_(user, 'cost') && (!fixed || pur) ? rec.cost : undefined, sale_invoice: visibleSale ? visibleSale.invoice_no : '', customer: visibleSale ? visibleSale.customer_name : '',
       sale_date: visibleSale ? visibleSale.date : '', sale_price: visibleSale && si ? si.price : undefined, warranty_expiry: exp, in_warranty: !!exp && exp >= today_(), days_left: exp ? daysBetween_(today_(), exp) : null, lifetime: !!exp && warrantyLifetime_(si && si.warranty_days, exp),
       days_in_inventory: inDate ? daysBetween_(inDate, outDate) : null
@@ -9391,6 +9521,7 @@ var ROUTES = {
   'product.barcodes': r_('products', productBarcodes_, true),
   'serials.list':     r_(null, serialsList_),
   'serials.find':     r_(null, serialFind_),
+  'imei.check':       r_('purchase', imeiCheck_),
   'product.history':  r_(null, function (p, u) { if (!can_(u, 'pos') && !can_(u, 'purchase')) fail_('Permission denied'); return productHistory_(p, u); }),
   'sale.promise':     r_('pos', salePromise_, true),
   'customer.promise': r_('customers', customerPromise_, true),

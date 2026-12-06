@@ -10,8 +10,9 @@ eq(pricing.quotationTotals([{qty:1,price:100}],25).total,75);eq(pricing.quotatio
 eq(pricing.quotationTotals([{qty:1,price:-100}],0).valid,false);
 const printed=[];const exportMocks={esc:x=>String(x??''),shopContacts:()=>'',printHtml:html=>printed.push(html)};
 const qrMock={qrSvg:()=>'<svg></svg>',invoiceQr:()=>'',logoImg:()=>''};
-const docs=load('lib/salesDocs.js',{'./vat':{invoiceVat:()=>null},'./qr':qrMock,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./pdfPages':{pdfPages:()=>{}}});
-const receipt=load('lib/receipt.js',{'./vat':{invoiceVat:()=>null},'./qr':qrMock,'./quotationTotals':pricing,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./salesDocs':docs,'./partyDocs':{printParties:()=>{}}});
+const imei=load('lib/imei.js',{'./store':{useStore:store}});
+const docs=load('lib/salesDocs.js',{'./imei':imei,'./vat':{invoiceVat:()=>null},'./qr':qrMock,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./pdfPages':{pdfPages:()=>{}}});
+const receipt=load('lib/receipt.js',{'./imei':imei,'./vat':{invoiceVat:()=>null},'./qr':qrMock,'./quotationTotals':pricing,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./salesDocs':docs,'./partyDocs':{printParties:()=>{}}});
 assert.throws(()=>receipt.printQuotation({lines:[{name:'Part',qty:1,price:100}],discount:150}),/Discount/);checks++;eq(printed.length,0);
 receipt.printQuotation({lines:[{name:'Part',qty:1,price:100}],discount:25});assert(printed[0].includes('Tk 75'));checks++;
 // A public document uses its own shop/template and live amounts, without replacing frozen staff fields.
@@ -36,7 +37,7 @@ for (const invoice_template of ['classic','modern','minimal']) {
 }
 // Public view displays current Paid now, while original payment-account rows are labeled At sale.
 let index=0;const hooks={...React,useState:()=>[index++===0?detail:'',()=>{}],useEffect:()=>{}};
-const Public=load('pages/PublicInvoice.jsx',{'react':hooks,'../lib/api':{},'../lib/store':{},'../lib/format':format}).default;
+const Public=load('pages/PublicInvoice.jsx',{'react':hooks,'../lib/api':{},'../lib/store':{},'../lib/format':format,'../lib/imei':imei}).default;
 html=renderToStaticMarkup(React.createElement(Public,{token:'fixture'}));assert.match(html,/<span>Paid now<\/span><span>500/);assert.match(html,/At sale/);checks+=2;
 // Complete purchase exports use bounded batches and reject incomplete server replies.
 (async()=>{const ids=Array.from({length:501},(_,i)=>'id-'+i),batches=[];const batch=load('lib/purchaseDetails.js',{'./api':{api:async(action,payload)=>{eq(action,'purchases.details');batches.push(payload.ids);return payload.ids.map(id=>({purchase:{id}}));}}});eq((await batch.purchaseDetails(ids)).map(d=>d.purchase.id),ids);eq(batches.map(b=>b.length),[200,200,101]);

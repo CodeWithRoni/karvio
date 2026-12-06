@@ -158,7 +158,8 @@ function ProductInfo({ p, serials, onSerial }) {
       <div className="hc-tags">{p.brand && <Badge tone="info">{p.brand}</Badge>}{p.group && <Badge>{p.group}{p.category ? ` › ${p.category}` : ''}</Badge>}{p.service && <Badge tone="violet">Service</Badge>}{!p.active && <Badge tone="bad">hidden</Badge>}</div>
       {sn && (
         <div className="hc-serial">
-          <div><span>Serial</span><b className="hc-sn">{sn.serial}</b> <Badge tone={statusTone(sn.status)}>{String(sn.status).replace('_', ' ')}</Badge></div>
+          <div><span>{sn.imei2 ? 'IMEI 1' : 'Serial'}</span><b className="hc-sn">{sn.serial}</b> <Badge tone={statusTone(sn.status)}>{String(sn.status).replace('_', ' ')}</Badge></div>
+          {sn.imei2 && <div><span>IMEI 2</span><b className="hc-sn">{sn.imei2}</b></div>}
           {sn.warranty_expiry ? <div><span>Warranty</span><b>{sn.lifetime || isLifetimeDate(sn.warranty_expiry) ? <Badge tone="ok">Lifetime</Badge> : <><Badge tone={sn.in_warranty ? 'ok' : 'bad'}>{sn.in_warranty ? `${sn.days_left} days left` : 'Expired'}</Badge> till {fdate(sn.warranty_expiry)}</>}</b></div> : null}
           <div><span>Days in stock</span><b>{sn.days_in_inventory}</b></div>
         </div>

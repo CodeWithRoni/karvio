@@ -14,6 +14,8 @@ import { useApi, PageHead, DateRange, Badge, statusTone, Modal, Btn, ClearFilter
 import { ProductSearch, PaymentSplit, cleanPays, defaultPay, ReverseDialog } from '../components/widgets';
 import { excelPurchases, pdfPurchases, printPurchases } from '../lib/purchaseDocs';
 import DateInput from '../components/DateInput';
+import ImeiBox, { imeiCounts, phoneProblems, useImeiUsed } from '../components/ImeiBox';
+import { isImei, serialsText } from '../lib/imei';
 
 /** Purchase, Purchase Return and Make Purchase — three pages in the menu; mode says which one this is. */
 const PURCHASE_PAGES = {
@@ -137,7 +139,7 @@ function NewPurchase({ onDone }) {
   const [lines, setLines] = useState(() => (po ? po.items.filter((i) => products.some((p) => p.id === i.product_id)).map((i) => {
     const p = products.find((x) => x.id === i.product_id);
     const serial = !p.service && p.has_warranty && p.warranty_type === 'serial';
-    return { product_id: p.id, qty: serial ? 0 : i.qty, cost: Number(i.cost) > 0 ? i.cost : (p.cost_price || ''), costTyped: Number(i.cost) > 0, sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [] };
+    return { product_id: p.id, qty: serial ? 0 : i.qty, cost: Number(i.cost) > 0 ? i.cost : (p.cost_price || ''), costTyped: Number(i.cost) > 0, sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [], ...(isImei(p) ? { phones: [] } : {}) };
   }) : []));
   const [openId, setOpenId] = useState(''); // the line whose serial box is expanded
   const [discount, setDiscount] = useState('');
@@ -192,9 +194,9 @@ function NewPurchase({ onDone }) {
 
   const add = (p) => {
     if (lines.some((l) => l.product_id === p.id)) { setOpenId(p.id); return; }
-    setLines([...lines, { product_id: p.id, qty: isSerial(p) ? 0 : 1, cost: p.cost_price || '', sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [] }]);
+    setLines([...lines, { product_id: p.id, qty: isSerial(p) ? 0 : 1, cost: p.cost_price || '', sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [], ...(isImei(p) ? { phones: [] } : {}) }]);
     loadLastBuy(p.id);
-    setOpenId(isSerial(p) ? p.id : '');
+    setOpenId(isSerial(p) && !isImei(p) ? p.id : ''); // a phone's IMEI box is always open
   };
   const upd = (id, patch) => setLines((ls) => ls.map((l) => (l.product_id === id ? { ...l, ...patch } : l)));
   const remove = (id) => { setLines((ls) => ls.filter((l) => l.product_id !== id)); if (openId === id) setOpenId(''); };
@@ -212,6 +214,12 @@ function NewPurchase({ onDone }) {
     if (fresh.length) setLines((ls) => ls.map((l) => (l.product_id === id ? { ...l, serials: [...l.serials, ...fresh], qty: l.serials.length + fresh.length } : l)));
     return fresh.length === list.length;
   };
+  // Phones ("IMEI (mobile)"): the IMEI box keeps { a: IMEI 1, b: IMEI 2 } per phone; IMEI 1 is the serial number.
+  const setPhones = (id, phones) => upd(id, { phones, serials: phones.map((x) => x.a.trim()).filter(Boolean), qty: phones.length });
+  const phoneLines = lines.filter((l) => l.phones);
+  const imeiCount = imeiCounts(phoneLines.map((l) => l.phones));
+  const imeiUsed = useImeiUsed([...imeiCount.keys()]);
+  const imeiBad = phoneLines.reduce((n, l, li) => n + phoneProblems(l.phones, imeiCount, imeiUsed, undefined, li), 0);
   const dropSerial = (id, sn) => setLines((ls) => ls.map((l) => (l.product_id === id ? { ...l, serials: l.serials.filter((x) => x !== sn), qty: l.serials.length - 1 } : l)));
 
   const pricing = purchasePricing(lines, discount);
@@ -240,9 +248,10 @@ function NewPurchase({ onDone }) {
     if (firstBad) {
       const p = pmap[firstBad.product_id], b = bad(firstBad);
       if (b.cost) return toast(`Enter a positive unit cost for ${p.name}, with at most 4 decimal places (minimum 0.0001).`, 'err');
-      if (isSerial(p) && b.qty) setOpenId(p.id);
-      return toast(b.qty ? (isSerial(p) ? `Scan the serial numbers for ${p.name}` : `Enter the quantity for ${p.name}`) : `Enter the unit cost and retail price for ${p.name}`, 'err');
+      if (isSerial(p) && !isImei(p) && b.qty) setOpenId(p.id);
+      return toast(b.qty ? (isImei(p) ? `Add the IMEIs of every ${p.name}` : isSerial(p) ? `Scan the serial numbers for ${p.name}` : `Enter the quantity for ${p.name}`) : `Enter the unit cost and retail price for ${p.name}`, 'err');
     }
+    if (imeiBad) return toast(`Fix ${imeiBad} IMEI problem${imeiBad === 1 ? '' : 's'} first (shown in red)`, 'err');
     if (!pricing.valid) return toast(pricing.error, 'err');
     if (paid > total + 0.004) return toast(`Paid (${money(paid, false)}) is more than the purchase total (${money(total, false)})`, 'err');
     if (payPrevious && canPayPrevious && prev > 0.004) {
@@ -252,7 +261,7 @@ function NewPurchase({ onDone }) {
     const payload = {
       ...(previousPaid > 0 ? {previous_due_payments: previousPayments, expected_previous_due: prev} : {}),
       supplier_id: supplier, date, discount: Number(discount) || 0, note, supplier_invoice: supInv.trim(), payments: cleanPays(pays), ...(po ? { po_id: po.id } : {}),
-      items: lines.map((l) => ({ product_id: l.product_id, qty: Number(l.qty), cost: Number(l.cost), sale_price: l.sale === '' ? '' : Number(l.sale), wholesale_price: l.whole === '' ? '' : Number(l.whole), serials: l.serials.join('\n'), supplier_warranty_expiry:l.supplier_warranty_expiry || '' }))
+      items: lines.map((l) => ({ product_id: l.product_id, qty: Number(l.qty), cost: Number(l.cost), sale_price: l.sale === '' ? '' : Number(l.sale), wholesale_price: l.whole === '' ? '' : Number(l.whole), serials: l.serials.join('\n'), ...(l.phones ? { imei2: Object.fromEntries(l.phones.map((x) => [x.a.trim(), x.b.trim()])) } : {}), supplier_warranty_expiry:l.supplier_warranty_expiry || '' }))
     };
     saving.current = true;
     try {
@@ -292,10 +301,10 @@ function NewPurchase({ onDone }) {
         <div className="dt"><div className="dt-scroll"><table className="pur-table" ref={tableRef}>
           <thead><tr><th>Product</th><th style={{ width: 90 }} className="r">Qty</th><th style={{ width: 110 }} className="r">Unit cost <span className="req">*</span></th><th style={{ width: 110 }} className="r">Retail price <span className="req">*</span></th><th style={{ width: 110 }} className="r">Wholesale</th><th className="r" style={{ width: 100 }}>Amount</th><th style={{ width: 34 }} /></tr></thead>
           {lines.map((l, lineIndex) => {
-            const p = pmap[l.product_id], b = bad(l), serial = isSerial(p), open = serial && openId === l.product_id;
+            const p = pmap[l.product_id], b = bad(l), serial = isSerial(p), phone = !!l.phones, open = serial && !phone && openId === l.product_id;
             return (
               <tbody key={l.product_id} data-line={l.product_id} className={`pur-line ${open ? 'open' : ''}`}>
-                <tr onClick={() => serial && setOpenId(l.product_id)} className={serial ? 'clickable' : ''}>
+                <tr onClick={() => serial && !phone && setOpenId(l.product_id)} className={serial && !phone ? 'clickable' : ''}>
                   <td className="pur-product"><b className="pur-product-name">{p?.name}</b>
                     {(() => {
                       const lp = lastBuy[l.product_id];
@@ -319,11 +328,12 @@ function NewPurchase({ onDone }) {
                       </div>;
                     })()}
                     <div className="muted" style={{ fontSize: 12 }}>in stock {fqty(p?.stock, p?.unit)} · per {p?.unit}
-                      {serial && !open && <> · <span className={l.serials.length ? 'sn-count' : 'sn-count bad'}>{l.serials.length ? `${l.serials.length} serial${l.serials.length === 1 ? '' : 's'} — click to edit` : 'serials missing'}</span></>}
+                      {phone && <> · <span className="imei-tag">IMEI (mobile)</span></>}
+                      {serial && !phone && !open && <> · <span className={l.serials.length ? 'sn-count' : 'sn-count bad'}>{l.serials.length ? `${l.serials.length} serial${l.serials.length === 1 ? '' : 's'} — click to edit` : 'serials missing'}</span></>}
                     </div>
                     <details className="supplier-warranty-input" onClick={e=>e.stopPropagation()}><summary>Supplier warranty {l.supplier_warranty_expiry ? `· ${supDate(l.supplier_warranty_expiry)}` : '(optional)'}</summary><label>Expiry date<SupplierExpiry label={`Supplier warranty expiry for ${p?.name}`} value={l.supplier_warranty_expiry || ''} onChange={v=>upd(l.product_id,{supplier_warranty_expiry:v})}/></label><small className="muted">Use the supplier's actual expiry. Leave blank if not known.</small></details>
                   </td>
-                  <td data-label="Qty"><input type="number" min="0" step={isDecimalUnit(p?.unit) ? 'any' : 1} value={l.qty} readOnly={serial} title={serial ? 'Counted from the serial numbers' : undefined}
+                  <td data-label="Qty"><input type="number" min="0" step={isDecimalUnit(p?.unit) ? 'any' : 1} value={l.qty} readOnly={serial} title={phone ? 'Counted from the IMEI rows' : serial ? 'Counted from the serial numbers' : undefined}
                     className={`${serial ? 'readonly-qty' : ''} ${tried && b.qty ? 'invalid' : ''}`} onChange={(e) => upd(l.product_id, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${p?.name}`} /></td>
                   <td data-label="Unit cost"><input type="number" min="0" step="any" value={l.cost} onChange={(e) => upd(l.product_id, { cost: e.target.value, costTyped: true })} aria-label={`Unit cost for ${p?.name}`} className={tried && b.cost ? 'invalid' : ''} />
                     {(() => {
@@ -342,6 +352,11 @@ function NewPurchase({ onDone }) {
                   <td className="r num" data-label="Amount">{money((Number(l.qty) || 0) * (Number(l.cost) || 0), false)}</td>
                   <td className="pur-remove"><button type="button" className="x" onClick={(e) => { e.stopPropagation(); remove(l.product_id); }} aria-label={`Remove ${p?.name}`}>×</button></td>
                 </tr>
+                {phone && (
+                  <tr className="imei-tr"><td colSpan={7}>
+                    <ImeiBox name={p?.name} phones={l.phones} onChange={(v) => setPhones(l.product_id, v)} counts={imeiCount} used={imeiUsed} li={phoneLines.indexOf(l)} autoFocus />
+                  </td></tr>
+                )}
                 {open && (
                   <tr className="sn-row"><td colSpan={7}>
                     <div className="sn-box">
@@ -417,7 +432,8 @@ function NewPurchase({ onDone }) {
         <Field label="Supplier invoice no." wide hint="The number printed on the supplier's bill — search for it later in Purchases or Advanced search."><input value={supInv} maxLength={60} onChange={(e) => setSupInv(e.target.value)} placeholder="e.g. INV-2026-0457" /></Field>
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to remember about this purchase" /></Field>
         {confirmDlg}
-        <Btn kind="primary" size="lg" style={{ width: '100%', marginTop: 14 }} busy={busy} disabled={!lines.length} onClick={save}>Save purchase</Btn>
+        {imeiBad > 0 && <p className="imei-warn" role="alert">{imeiBad} IMEI problem{imeiBad === 1 ? '' : 's'} — fix the red boxes before saving.</p>}
+        <Btn kind="primary" size="lg" style={{ width: '100%', marginTop: 14 }} busy={busy} disabled={!lines.length || imeiBad > 0} onClick={save}>{imeiBad ? `Save purchase — fix ${imeiBad} IMEI${imeiBad === 1 ? '' : 's'} first` : 'Save purchase'}</Btn>
       </div>
     </div>
   );
@@ -469,8 +485,8 @@ export function PurchaseDetail({ id, onClose, onChanged }) {
                 </tr>
                 {serials.length > 0 && (
                   <tr className="pd-sn-row"><td colSpan={5}>
-                    <div className="pd-sn-head"><b>Serial numbers</b><span className="muted">{serials.length}</span></div>
-                    <div className="pd-sn" tabIndex={0} role="group" aria-label={`Serial numbers of ${i.name}`}>{serials.map((x) => <span key={x} className="sn-chip ro">{x}</span>)}</div>
+                    <div className="pd-sn-head"><b>{serials.some((x) => data.imei2?.[x]) ? 'IMEI 1 / IMEI 2' : 'Serial numbers'}</b><span className="muted">{serials.length}</span></div>
+                    <div className="pd-sn" tabIndex={0} role="group" aria-label={`Serial numbers of ${i.name}`}>{serials.map((x) => <span key={x} className="sn-chip ro">{serialsText([x], data.imei2)}</span>)}</div>
                   </td></tr>
                 )}
               </Fragment>
@@ -496,7 +512,11 @@ function EditPurchase({ detail, onClose, onDone }) {
   const isSerial = (pr) => !!pr && !pr.service && pr.has_warranty && pr.warranty_type === 'serial';
   const [supplier, setSupplier] = useState(p.supplier_id || '');
   const [supInv, setSupInv] = useState(p.supplier_invoice || '');
-  const [lines, setLines] = useState(() => detail.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, qty: String(i.qty), cost: String(i.cost), serials: String(i.serials || '').replace(/\n/g, ','), serial: !!i.serials, expiry: i.supplier_warranty_expiry || '' })));
+  const pm = Object.fromEntries(products.map((x) => [x.id, x]));
+  // Phones ("IMEI (mobile)") are edited in the IMEI box: IMEI 1 + IMEI 2 per phone.
+  const [lines, setLines] = useState(() => detail.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, qty: String(i.qty), cost: String(i.cost), serials: String(i.serials || '').replace(/\n/g, ','), serial: !!i.serials, expiry: i.supplier_warranty_expiry || '',
+    ...(isImei(pm[i.product_id]) ? { phones: splitList(String(i.serials || '').replace(/\n/g, ',')).map((a) => ({ a, b: detail.imei2?.[a] || '' })) } : {}) })));
+  const [mine] = useState(() => new Set(lines.flatMap((l) => (l.phones || []).flatMap((x) => [x.a, x.b]).filter(Boolean)))); // this purchase's own phones are not "already in the shop"
   const [discount, setDiscount] = useState(String(p.discount || 0));
   const [pays, setPays] = useState(pays0);
   const [note, setNote] = useState(p.note || '');
@@ -506,16 +526,20 @@ function EditPurchase({ detail, onClose, onDone }) {
   const [confirmUI, ask] = useConfirm();
   const add = (pr) => {
     if (lines.some((l) => l.product_id === pr.id)) return setLines(lines.map((l) => (l.product_id === pr.id && !l.serial ? { ...l, qty: String(round2((Number(l.qty) || 0) + 1)) } : l)));
-    setLines([...lines, { product_id: pr.id, name: pr.name, unit: pr.unit, qty: '1', cost: String(pr.cost_price || ''), serials: '', serial: isSerial(pr), expiry: '' }]);
+    setLines([...lines, { product_id: pr.id, name: pr.name, unit: pr.unit, qty: '1', cost: String(pr.cost_price || ''), serials: '', serial: isSerial(pr), expiry: '', ...(isImei(pr) ? { phones: [] } : {}) }]);
   };
+  const phoneLines = lines.filter((l) => l.phones);
+  const imeiCount = imeiCounts(phoneLines.map((l) => l.phones));
+  const imeiUsed = useImeiUsed([...imeiCount.keys()]);
+  const imeiBad = phoneLines.reduce((n, l, li) => n + phoneProblems(l.phones, imeiCount, imeiUsed, mine, li), 0);
   const set = (i, patch) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const count = (l) => (l.serial ? splitList(l.serials).length : Number(l.qty) || 0);
+  const count = (l) => (l.phones ? l.phones.length : l.serial ? splitList(l.serials).length : Number(l.qty) || 0);
   const subtotal = round2(lines.reduce((t, l) => t + round2(count(l) * (Number(l.cost) || 0)), 0)); // each line rounded, as the server does
   const total = round2(subtotal - (Number(discount) || 0));
   const paid = round2(pays.reduce((t, x) => t + (Number(x.amount) || 0), 0));
   const due = round2(total - paid);
   const body = (dupOk) => ({ id: p.id, password, reason, supplier_id: supplier, supplier_invoice: supInv.trim(), discount: Number(discount) || 0, note, payments: cleanPays(pays), allow_duplicate_invoice: dupOk,
-    items: lines.map((l) => ({ product_id: l.product_id, qty: count(l), cost: Number(l.cost), sale_price: '', ...(l.serial ? { serials: l.serials } : {}), supplier_warranty_expiry: l.expiry || '' })) });
+    items: lines.map((l) => ({ product_id: l.product_id, qty: count(l), cost: Number(l.cost), sale_price: '', ...(l.phones ? { serials: l.phones.map((x) => x.a.trim()).join(','), imei2: Object.fromEntries(l.phones.map((x) => [x.a.trim(), x.b.trim()])) } : l.serial ? { serials: l.serials } : {}), supplier_warranty_expiry: l.expiry || '' })) });
   const save = async () => {
     try {
       const r = await api('purchase.edit', body(false));
@@ -528,7 +552,7 @@ function EditPurchase({ detail, onClose, onDone }) {
   };
   return (
     <Modal open size="lg" title={`Edit purchase ${p.invoice_no}`} onClose={onClose}
-      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={() => run(save)} disabled={!lines.length || !password || lines.some((line) => !(Number(line.cost) > 0)) || due < -0.004 || (!supplier && due > 0.004) || total < 0}>Save changes</Btn></>}>
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={() => run(save)} disabled={!lines.length || !password || imeiBad > 0 || lines.some((line) => !(Number(line.cost) > 0)) || due < -0.004 || (!supplier && due > 0.004) || total < 0}>Save changes</Btn></>}>
       <div className="form inv-edit">
         <p className="muted wide" style={{ margin: 0 }}>The purchase keeps its number ({p.invoice_no}), date ({fdate(p.date)}) and entry user ({p.user}). Stock, serials, payments and the supplier's due are corrected; the old version stays as {p.invoice_no}-E1 (cancelled) and in the activity log.</p>
         <Field label="Supplier"><select value={supplier} onChange={(e) => setSupplier(e.target.value)} aria-label="Supplier">
@@ -538,12 +562,14 @@ function EditPurchase({ detail, onClose, onDone }) {
         <div className="wide"><ProductSearch onPick={add} noServices placeholder="Add a product: search or scan" /></div>
         <table className="dc-hist wide"><thead><tr><th>Product</th><th className="r">Qty</th><th className="r">Unit cost</th><th className="r">Amount</th><th /></tr></thead>
           <tbody>{lines.map((l, i) => (
-            <tr key={l.product_id + i}><td>{l.name}{l.serial && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
+            <Fragment key={l.product_id + i}><tr><td>{l.name}{l.serial && !l.phones && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
               <label className="pe-exp"><span className="muted">Supplier warranty</span><SupplierExpiry value={l.expiry} onChange={(v) => set(i, { expiry: v })} label={`Supplier warranty expiry for ${l.name}`} /></label></td>
-              <td className="r">{l.serial ? count(l) : <input className="sc-in" type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
+              <td className="r">{l.serial || l.phones ? count(l) : <input className="sc-in" type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
               <td className="r"><input className="sc-in" type="number" min="0" step="any" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} onWheel={noWheel} aria-label={`Unit cost of ${l.name}`} /></td>
               <td className="r num">{money(count(l) * (Number(l.cost) || 0), false)}</td>
-              <td className="r"><Btn size="sm" kind="danger" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label={`Remove ${l.name}`}>×</Btn></td></tr>))}</tbody></table>
+              <td className="r"><Btn size="sm" kind="danger" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label={`Remove ${l.name}`}>×</Btn></td></tr>
+            {l.phones && <tr className="imei-tr"><td colSpan={5}><ImeiBox name={l.name} phones={l.phones} onChange={(v) => set(i, { phones: v })} counts={imeiCount} used={imeiUsed} ignore={mine} li={phoneLines.indexOf(l)} /></td></tr>}</Fragment>))}</tbody></table>
+        {imeiBad > 0 && <p className="wide imei-warn" role="alert">{imeiBad} IMEI problem{imeiBad === 1 ? '' : 's'} — fix the red boxes before saving.</p>}
         <Field label="Discount"><input type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} onWheel={noWheel} aria-label="Discount" /></Field>
         <Field label="Note"><input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Purchase note" /></Field>
         <div className="wide"><PaymentSplit value={pays} onChange={setPays} total={total} label="Paid to the supplier on this purchase" /></div>
@@ -607,7 +633,7 @@ function PReturnForm({ detail, onClose, onDone }) {
           <tr key={it.id}><td>{it.name}</td><td className="r num">{fqty(it.qty, it.unit)}</td>
             <td><input type="number" min="0" max={Math.max(0, it.qty - (it.returned_qty || 0))} step="any" value={lines[i].qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} /></td>
             <td>{it.serials && !sers.length && <span className="muted">No serial left in stock from this purchase</span>}{sers.length > 0 && <div className="serial-grid">{sers.map((sn) => (
-              <button type="button" key={sn} className={lines[i].serials.includes(sn) ? 'on' : ''} onClick={() => { const c = lines[i].serials; const n = c.includes(sn) ? c.filter((x) => x !== sn) : [...c, sn]; set(i, { serials: n, qty: n.length || '' }); }}>{sn}</button>
+              <button type="button" key={sn} className={lines[i].serials.includes(sn) ? 'on' : ''} onClick={() => { const c = lines[i].serials; const n = c.includes(sn) ? c.filter((x) => x !== sn) : [...c, sn]; set(i, { serials: n, qty: n.length || '' }); }}>{serialsText([sn], detail.imei2)}</button>
             ))}</div>}</td></tr>
           );
         })}</tbody>

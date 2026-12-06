@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { money, qty as fqty, isDecimalUnit, isLifetime, warrantyText, LIFETIME_DAYS } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { stockQuantityTotal, stockMoneyTotal } from '../lib/stockTotals';
+import { imeiOn, isImei } from '../lib/imei';
 import ProductImport, { exportProducts } from '../components/ProductImport';
 import PriceList from '../components/PriceList';
 import ProductBulkEdit from '../components/ProductBulkEdit';
@@ -61,7 +62,7 @@ export default function Stock() {
     ...(can('cost') ? [{ key: 'cost_price', label: 'Cost', type: 'money', sum: true, total: (rows) => stockMoneyTotal(rows, 'cost_price') }] : []),
     { key: 'sale_price', label: 'Price', type: 'money', sum: true, total: (rows) => stockMoneyTotal(rows, 'sale_price') },
     ...(can('cost') ? [{ key: 'value', label: 'Stock value', type: 'money', sum: true }] : []),
-    { key: 'warranty', label: 'Warranty', value: (r) => (r.has_warranty ? `${isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} ${r.warranty_type === 'serial' ? 'serial' : 'invoice'}` : ''), render: (r) => r.has_warranty ? <Badge tone="violet">{isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} · {r.warranty_type === 'serial' ? 'serial' : 'invoice'}</Badge> : '' },
+    { key: 'warranty', label: 'Warranty', value: (r) => (r.has_warranty ? `${isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} ${isImei(r) ? 'IMEI' : r.warranty_type === 'serial' ? 'serial' : 'invoice'}` : ''), render: (r) => r.has_warranty ? <Badge tone="violet">{isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} · {isImei(r) ? 'IMEI' : r.warranty_type === 'serial' ? 'serial' : 'invoice'}</Badge> : '' },
     ...(can('products') ? [{ key: 'act', label: '', noSort: true, noExport: true, render: (r) => !r.service && !(r.has_warranty && r.warranty_type === 'serial') && <Btn size="sm" onClick={(e) => { e.stopPropagation(); setAdj(r); }}>Adjust</Btn> }] : [])
   ];
   const cols = qtyOn ? cols0 : [
@@ -129,7 +130,9 @@ function ProductForm({ initial, onClose }) {
     const base=suffix&&cur.name.endsWith(suffix)?cur.name.slice(0,-suffix.length):cur.name;
     return {...next,name:base+descriptionSuffix(value)};
   });
-  const [f, setF] = useState({ ...initial, service: initial.service === true || initial.service === 'true' });
+  // "IMEI (mobile)" is shown as its own tracking choice; it is saved as serial tracking plus imei: true.
+  const [f, setF] = useState({ ...initial, service: initial.service === true || initial.service === 'true', ...(isImei(initial) ? { warranty_type: 'imei' } : {}) });
+  const phoneShop = imeiOn() || isImei(initial);
   // The name follows brand → group → category → model → description until the user types their own name.
   const [auto, setAuto] = useState(() => !initial.id || !initial.name || initial.name === autoName(initial));
   const setPart = (patch) => setF((cur) => { const next = { ...cur, ...patch }; return auto ? { ...next, name: autoName(next) } : next; });
@@ -150,7 +153,9 @@ function ProductForm({ initial, onClose }) {
     if (dup) return useStore.getState().toast(`"${dup.name}" already exists`, 'err');
     if (missing.length) { setTried(true); return useStore.getState().toast(`Fill in ${missing.map(([, l]) => l).join(', ')} before adding the product`, 'err'); }
     // Prices are not part of the product form: cost comes from purchases, retail / wholesale from the Price manager.
-    const { cost_price, sale_price, wholesale_price, ...data } = f;
+    const { cost_price, sale_price, wholesale_price, ...rest } = f;
+    const imeiPick = rest.warranty_type === 'imei';
+    const data = { ...rest, warranty_type: imeiPick ? 'serial' : rest.warranty_type, ...(phoneShop ? { imei: imeiPick && rest.has_warranty && !rest.service } : {}) };
     await run(() => api('product.save', need ? { ...data, full_name_check: true } : data), isNew ? 'Product added — set its price when you purchase it, or in Price manager' : 'Product updated');
     await refresh('products'); onClose();
   };
@@ -199,6 +204,7 @@ function ProductForm({ initial, onClose }) {
               {!f.service && <Field label="Warranty tracking">
                 <select value={f.warranty_type} onChange={s('warranty_type')}>
                   <option value="serial" disabled={isDecimalUnit(f.unit)}>Serial-based (serial / IMEI)</option>
+                  {phoneShop && <option value="imei" disabled={isDecimalUnit(f.unit)}>IMEI (mobile)</option>}
                   <option value="invoice">Invoice-based (no serials)</option>
                 </select>
               </Field>}
@@ -214,7 +220,7 @@ function ProductForm({ initial, onClose }) {
                   <label className="check" style={{ whiteSpace: 'nowrap' }}><input type="checkbox" checked={isLifetime(f.warranty_days)} onChange={(e) => setF({ ...f, warranty_days: e.target.checked ? LIFETIME_DAYS : '' })} /> Lifetime</label>
                 </div>
               </Field>
-              <p className="muted wide" style={{ margin: 0 }}>{f.service ? 'Service warranty is proved by the invoice.' : f.warranty_type === 'serial' ? 'Serial numbers are required when buying and selling this item, and every serial gets its own history.' : 'Warranty is proved by the invoice — good for cables and small accessories.'}</p>
+              <p className="muted wide" style={{ margin: 0 }}>{f.service ? 'Service warranty is proved by the invoice.' : f.warranty_type === 'imei' ? 'IMEI 1 and IMEI 2 are asked when buying and selling this phone (15 digits each, checked for mistakes). Single-SIM phones: leave IMEI 2 empty. Either IMEI finds the phone.' : f.warranty_type === 'serial' ? 'Serial numbers are required when buying and selling this item, and every serial gets its own history.' : 'Warranty is proved by the invoice — good for cables and small accessories.'}</p>
             </div>
           )}
         </div>

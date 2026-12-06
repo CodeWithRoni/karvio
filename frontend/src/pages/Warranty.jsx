@@ -1,3 +1,4 @@
+import { imeiText } from '../lib/imei';
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { fdate, fdatetime, isLifetimeDate } from '../lib/format';
@@ -31,7 +32,7 @@ export default function Warranty() {
       <DataTable title="Warranty claims" loading={list.loading} rows={list.data || []} docExport={claimDocs} onRowClick={setSel}
         columns={[
           { key: 'claim_no', label: 'Claim #' }, { key: 'date', label: 'Received', type: 'date' },
-          { key: 'product_name', label: 'Product' }, { key: 'serial', label: 'Serial' }, { key: 'invoice_no', label: 'Invoice' },
+          { key: 'product_name', label: 'Product' }, { key: 'serial', label: 'Serial / IMEI', value: (r) => imeiText(r.serial, r.imei2 ? { [r.serial]: r.imei2 } : null), render: (r) => (r.imei2 ? <span className="imei-lines">{r.serial}<br />{r.imei2}</span> : r.serial) }, { key: 'invoice_no', label: 'Invoice' },
           { key: 'customer_name', label: 'Customer' }, { key: 'phone', label: 'Phone' }, { key: 'issue', label: 'Problem', className: 'clip' },
           { key: 'in_warranty', label: 'Coverage', value: (r) => (r.in_warranty ? 'In warranty' : 'Expired'), render: (r) => <Badge tone={r.in_warranty ? 'ok' : 'bad'}>{r.in_warranty ? 'In warranty' : 'Expired'}</Badge> },
           { key: 'supplier_name', label: 'Bought from' },
@@ -80,7 +81,7 @@ function NewClaim({ onClose, onDone }) {
           <tbody>{res.map((r, i) => (
             <tr key={i} className="click" onClick={() => { setPick(r); }}>
               <td><input type="radio" checked={pick === r} onChange={() => setPick(r)} aria-label="Select item" /></td>
-              <td>{r.product_name}</td><td>{r.serial || '—'}</td><td>{r.invoice_no}<div className="muted">{fdate(r.sale_date)}</div></td><td>{r.customer_name}</td>
+              <td>{r.product_name}</td><td>{r.serial ? (r.imei2 ? <span className="imei-lines">IMEI 1: {r.serial}<br />IMEI 2: {r.imei2}</span> : r.serial) : '—'}</td><td>{r.invoice_no}<div className="muted">{fdate(r.sale_date)}</div></td><td>{r.customer_name}</td>
               <td>{r.expiry ? <Badge tone={r.in_warranty ? 'ok' : 'bad'}>{r.lifetime || isLifetimeDate(r.expiry) ? 'Lifetime warranty' : r.in_warranty ? `${r.days_left} days left` : `Expired ${fdate(r.expiry)}`}</Badge> : <Badge>No warranty</Badge>}</td>
               <td>{r.claims.map((c) => <div key={c.id}>{c.claim_no} <Badge tone={statusTone(c.status)}>{c.status}</Badge></div>)}</td>
             </tr>
@@ -120,7 +121,7 @@ function ClaimDetail({ claim, onClose, onDone }) {
         <div className="seg"><button onClick={() => excelClaims([claim], `claim-${claim.claim_no}.xlsx`)}>Excel</button><button onClick={() => pdfClaims([claim], `claim-${claim.claim_no}.pdf`)}>PDF</button><button onClick={() => printClaims([claim])}>Print A4</button></div>
         <span className="spacer" /><Btn onClick={onClose}>Close</Btn><Btn kind="primary" busy={busy} onClick={save} disabled={(status === claim.status && !note && vendor === claim.vendor) || (replacing && claim.serial && !newSerial)}>Update claim</Btn></>}>
       <div className="kv">
-        <div><span>Product</span><b>{claim.product_name}</b></div><div><span>Serial</span><b>{claim.serial || '—'}</b></div>
+        <div><span>Product</span><b>{claim.product_name}</b></div><div><span>{claim.imei2 ? 'IMEI 1 / IMEI 2' : 'Serial'}</span><b>{claim.serial ? imeiText(claim.serial, claim.imei2 ? { [claim.serial]: claim.imei2 } : null) : '—'}</b></div>
         <div><span>Invoice</span><b>{claim.invoice_no}</b></div><div><span>Customer</span><b>{claim.customer_name} {claim.phone}</b></div>
         <div><span>Warranty until</span><b>{isLifetimeDate(claim.expiry) ? 'Lifetime' : fdate(claim.expiry) || '—'}</b></div><div><span>Problem</span><b>{claim.issue}</b></div>
       </div>
@@ -134,7 +135,7 @@ function ClaimDetail({ claim, onClose, onDone }) {
           <Field label="Replacement serial (from stock)" hint="This unit is sold to the customer on the same invoice; the faulty one is kept for the vendor.">
             <select value={newSerial} onChange={(e) => setNewSerial(e.target.value)}>
               <option value="">{inStock.loading ? 'Loading…' : (inStock.data || []).length ? 'Choose a serial' : 'No unit in stock'}</option>
-              {(inStock.data || []).map((s) => <option key={s.serial} value={s.serial}>{s.serial}</option>)}
+              {(inStock.data || []).map((s) => <option key={s.serial} value={s.serial}>{s.imei2 ? `${s.serial} / ${s.imei2}` : s.serial}</option>)}
             </select>
           </Field>
         )}
@@ -204,7 +205,7 @@ function printClaimSlip(c) {
   <div class="c"><b style="font-size:15px">${esc(s.shop_name)}</b><div>${shopContacts(s, '<br>')}</div></div><hr>
   <div class="c"><b>WARRANTY RECEIVING SLIP</b></div>
   <div>Claim: <b>${esc(c.claim_no)}</b></div><div>Date: ${esc(fdate(c.date))}</div><div>Customer: ${esc(c.customer_name)} ${esc(c.phone || '')}</div>
-  <div>Invoice: ${esc(c.invoice_no)}</div><div>Item: ${esc(c.product_name)}</div><div>Serial: ${esc(c.serial || '—')}</div>
+  <div>Invoice: ${esc(c.invoice_no)}</div><div>Item: ${esc(c.product_name)}</div><div>${c.imei2 ? 'IMEI' : 'Serial'}: ${esc(c.serial ? imeiText(c.serial, c.imei2 ? { [c.serial]: c.imei2 } : null) : '—')}</div>
   <div>Problem: ${esc(c.issue || '')}</div><div>Warranty till: ${esc(isLifetimeDate(c.expiry) ? 'Lifetime' : fdate(c.expiry) || 'N/A')} ${c.in_warranty ? '' : '(EXPIRED)'}</div><hr>
   <div class="sm">Please bring this slip when collecting your item. Delivery time depends on the vendor.</div><br><br><div>Customer signature ____________</div>`);
 }

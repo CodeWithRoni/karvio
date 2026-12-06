@@ -5,6 +5,7 @@ import InvoiceSearch from '../components/InvoiceSearch';
 import PosProductTree, { ProductTreeIcon } from '../components/PosProductTree';
 import { useStore, shopDay } from '../lib/store';
 import { vatSettings } from '../lib/vat';
+import { isImei } from '../lib/imei';
 import { api } from '../lib/api';
 import { money, qty as fqty, round2, isDecimalUnit, fdate, fdatetime, isLifetime, isLifetimeDate, LIFETIME_DAYS } from '../lib/format';
 import { printReceipt, printInvoice, printPreviousDueReceipt } from '../lib/receipt';
@@ -394,8 +395,8 @@ export default function POS() {
                       <ProductHover product={p} customerId={customerId}><b>{p.name}</b></ProductHover>
                       <small>{p.service ? 'Service — no stock' : p.stock_hidden ? 'In stock' : `${fqty(p.available ?? p.stock, p.unit)} in stock`}{p.unit !== 'pcs' ? ` · sold by ${p.unit}` : ''}</small>
                       {isSerial(p) && (l.serials.length
-                        ? <div><button className="serial-ok" onClick={() => setSerialFor(i)}>S/N: {l.serials.join(', ')}</button></div>
-                        : <div><button className="serial-need" onClick={() => setSerialFor(i)}>Pick serial numbers{l.want ? ` (${l.want} planned)` : ''}</button></div>)}
+                        ? <div><button className="serial-ok" onClick={() => setSerialFor(i)}>{isImei(p) ? 'IMEI' : 'S/N'}: {l.serials.join(', ')}</button></div>
+                        : <div><button className="serial-need" onClick={() => setSerialFor(i)}>{isImei(p) ? 'Pick the phones (IMEI)' : 'Pick serial numbers'}{l.want ? ` (${l.want} planned)` : ''}</button></div>)}
                       {(p.has_warranty || Number(l.warranty_days) > 0) && (() => {
                         const opts = [...new Set([Number(p.warranty_days), ...warrantyPeriods.map((w) => Number(w.days)), 0, LIFETIME_DAYS])].sort((a, b) => a - b);
                         const custom = l.w_custom || !opts.includes(Number(l.warranty_days));
@@ -413,7 +414,7 @@ export default function POS() {
                               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                             </span>
                             {custom && <span className="wc-custom"><input type="number" min="0" max="36500" step="1" value={l.warranty_days} onChange={(e) => upd(i, { warranty_days: e.target.value === '' ? '' : String(Math.max(0, Math.round(Number(e.target.value) || 0))) })} placeholder="Days" aria-label="Custom warranty days for this invoice" />days</span>}
-                            <span className={`wc-type ${p.warranty_type === 'serial' && !p.service ? 'serial' : 'invoice'}`}>{p.warranty_type === 'serial' && !p.service ? 'Serial' : 'Invoiced'}</span>
+                            <span className={`wc-type ${p.warranty_type === 'serial' && !p.service ? 'serial' : 'invoice'}`}>{isImei(p) ? 'IMEI' : p.warranty_type === 'serial' && !p.service ? 'Serial' : 'Invoiced'}</span>
                           </div>
                         );
                       })()}

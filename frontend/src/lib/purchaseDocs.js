@@ -1,6 +1,7 @@
 // Purchase invoices as full documents: print, PDF (one invoice per A4 page) and Excel.
 import { money, qty, fdate, fdatetime, splitList } from './format';
 import { esc } from './export';
+import { serialsText, snLabel } from './imei';
 import { bizDocHtml, isBizTpl, docOpen, docHead, docWrap, printDocs, pdfDocs, m2fmt } from './salesDocs';
 
 const pays = (p) => { try { return Array.isArray(p.payments) ? p.payments : JSON.parse(p.payments || '[]'); } catch { return []; } };
@@ -9,7 +10,7 @@ export function purchaseInvoiceHtml(d) {
   const p = d.purchase, sup = d.supplier || {};
   const rows = d.items.map((i, n) => {
     const sers = splitList(String(i.serials || '').replace(/\n/g, ','));
-    return `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b>${i.sku ? `<div class="sm">Model: ${esc(i.sku)}</div>` : ''}${i.description ? `<div class="sm">${esc(i.description)}</div>` : ''}${sers.length ? `<div class="sn">S/N (${sers.length}): ${esc(sers.join(', '))}</div>` : ''}</td>
+    return `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b>${i.sku ? `<div class="sm">Model: ${esc(i.sku)}</div>` : ''}${i.description ? `<div class="sm">${esc(i.description)}</div>` : ''}${sers.length ? `<div class="sn">${snLabel(sers, d.imei2)} (${sers.length}): ${esc(serialsText(sers, d.imei2))}</div>` : ''}</td>
       <td>${esc(i.unit || 'pcs')}</td><td class="r">${esc(qty(i.qty))}</td><td class="r">${esc(money(i.cost, false))}</td><td class="r">${esc(money(i.total, false))}</td></tr>`;
   }).join('');
   const pl = pays(p);
@@ -21,7 +22,7 @@ export function purchaseInvoiceHtml(d) {
     cols: [{ label: 'S/L', w: 38, cls: 'cn' }, { label: 'Item Descriptions' }, { label: 'Unit', w: 56, cls: 'cn' }, { label: 'Quantity', w: 72, cls: 'cn' }, { label: 'Purchase Price', w: 96, cls: 'r' }, { label: 'Total', w: 100, cls: 'r' }],
     rows: d.items.map((i, n) => {
       const sers = splitList(String(i.serials || '').replace(/\n/g, ','));
-      return [n + 1, `${esc(i.name)}${i.sku ? `<div class="sn">Model: ${esc(i.sku)}</div>` : ''}${i.description ? `<div class="sn">${esc(i.description)}</div>` : ''}${sers.length ? `<div class="sn">S/N (${sers.length}): ${esc(sers.join(', '))}</div>` : ''}`, esc(i.unit || 'pcs'), esc(qty(i.qty)), esc(m2fmt(i.cost)), esc(m2fmt(i.total))];
+      return [n + 1, `${esc(i.name)}${i.sku ? `<div class="sn">Model: ${esc(i.sku)}</div>` : ''}${i.description ? `<div class="sn">${esc(i.description)}</div>` : ''}${sers.length ? `<div class="sn">${snLabel(sers, d.imei2)} (${sers.length}): ${esc(serialsText(sers, d.imei2))}</div>` : ''}`, esc(i.unit || 'pcs'), esc(qty(i.qty)), esc(m2fmt(i.cost)), esc(m2fmt(i.total))];
     }),
     words: Number(p.total) || 0,
     due: [['Paid', esc(m2fmt(p.paid))], ['Due at Purchase', esc(m2fmt(p.due))], ['Due Now', esc(m2fmt(p.due_now ?? p.due))]],
@@ -58,7 +59,7 @@ export function purchaseReturnHtml(d) {
   const r = d.ret, sup = d.supplier || {};
   const rows = d.items.map((i, n) => {
     const sers = splitList(String(i.serials || '').replace(/\n/g, ','));
-    return `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b>${sers.length ? `<div class="sn">S/N (${sers.length}): ${esc(sers.join(', '))}</div>` : ''}</td>
+    return `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b>${sers.length ? `<div class="sn">${snLabel(sers, d.imei2)} (${sers.length}): ${esc(serialsText(sers, d.imei2))}</div>` : ''}</td>
       <td class="r">${esc(qty(i.qty))}</td><td class="r">${esc(money(i.cost, false))}</td><td class="r">${esc(money(i.total, false))}</td></tr>`;
   }).join('');
   const adjusted = Number(r.total) - Number(r.received || 0);
@@ -70,7 +71,7 @@ export function purchaseReturnHtml(d) {
     cols: [{ label: 'S/L', w: 38, cls: 'cn' }, { label: 'Item Descriptions' }, { label: 'Quantity', w: 72, cls: 'cn' }, { label: 'Purchase Price', w: 96, cls: 'r' }, { label: 'Total', w: 100, cls: 'r' }],
     rows: d.items.map((i, n) => {
       const sers = splitList(String(i.serials || '').replace(/\n/g, ','));
-      return [n + 1, `${esc(i.name)}${sers.length ? `<div class="sn">S/N (${sers.length}): ${esc(sers.join(', '))}</div>` : ''}`, esc(qty(i.qty)), esc(m2fmt(i.cost)), esc(m2fmt(i.total))];
+      return [n + 1, `${esc(i.name)}${sers.length ? `<div class="sn">${snLabel(sers, d.imei2)} (${sers.length}): ${esc(serialsText(sers, d.imei2))}</div>` : ''}`, esc(qty(i.qty)), esc(m2fmt(i.cost)), esc(m2fmt(i.total))];
     }),
     words: Number(r.total) || 0,
     totals: [['Return Value', esc(m2fmt(r.total)), true], [`Received${r.account ? ` (${r.account})` : ''}`, esc(m2fmt(r.received || 0))], ...(adjusted > 0.004 ? [['Adjusted to Balance', esc(m2fmt(adjusted))]] : [])],

@@ -281,19 +281,20 @@ export function SerialChooser({ productId, value, onChange, max, extra, action =
   const [list, setList] = useState(null);
   const [q, setQ] = useState('');
   const [note, setNote] = useState(null); // { ok, text } — result of the last scan
+  const [two, setTwo] = useState({}); // phones: { IMEI 1: IMEI 2 } — either IMEI picks the phone
   const inputRef = useRef();
   useEffect(() => {
     let live = true;
     setList(null);
     api(action, { product_id: productId, status: 'in_stock' })
-      .then((r) => live && setList([...new Set([...(extra || []), ...r.map((x) => x.serial)])])) // extra: serials of the invoice being edited
+      .then((r) => { if (!live) return; setTwo(Object.fromEntries(r.filter((x) => x.imei2).map((x) => [x.serial, x.imei2]))); setList([...new Set([...(extra || []), ...r.map((x) => x.serial)])]); }) // extra: serials of the invoice being edited
       .catch(() => live && setList([]));
     return () => { live = false; };
   }, [productId, action]);
   useEffect(() => { if (list) inputRef.current?.focus(); }, [list]); // ready for the scanner straight away
   if (!list) return <span className="muted">Loading serials…</span>;
   const full = !!max && value.length >= max;
-  const shown = list.filter((s) => !q || s.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = list.filter((s) => !q || `${s} ${two[s] || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
   const toggle = (s) => {
     setNote(null);
     if (value.includes(s)) onChange(value.filter((x) => x !== s));
@@ -302,7 +303,7 @@ export function SerialChooser({ productId, value, onChange, max, extra, action =
   const scan = () => {
     const code = q.trim(); setQ('');
     if (!code) return;
-    const hit = list.find((s) => s.toLowerCase() === code.toLowerCase());
+    const hit = list.find((s) => s.toLowerCase() === code.toLowerCase() || two[s] === code);
     if (!hit) return setNote({ ok: false, text: `${code} — not in stock for this product` });
     if (value.includes(hit)) return setNote({ ok: false, text: `${hit} is already picked` });
     if (full) return setNote({ ok: false, text: `Only ${max} can be picked` });
@@ -319,7 +320,7 @@ export function SerialChooser({ productId, value, onChange, max, extra, action =
         {value.length > 0 && <button type="button" className="link" onClick={() => { onChange([]); setNote(null); inputRef.current?.focus(); }}>Clear</button>}
       </div>
       <div className="serial-grid">
-        {shown.map((s) => <button type="button" key={s} className={value.includes(s) ? 'on' : ''} aria-pressed={value.includes(s)} onClick={() => toggle(s)}>{s}</button>)}
+        {shown.map((s) => <button type="button" key={s} className={value.includes(s) ? 'on' : ''} aria-pressed={value.includes(s)} onClick={() => toggle(s)}>{two[s] ? <span className="imei-lines">{s}<br />{two[s]}</span> : s}</button>)}
         {!list.length && <span className="muted">No serials in stock for this product.</span>}
         {list.length > 0 && !shown.length && <span className="muted">No serial matches “{q.trim()}”</span>}
       </div>

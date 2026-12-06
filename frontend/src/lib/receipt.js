@@ -1,3 +1,4 @@
+import { serialsText, snLabel } from './imei';
 import { quotationTotals, quotationPrice } from './quotationTotals';
 import { qrSvg, logoImg } from './qr';
 // Thermal receipts (58mm / 80mm), A4 quotation and ledger statements.
@@ -57,7 +58,7 @@ export function receiptHtml(detail, widthOverride, height = 0) {
     const sers = splitList(i.serials);
     return `<tr><td colspan="3" class="nm">${esc(i.name)}</td></tr>
       <tr><td>${esc(qty(i.qty, i.unit))} × ${esc(unitPrice(i.price))}</td><td></td><td class="r">${esc(money(i.total, false))}</td></tr>
-      ${sers.length ? `<tr><td colspan="3" class="sm">S/N: ${esc(sers.join(', '))}</td></tr>` : ''}
+      ${sers.length ? `<tr><td colspan="3" class="sm">${snLabel(sers, detail.imei2)}: ${esc(serialsText(sers, detail.imei2))}</td></tr>` : ''}
       ${i.warranty_expiry ? `<tr><td colspan="3" class="sm">Warranty: ${isLifetime(i.warranty_days) ? 'Lifetime' : `${esc(i.warranty_days)} days (till ${esc(fdate(i.warranty_expiry))})`}${i.warranty_type === 'invoice' ? ' — keep this receipt' : ''}</td></tr>` : ''}`;
   }).join('');
   const font = tpl === 'minimal' ? "system-ui,'Hind Siliguri',sans-serif" : "'Courier New','Hind Siliguri',ui-monospace,monospace";

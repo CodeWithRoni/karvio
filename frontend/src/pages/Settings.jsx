@@ -24,7 +24,7 @@ export default function Settings() {
   return (
     <>
       <PageHead title="Settings"><Tabs tabs={tabs} value={tab} onChange={setTab} /></PageHead>
-      {tab === 'shop' && <ShopSettings />}
+      {tab === 'shop' && <><ShopSettings />{admin && <ShopTypeCard />}</>}
       {tab === 'invoice' && <InvoiceSettings />}
       {tab === 'dashboard' && <DashboardSettings />}
       {tab === 'sms' && <SmsSettings />}
@@ -93,6 +93,19 @@ function ShopSettings() {
       <Field label="Default low-stock alert"><input type="number" {...bind('low_stock_default')} /></Field>
 
       <div className="wide row end"><Btn kind="primary" busy={busy} onClick={save}>Save settings</Btn></div>
+    </div>
+  );
+}
+
+/** Shop type: a mobile phone shop turns on IMEI (IMEI 1 + IMEI 2 per phone). Off: no IMEI box anywhere. Admin only. */
+function ShopTypeCard() {
+  const { f, setF, save, busy } = useSettingsForm(['imei_on']);
+  return (
+    <div className="card form" style={{ marginTop: 14 }}>
+      <div className="wide"><h2 style={{ margin: '0 0 4px', fontSize: 16 }}>Shop type</h2><p className="muted" style={{ margin: 0, fontSize: 13 }}>Turn on what your shop sells; Karvio shows the extra boxes only when they are on.</p></div>
+      <label className="check wide" style={{ alignItems: 'flex-start' }}><input type="checkbox" checked={f.imei_on === 'true'} onChange={(e) => setF({ ...f, imei_on: String(e.target.checked) })} style={{ marginTop: 3 }} />
+        <span><b>Mobile phone shop — use IMEI</b><br /><span className="muted" style={{ fontSize: 12.5 }}>Products can be set to “IMEI (mobile)”. Make Purchase then asks for IMEI 1 and IMEI 2 of every phone (15 digits, checked for mistakes); the POS, invoices, warranty claims and search show both, and either IMEI finds the phone. Turning this off later keeps every IMEI already saved.</span></span></label>
+      <div className="wide row end"><Btn kind="primary" busy={busy} onClick={save}>Save</Btn></div>
     </div>
   );
 }

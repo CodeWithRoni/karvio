@@ -106,6 +106,8 @@ async function retryChecks() {
 function invoiceChecks() {
   const fixture = { sale: { invoice_no: 'TEST', customer_id: 'C', customer_name: 'Customer', total: 100, subtotal: 100, paid: 100, credit_used: 20, due: 0, status: 'active', payments: [{ account_name: 'Cash', amount: 80 }] }, shop: { shop_name: 'Test', invoice_template: 'business' }, customer: { phones: '01700000000' }, items: [], returns: [], expires_at: '2026-11-26' };
   const format = { money: n => 'Tk ' + n, splitList: x => String(x).split(','), fdate: x => x, fdatetime: x => x, qty: x => x, today: () => '2026-11-11', cap1: x => { const t = String(x ?? ''); return t ? t[0].toUpperCase() + t.slice(1) : t; } };
+  // lib/imei: serials print as they are when no phone has an IMEI 2
+  const imei = { serialsText: (v) => (Array.isArray(v) ? v : String(v || '').split(',')).join(', '), snLabel: () => 'S/N', hasImei2: () => false, imeiText: (v) => String(v || '') };
   let state = 0;
   const hooks = { ...React, useState: () => [state++ === 0 ? fixture : '', () => {}], useEffect: () => {} };
   function load(file, modules) {
@@ -114,12 +116,12 @@ function invoiceChecks() {
     vm.runInNewContext(esbuild.transformSync(fs.readFileSync(path.join(root, file), 'utf8'), { format: 'cjs', loader: 'jsx' }).code, c);
     return c.module.exports;
   }
-  const publicInvoice = load('src/pages/PublicInvoice.jsx', { react: hooks, '../lib/api': {}, '../lib/store': {}, '../lib/format': { ...format, qty: x => x } });
+  const publicInvoice = load('src/pages/PublicInvoice.jsx', { react: hooks, '../lib/api': {}, '../lib/store': {}, '../lib/format': { ...format, qty: x => x }, '../lib/imei': imei });
   const html = renderToStaticMarkup(publicInvoice.default({ token: 'fixture' }));
   equal((/<span>Paid now<\/span><span>([^<]+)/.exec(html) || [])[1], 'Tk 100', 'public invoice does not add advance twice');
   const docs = load('src/lib/salesDocs.js', {
     './store': { useStore: { getState: () => ({ settings: { invoice_template: 'business' } }) } },
-    './format': format, './export': { esc: x => String(x ?? ''), shopContacts: () => '', printHtml: () => {} }, './pdfPages': { pdfPages: () => {} }, './qr': { invoiceQr: () => '', logoImg: () => '' }, './vat': { invoiceVat: () => null, vatSettings: () => ({ on: false }) }
+    './format': format, './export': { esc: x => String(x ?? ''), shopContacts: () => '', printHtml: () => {} }, './pdfPages': { pdfPages: () => {} }, './qr': { invoiceQr: () => '', logoImg: () => '' }, './vat': { invoiceVat: () => null, vatSettings: () => ({ on: false }) }, './imei': imei
   });
   const business = docs.saleDocHtml(fixture);
   equal((/Collected Amount<\/td><td>:<\/td><td class="r">([^<]+)/.exec(business) || [])[1], '100.00', 'business invoice does not add advance twice');

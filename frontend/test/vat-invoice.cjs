@@ -9,8 +9,9 @@ const format=load('lib/format.js',{'./store':{useStore:store,shopDay:()=>'2026-1
 const vat=load('lib/vat.js',{});
 const exportMocks={esc:x=>String(x??''),shopContacts:()=>'',printHtml:()=>{}};
 const qrMock={qrSvg:()=>'<svg></svg>',invoiceQr:()=>'',logoImg:()=>''};
-const docs=load('lib/salesDocs.js',{'./vat':vat,'./qr':qrMock,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./pdfPages':{pdfPages:()=>{}}});
-const receipt=load('lib/receipt.js',{'./vat':vat,'./qr':qrMock,'./quotationTotals':{quotationTotals:()=>({})},'./store':{useStore:store},'./format':format,'./export':exportMocks,'./salesDocs':docs,'./partyDocs':{printParties:()=>{}}});
+const imei=load('lib/imei.js',{'./store':{useStore:store}});
+const docs=load('lib/salesDocs.js',{'./imei':imei,'./vat':vat,'./qr':qrMock,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./pdfPages':{pdfPages:()=>{}}});
+const receipt=load('lib/receipt.js',{'./imei':imei,'./vat':vat,'./qr':qrMock,'./quotationTotals':{quotationTotals:()=>({})},'./store':{useStore:store},'./format':format,'./export':exportMocks,'./salesDocs':docs,'./partyDocs':{printParties:()=>{}}});
 const detail={sale:{invoice_no:'INV-1',date:'2026-12-05',created_at:'2026-12-05T10:00:00',customer_name:'Walk-in',user_name:'admin',subtotal:1050,discount:0,total:1050,paid:1050,due:0,status:'active',payments:'[]'},items:[{name:'Router',qty:1,price:1050,total:1050,unit:'pcs'}],customer:null,returns:[]};
 // the maths: 1050 incl. 5% → VAT 50, without VAT 1000
 const v=vat.invoiceVat(detail,state.settings);ok(v.vat===50&&v.net===1000,'5% inside 1050 = 50');

@@ -1,5 +1,6 @@
 // What a customer sees when they open the invoice link from their SMS: one invoice, read-only, no sign-in.
 // The link stops working after 15 days (the server deletes it).
+import { serialsText, snLabel } from '../lib/imei';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
@@ -83,7 +84,7 @@ export default function PublicInvoice({ token }) {
             return (
               <div className="pi-item" key={i.id || n}>
                 <div className="pi-name"><b>{i.name}</b>
-                  {sn.length > 0 && <div className="pi-sn">S/N: {sn.join(', ')}</div>}
+                  {sn.length > 0 && <div className="pi-sn">{snLabel(sn, d.imei2)}: {serialsText(sn, d.imei2)}</div>}
                   {i.warranty_expiry && <div className="pi-war">{isLifetime(i.warranty_days) ? 'Lifetime warranty' : `Warranty till ${fdate(i.warranty_expiry)}`}{i.warranty_type === 'invoice' ? ' · keep this invoice' : ''}</div>}
                   {Number(i.returned_qty) > 0 && <div className="pi-war">Returned: {fqty(i.returned_qty)}</div>}
                 </div>

@@ -1,3 +1,4 @@
+import { hasImei2, serialsText } from '../lib/imei';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
@@ -179,9 +180,9 @@ function SaleDetail({ id, onClose, onChanged }) {
               {isAdmin && s.status === 'active' && <> <Btn size="sm" busy={vatBusy} onClick={toggleVat} title="Written in the Activity log">{data.vat ? 'Turn off' : 'Turn on'}</Btn></>}</b></div>}
           </div>
           <div className="dt" style={{ marginTop: 14 }}><div className="dt-scroll"><table>
-            <thead><tr><th>Item</th><th>Serials</th><th>Warranty</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Amount</th><th className="r">Returned</th></tr></thead>
+            <thead><tr><th>Item</th><th>{data.items.some((i) => hasImei2(splitList(i.serials), data.imei2)) ? 'IMEI' : 'Serials'}</th><th>Warranty</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Amount</th><th className="r">Returned</th></tr></thead>
             <tbody>{data.items.map((i) => (
-              <tr key={i.id}><td>{i.name}</td><td>{i.serials}</td><td>{i.warranty_expiry ? <Badge tone="violet">{isLifetime(i.warranty_days) ? 'Lifetime' : `${i.warranty_days}d · till ${fdate(i.warranty_expiry)}`}</Badge> : '—'}</td>
+              <tr key={i.id}><td>{i.name}</td><td>{hasImei2(splitList(i.serials), data.imei2) ? <span className="imei-lines">{splitList(i.serials).map((x) => <div key={x}>{data.imei2[x] ? <>IMEI 1: {x}<br />IMEI 2: {data.imei2[x]}</> : x}</div>)}</span> : i.serials}</td><td>{i.warranty_expiry ? <Badge tone="violet">{isLifetime(i.warranty_days) ? 'Lifetime' : `${i.warranty_days}d · till ${fdate(i.warranty_expiry)}`}</Badge> : '—'}</td>
                 <td className="r num">{fqty(i.qty, i.unit)}</td><td className="r num">{unitPrice(i.price)}</td><td className="r num">{money(i.total, false)}</td><td className="r num">{i.returned_qty ? fqty(i.returned_qty, i.unit) : ''}</td></tr>
             ))}</tbody>
           </table></div></div>
@@ -376,7 +377,7 @@ function ReturnForm({ detail, onClose, onDone }) {
                 onChange={(e) => set(i, { qty: e.target.value, serials: sers.length ? pickFor(e.target.value) : lines[i].serials })} onWheel={noWheel} aria-label={`Return quantity for ${it.name}`} /></td>
               <td>{sers.length > 0 && <div className="serial-grid">{sers.length > 1 && <button type="button" className="sg-all" onClick={() => { const all = lines[i].serials.length === sers.length; set(i, { serials: all ? [] : [...sers], qty: all ? '' : sers.length }); }}>{lines[i].serials.length === sers.length ? 'Clear' : 'All'}</button>}{sers.map((sn) => (
                 <button type="button" key={sn} className={lines[i].serials.includes(sn) ? 'on' : ''}
-                  onClick={() => { const cur = lines[i].serials; const next = cur.includes(sn) ? cur.filter((x) => x !== sn) : [...cur, sn]; set(i, { serials: next, qty: next.length || '' }); }}>{sn}</button>
+                  onClick={() => { const cur = lines[i].serials; const next = cur.includes(sn) ? cur.filter((x) => x !== sn) : [...cur, sn]; set(i, { serials: next, qty: next.length || '' }); }}>{serialsText([sn], detail.imei2)}</button>
               ))}</div>}</td>
             </tr>
           );
