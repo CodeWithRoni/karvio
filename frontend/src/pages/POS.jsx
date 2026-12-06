@@ -7,7 +7,7 @@ import { useStore, shopDay } from '../lib/store';
 import { vatSettings } from '../lib/vat';
 import { isImei } from '../lib/imei';
 import { api } from '../lib/api';
-import { money, qty as fqty, round2, isDecimalUnit, fdate, fdatetime, isLifetime, isLifetimeDate, LIFETIME_DAYS } from '../lib/format';
+import { money, qty as fqty, round2, isDecimalUnit, fdate, fdatetime, isLifetime, isLifetimeDate, parseWarrantyDays } from '../lib/format';
 import { printReceipt, printInvoice, printPreviousDueReceipt } from '../lib/receipt';
 import { Btn, Modal, Field, Tabs, useAction, useHotkeys, useConfirm, noWheel, useApi, Badge } from '../components/ui';
 import { Link } from 'react-router-dom';
@@ -398,7 +398,7 @@ export default function POS() {
                         ? <div><button className="serial-ok" onClick={() => setSerialFor(i)}>{isImei(p) ? 'IMEI' : 'S/N'}: {l.serials.join(', ')}</button></div>
                         : <div><button className="serial-need" onClick={() => setSerialFor(i)}>{isImei(p) ? 'Pick the phones (IMEI)' : 'Pick serial numbers'}{l.want ? ` (${l.want} planned)` : ''}</button></div>)}
                       {(p.has_warranty || Number(l.warranty_days) > 0) && (() => {
-                        const opts = [...new Set([Number(p.warranty_days), ...warrantyPeriods.map((w) => Number(w.days)), 0, LIFETIME_DAYS])].sort((a, b) => a - b);
+                        const opts = [...new Set([Number(p.warranty_days), ...warrantyPeriods.map((w) => Number(w.days)), 0])].sort((a, b) => a - b);
                         const custom = l.w_custom || !opts.includes(Number(l.warranty_days));
                         const days = Number(l.warranty_days) || 0;
                         const tone = !days ? 'none' : days >= 365 ? 'long' : 'mid';
@@ -407,13 +407,13 @@ export default function POS() {
                             <span className="wc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />{days > 0 && <path d="M9 12l2 2 4-4" />}</svg></span>
                             <span className="wc-label">Warranty</span>
                             <span className="wc-sel">
-                              <select value={custom ? 'custom' : l.warranty_days} onChange={(e) => upd(i, e.target.value === 'custom' ? { w_custom: true } : { w_custom: false, warranty_days: e.target.value })} aria-label="Warranty period">
+                              <select value={custom ? 'custom' : l.warranty_days} onChange={(e) => upd(i, e.target.value === 'custom' ? { w_custom: true, w_txt: undefined } : { w_custom: false, w_txt: undefined, warranty_days: e.target.value })} aria-label="Warranty period">
                                 {opts.map((d) => <option key={d} value={d}>{isLifetime(d) ? 'Lifetime' : d ? `${d} days` : 'No warranty'}</option>)}
                                 <option value="custom">Custom days…</option>
                               </select>
                               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                             </span>
-                            {custom && <span className="wc-custom"><input type="number" min="0" max="36500" step="1" value={l.warranty_days} onChange={(e) => upd(i, { warranty_days: e.target.value === '' ? '' : String(Math.max(0, Math.round(Number(e.target.value) || 0))) })} placeholder="Days" aria-label="Custom warranty days for this invoice" />days</span>}
+                            {custom && <span className="wc-custom"><input value={l.w_txt ?? (isLifetime(l.warranty_days) ? 'Lifetime' : l.warranty_days)} onChange={(e) => { const t = e.target.value, d = parseWarrantyDays(t); upd(i, { w_txt: t, ...(d === null ? {} : { warranty_days: d === '' ? '' : String(d) }) }); }} placeholder="Days / Lifetime" aria-label="Custom warranty days for this invoice" style={{ width: 92 }} />{isLifetime(l.warranty_days) ? '' : 'days'}</span>}
                             <span className={`wc-type ${p.warranty_type === 'serial' && !p.service ? 'serial' : 'invoice'}`}>{isImei(p) ? 'IMEI' : p.warranty_type === 'serial' && !p.service ? 'Serial' : 'Invoiced'}</span>
                           </div>
                         );

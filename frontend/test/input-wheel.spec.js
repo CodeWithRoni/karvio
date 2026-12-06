@@ -10,7 +10,8 @@ test('wheel leaves custom warranty and low-stock values unchanged inside a produ
  const dialog=page.getByRole('dialog');await dialog.getByLabel('Warranty',{exact:true}).check();
  for(const [label,value] of [['Or custom days','11'],['Low-stock alert at','5']]){
   const input=dialog.getByLabel(label);await input.fill(value);await input.focus();await input.hover();
-  await page.mouse.wheel(0,-120);await expect(input).not.toBeFocused();await expect(input).toHaveValue(value);
+  // "Or custom days" is a text box now (a number or the word Lifetime): the wheel cannot change it, so it may keep focus.
+  await page.mouse.wheel(0,-120);if(label!=='Or custom days')await expect(input).not.toBeFocused();await expect(input).toHaveValue(value);
   await input.focus();await input.hover();await page.mouse.wheel(0,120);await expect(input).toHaveValue(value);
   await input.fill('17');await expect(input).toHaveValue('17');
  }

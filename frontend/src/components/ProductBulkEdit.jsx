@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { LIFETIME_DAYS, warrantyText } from '../lib/format';
+import { warrantyText } from '../lib/format';
 import { Modal, Btn, Field, Select, useAction } from './ui';
 
 const az = (list) => [...list].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, { sensitivity: 'base', numeric: true }));
@@ -18,7 +18,7 @@ export default function ProductBulkEdit({ rows, onClose, onDone }) {
   const tops = useMemo(() => az(categories.filter((c) => !c.parent_id)), [categories]);
   const subs = useMemo(() => az(categories.filter((c) => c.parent_id && c.parent_id === v.category_id)), [categories, v.category_id]);
   const services = rows.filter((r) => r.service).length;
-  const days = [...new Set([...warrantyPeriods.map((w) => Number(w.days)), LIFETIME_DAYS])].filter(Boolean).sort((a, b) => a - b);
+  const days = [...new Set(warrantyPeriods.map((w) => Number(w.days)))].filter(Boolean).sort((a, b) => a - b);
 
   const problems = [];
   if (!Object.values(on).some(Boolean)) problems.push('Tick what to change');

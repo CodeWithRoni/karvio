@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { money, qty as fqty, isDecimalUnit, isLifetime, warrantyText, LIFETIME_DAYS } from '../lib/format';
+import { money, qty as fqty, isDecimalUnit, isLifetime, warrantyText, parseWarrantyDays } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { stockQuantityTotal, stockMoneyTotal } from '../lib/stockTotals';
 import { imeiOn, isImei } from '../lib/imei';
@@ -133,6 +133,9 @@ function ProductForm({ initial, onClose }) {
   // "IMEI (mobile)" is shown as its own tracking choice; it is saved as serial tracking plus imei: true.
   const [f, setF] = useState({ ...initial, service: initial.service === true || initial.service === 'true', ...(isImei(initial) ? { warranty_type: 'imei' } : {}) });
   const phoneShop = imeiOn() || isImei(initial);
+  // "Or custom days": a number, or the word Lifetime. null = the box shows the chosen period.
+  const [wTxt, setWTxt] = useState(null);
+  const wBad = wTxt !== null && parseWarrantyDays(wTxt) === null;
   // The name follows brand → group → category → model → description until the user types their own name.
   const [auto, setAuto] = useState(() => !initial.id || !initial.name || initial.name === autoName(initial));
   const setPart = (patch) => setF((cur) => { const next = { ...cur, ...patch }; return auto ? { ...next, name: autoName(next) } : next; });
@@ -152,6 +155,7 @@ function ProductForm({ initial, onClose }) {
   const save = async () => {
     if (dup) return useStore.getState().toast(`"${dup.name}" already exists`, 'err');
     if (missing.length) { setTried(true); return useStore.getState().toast(`Fill in ${missing.map(([, l]) => l).join(', ')} before adding the product`, 'err'); }
+    if (f.has_warranty && wBad) return useStore.getState().toast('Warranty days: write a number of days, or Lifetime', 'err');
     // Prices are not part of the product form: cost comes from purchases, retail / wholesale from the Price manager.
     const { cost_price, sale_price, wholesale_price, ...rest } = f;
     const imeiPick = rest.warranty_type === 'imei';
@@ -209,16 +213,14 @@ function ProductForm({ initial, onClose }) {
                 </select>
               </Field>}
               <Field label="Default warranty period">
-                <select value={f.warranty_days} onChange={s('warranty_days')}>
-                  {[...new Set([Number(f.warranty_days) || 0, ...warrantyPeriods.map((w) => Number(w.days)), LIFETIME_DAYS])].filter(Boolean).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{warrantyText(d, warrantyPeriods)}</option>)}
+                <select value={f.warranty_days} onChange={(e) => { setWTxt(null); setF({ ...f, warranty_days: e.target.value }); }}>
+                  {[...new Set([Number(f.warranty_days) || 0, ...warrantyPeriods.map((w) => Number(w.days))])].filter(Boolean).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{warrantyText(d, warrantyPeriods)}</option>)}
                   {!f.warranty_days && <option value={0}>Choose…</option>}
                 </select>
               </Field>
-              <Field label="Or custom days" hint="Lifetime: no end date on the invoice, never expires">
-                <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-                  <input type="number" min="1" max={LIFETIME_DAYS - 1} value={isLifetime(f.warranty_days) ? '' : f.warranty_days} placeholder={isLifetime(f.warranty_days) ? 'Lifetime' : ''} disabled={isLifetime(f.warranty_days)} onChange={s('warranty_days')} style={{ flex: 1 }} />
-                  <label className="check" style={{ whiteSpace: 'nowrap' }}><input type="checkbox" checked={isLifetime(f.warranty_days)} onChange={(e) => setF({ ...f, warranty_days: e.target.checked ? LIFETIME_DAYS : '' })} /> Lifetime</label>
-                </div>
+              <Field label="Or custom days" error={wBad ? 'Write a number of days, or Lifetime' : undefined}>
+                <input value={wTxt ?? (isLifetime(f.warranty_days) ? 'Lifetime' : String(f.warranty_days || ''))} placeholder="e.g. 45 or Lifetime" aria-invalid={wBad}
+                  onChange={(e) => { const t = e.target.value; setWTxt(t); const d = parseWarrantyDays(t); if (d !== null) setF({ ...f, warranty_days: d }); }} />
               </Field>
               <p className="muted wide" style={{ margin: 0 }}>{f.service ? 'Service warranty is proved by the invoice.' : f.warranty_type === 'imei' ? 'IMEI 1 and IMEI 2 are asked when buying and selling this phone (15 digits each, checked for mistakes). Single-SIM phones: leave IMEI 2 empty. Either IMEI finds the phone.' : f.warranty_type === 'serial' ? 'Serial numbers are required when buying and selling this item, and every serial gets its own history.' : 'Warranty is proved by the invoice — good for cables and small accessories.'}</p>
             </div>

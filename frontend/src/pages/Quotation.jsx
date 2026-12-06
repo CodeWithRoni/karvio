@@ -111,7 +111,7 @@ function Builder() {
   const warrantyDays = (l) => { if (/^lifetime/i.test(String(l.warranty || '').trim())) return LIFETIME_DAYS; const m = String(l.warranty || '').match(/^(\d+)\s*days?$/i); return m ? Number(m[1]) : 0; };
   const warrantyOptions = (l) => {
     const p = l.product_id && pmap[l.product_id];
-    return [...new Set([...(warrantyPeriods || []).map((w) => Number(w.days)), p && p.has_warranty ? Number(p.warranty_days) : 0, warrantyDays(l), 0, LIFETIME_DAYS])].filter((d) => d >= 0).sort((a, b) => a - b);
+    return [...new Set([...(warrantyPeriods || []).map((w) => Number(w.days)), p && p.has_warranty ? Number(p.warranty_days) : 0, warrantyDays(l), 0])].filter((d) => d >= 0).sort((a, b) => a - b);
   };
   const filled = lines.filter((l) => (l.product_id || (l.manual && String(l.name).trim())) && l.name && Number(l.qty) > 0);
   const pricing = quotationTotals(filled, meta.discount);

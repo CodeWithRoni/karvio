@@ -62,5 +62,17 @@ export const LIFETIME_DAYS = 36500;
 export const LIFETIME_DATE = '9999-12-31';
 export const isLifetime = (days) => Number(days) >= LIFETIME_DAYS;
 export const isLifetimeDate = (d) => String(d || '') >= '2100';
-/** "Lifetime", or the period: a warranty-period label when given, else "N days". */
-export const warrantyText = (days, periods) => (isLifetime(days) ? 'Lifetime' : (periods || []).find((w) => Number(w.days) === Number(days))?.label || `${days} days`);
+/** The period's name: its label from Product setup → Warranty periods when there is one (a Lifetime period keeps
+ *  its own label, e.g. "Lifetime Warranty"), else "Lifetime" or "N days". */
+export const warrantyText = (days, periods) => {
+  const w = (periods || []).find((x) => Number(x.days) === Number(days) || (isLifetime(days) && isLifetime(x.days)));
+  return w?.label || (isLifetime(days) ? 'Lifetime' : `${days} days`);
+};
+/** Typed warranty days: a whole number, or "Lifetime" (any capitals / spaces). '' when empty, null when not valid. */
+export const parseWarrantyDays = (text) => {
+  const t = String(text ?? '').trim();
+  if (!t) return '';
+  if (/^life\s*time$/i.test(t)) return LIFETIME_DAYS;
+  if (!/^\d+$/.test(t)) return null;
+  return Math.min(Number(t), LIFETIME_DAYS);
+};
