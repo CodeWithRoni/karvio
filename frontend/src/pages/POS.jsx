@@ -260,7 +260,7 @@ export default function POS() {
         // Complete & print: straight to the print dialog, no summary window.
         printInvoice(withVat(res));
         if (res.previous_due_payment) setDone({...withVat(res),change});
-        toast(`${res.sale.invoice_no} saved${change > 0 ? ` — return change ${money(change)}` : ''}${res.sms && !res.sms.ok ? ' (SMS failed)' : ''}`, 'ok');
+        toast(`${res.sale.invoice_no} saved${change > 0 ? ` — return change ${money(change)}` : ''}${smsState(res.sms)?.bad ? ' (SMS failed)' : ''}`, 'ok');
         searchRef.current?.focus();
       } else setDone({ ...withVat(res), change });
       reset();
@@ -613,12 +613,25 @@ export default function POS() {
             <div><span>Due</span><b>{money(done.sale.due)}</b></div>
             {done.previous_due_payment && <div><span>Previous due receipt</span><b>{done.previous_due_payment.receipts.map((r) => r.receipt_no).join(", ")} · {money(done.previous_due_payment.amount)}</b></div>}
             {done.change > 0 && <div><span>Change to return</span><b style={{ color: 'var(--ok)' }}>{money(done.change)}</b></div>}
-            {done.sms && <div><span>SMS</span><b style={{ color: done.sms.ok ? 'var(--ok)' : 'var(--bad)' }}>{done.sms.ok ? 'Sent' : 'Failed — check SMS settings'}</b></div>}
+            {done.sms && (() => { const st = smsState(done.sms); return <div><span>SMS</span><b style={{ color: st.color }} title={done.sms.response || undefined}>{st.text}</b></div>; })()}
           </div>
         )}
       </Modal>
     </div>
   );
+}
+
+/**
+ * What the sale's SMS result means. The online server sends the SMS just after the sale is saved, so a new sale
+ * usually reports "queued": it is on its way (Settings → SMS log shows the delivery), not a failure.
+ */
+function smsState(sms) {
+  if (!sms) return null;
+  if (sms.ok || sms.status === 'sent') return { text: 'Sent', color: 'var(--ok)' };
+  if (sms.status === 'queued') return { text: 'Sending — see SMS log', color: 'var(--text)' };
+  if (sms.status === 'unknown') return { text: 'Not confirmed — check SMS log', color: 'var(--warn)' };
+  if (sms.status === 'skipped') return { text: "Not sent — check the customer's phone number", color: 'var(--bad)', bad: true };
+  return { text: 'Failed — check SMS settings', color: 'var(--bad)', bad: true };
 }
 
 /** Saving an edited invoice needs an admin password (as in Sales → Edit invoice); the reason goes to the activity log. */
