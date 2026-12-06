@@ -985,7 +985,9 @@ function masterSave_(p, user) {
   var m = MASTER[p.kind]; if (!m) fail_('Unknown master type');
   var row = {}; m.fields.forEach(function (f) { row[f] = p[f] === undefined ? '' : p[f]; });
   if (p.kind === 'warranty_period') {
-    row.days = String(row.days).toLowerCase() === 'lifetime' ? WARRANTY_LIFETIME_DAYS : Math.min(Math.round(num_(row.days)), WARRANTY_LIFETIME_DAYS);
+    // "Lifetime" typed in the days box, or a label that starts with "Lifetime", makes it a real lifetime warranty.
+    var lifeWord = function (v) { return /^\s*life\s*time/i.test(String(v || '')); };
+    row.days = lifeWord(row.days) || lifeWord(row.label) ? WARRANTY_LIFETIME_DAYS : Math.min(Math.round(num_(row.days)), WARRANTY_LIFETIME_DAYS);
     if (row.days <= 0) fail_('Warranty days must be greater than 0');
     row.label = String(row.label || '').trim() || (row.days === WARRANTY_LIFETIME_DAYS ? 'Lifetime' : row.days + ' days');
   } else if (p.kind === 'unit') {
@@ -1004,7 +1006,7 @@ function masterSave_(p, user) {
     if (units.some(function (u) { return u.id !== p.id && (u.name === row.name || u.label.trim().toLowerCase() === row.label.toLowerCase()); })) fail_('This selling unit already exists');
   } else if (!String(row.name || '').trim()) fail_('Name is required');
   if (p.kind === 'warranty_period' && all_(m.table).some(function (w) { return w.id !== p.id && num_(w.days) === row.days; }))
-    fail_('A ' + row.days + '-day warranty period already exists');
+    fail_(row.days === WARRANTY_LIFETIME_DAYS ? 'A Lifetime warranty period already exists' : 'A ' + row.days + '-day warranty period already exists');
   if (p.kind === 'brand') {
     row.name = String(row.name).trim();
     if (all_(m.table).some(function (b) { return b.id !== p.id && String(b.name).trim().toLowerCase() === row.name.toLowerCase(); })) fail_('This brand already exists');

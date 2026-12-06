@@ -24,6 +24,15 @@ const cl=q('claim.create',{sale_id:s.sale.id,sale_item_id:s.items[0].id,serial:'
 const sh=q('history',{q:'LR-1'});ok(JSON.stringify(sh).includes('"lifetime":true'),'serial history: lifetime');
 // warranty periods: "Lifetime" typed as days, and nothing above lifetime
 const wp=q('master.save',{kind:'warranty_period',days:'lifetime',label:''});ok(q('bootstrap').warrantyPeriods.some(w=>w.days===36500&&w.label==='Lifetime'),'a Lifetime warranty period');
+// a label starting with "Lifetime" makes it lifetime too, whatever the days; only one Lifetime period
+const bad=(a,pl,re)=>{const r=call(a,pl,token);assert.equal(r.ok,false,a+' should fail');assert.match(r.error,re);};
+bad('master.save',{kind:'warranty_period',days:1500,label:'Lifetime Warranty'},/A Lifetime warranty period already exists/);
+const lifeRow=q('bootstrap').warrantyPeriods.find(w=>w.days===36500);
+q('master.delete',{kind:'warranty_period',id:lifeRow.id});
+q('master.save',{kind:'warranty_period',days:1500,label:'Lifetime Warranty'});
+ok(q('bootstrap').warrantyPeriods.some(w=>w.days===36500&&w.label==='Lifetime Warranty')&&!q('bootstrap').warrantyPeriods.some(w=>w.days===1500),'1500 days + label "Lifetime Warranty" = lifetime');
+const y3=q('master.save',{kind:'warranty_period',days:900,label:'3 Year Warranty'});
+ok(q('bootstrap').warrantyPeriods.some(w=>w.days===900),'a normal period stays as days');
 // import: "Lifetime" in the warranty days column
 const plan=q('products.import.check',{rows:[{name:'Life SSD',sale_price:5000,warranty_days:'Lifetime',warranty_type:'invoice'}]});
 ok(JSON.stringify(plan).includes('36500'),'import reads "Lifetime" as lifetime');

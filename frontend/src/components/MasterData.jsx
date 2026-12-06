@@ -116,6 +116,10 @@ function Panel({ title, count, hint, form, search, setSearch, children, empty, t
   );
 }
 
+// "Lifetime" in the days box, or a label starting with "Lifetime", is a real lifetime warranty (36500 days).
+const isLifeWord = (v) => /^\s*life\s*time/i.test(String(v || ''));
+const periodDays = (p) => (isLifeWord(p.days) || isLifeWord(p.label) ? 36500 : Math.round(Number(p.days)));
+
 export default function MasterData() {
   const { categories, brands, warrantyPeriods, units, products, refresh } = useStore();
   // Separate busy flags: only the button that was pressed shows the spinner.
@@ -168,7 +172,7 @@ export default function MasterData() {
   // Brands and warranty periods have no server-side duplicate check in older deployments, so stop repeats here too.
   const duplicateOf = (p) => {
     if (p.kind === 'brand') return brands.some((b) => b.id !== p.id && String(b.name).trim().toLowerCase() === String(p.name || '').trim().toLowerCase()) && 'This brand already exists';
-    if (p.kind === 'warranty_period') return warrantyPeriods.some((w) => w.id !== p.id && Number(w.days) === Math.round(Number(p.days))) && `A ${Math.round(Number(p.days))}-day warranty period already exists`;
+    if (p.kind === 'warranty_period') { const d = periodDays(p); return warrantyPeriods.some((w) => w.id !== p.id && Number(w.days) === d) && (d >= 36500 ? 'A Lifetime warranty period already exists' : `A ${d}-day warranty period already exists`); }
     if (p.kind === 'unit') { const n = String(p.name || '').trim().toLowerCase(), l = String(p.label || '').trim().toLowerCase(); return units.some((u) => u.id !== p.id && (u.name === n || (l && u.label.toLowerCase() === l))) && 'This selling unit already exists'; }
     return false;
   };
@@ -293,13 +297,13 @@ export default function MasterData() {
       </Panel>
 
       {/* ---------------- Warranty periods ---------------- */}
-      <Panel title="Warranty periods" count={periods.length} tools={tools('warranty_period', 'Warranty periods', periods.map((w) => ({ id:w.id, days: w.days, label: w.label })))} hint="Shown as choices on products and at the POS."
+      <Panel title="Warranty periods" count={periods.length} tools={tools('warranty_period', 'Warranty periods', periods.map((w) => ({ id:w.id, days: w.days, label: w.label })))} hint="Shown as choices on products and at the POS. Write Lifetime in Days or Label for a lifetime warranty."
         form={
           <form className="md-form" onSubmit={(e) => { e.preventDefault(); save({ kind: 'warranty_period', ...nw }, 'Warranty period added').then(() => setNw({ days: '', label: '' })).catch(() => {}); }}>
             <div className="md-form-row">
-              <input type="number" min="1" value={nw.days} onChange={(e) => setNw({ ...nw, days: e.target.value })} placeholder="Days" aria-label="Days" style={{ width: 90, flex: 'none' }} />
+              <input value={nw.days} onChange={(e) => setNw({ ...nw, days: e.target.value })} placeholder="Days" aria-label="Days" title="A number of days, or Lifetime" style={{ width: 90, flex: 'none' }} />
               <input value={nw.label} onChange={(e) => setNw({ ...nw, label: e.target.value })} placeholder="Label, e.g. 3 years" aria-label="Label" />
-              <Btn kind="primary" busy={busyWarranty} type="submit" disabled={!nw.days}>Add</Btn>
+              <Btn kind="primary" busy={busyWarranty} type="submit" disabled={!nw.days && !isLifeWord(nw.label)}>Add</Btn>
             </div>
           </form>
         }
