@@ -19,13 +19,10 @@ export const DASH_CARDS = [
 export function hiddenCards(settings) {
   try { const v = JSON.parse(settings.dashboard_hidden || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
 }
-/** The cards this user hides for themselves (Dashboard → Customize). */
-export function myHiddenCards(settings) {
-  try { const v = JSON.parse(settings.dashboard_mine || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
-}
-/** true when the card should be shown: not hidden by the admin for everyone, nor by this user for themselves */
+/** true when the card should be shown: only the admin turns cards off, for everyone (Settings → Dashboard).
+ *  Choices users once saved for themselves (Dashboard → Customize, now removed) are no longer applied. */
 export const useCardOn = () => {
   const settings = useStore((s) => s.settings);
-  const hidden = hiddenCards(settings), mine = myHiddenCards(settings);
-  return (key) => !hidden.includes(key) && !mine.includes(key);
+  const hidden = hiddenCards(settings);
+  return (key) => !hidden.includes(key);
 };
