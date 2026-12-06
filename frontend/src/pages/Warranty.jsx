@@ -12,7 +12,8 @@ const STATUSES = ['Pending', 'Sent to Vendor', 'Repaired', 'Replaced', 'Delivere
 
 export default function Warranty() {
   const [status, setStatus] = useState('open');
-  const list = useApi('claims.list', { status: status === 'all' ? '' : status });
+  const ending = status === 'ending';
+  const list = useApi('claims.list', { status: status === 'all' ? '' : status }, [], { skip: ending });
   const [newOpen, setNewOpen] = useState(false);
   const [sel, setSel] = useState(null);
 
@@ -22,8 +23,9 @@ export default function Warranty() {
         <Btn kind="primary" onClick={() => setNewOpen(true)}>Receive warranty item</Btn>
       </PageHead>
       <div className="filters">
-        <Tabs tabs={[['open', 'Open'], ...STATUSES.map((s) => [s, s]), ['all', 'All']]} value={status} onChange={setStatus} />
+        <Tabs tabs={[['open', 'Open'], ...STATUSES.map((s) => [s, s]), ['all', 'All'], ['ending', 'Ending soon']]} value={status} onChange={setStatus} />
       </div>
+      {ending ? <EndingSoon /> : <>
       <ErrorBox error={list.error} onRetry={list.reload} />
       {(status === 'open' || status === 'Sent to Vendor') && <AtVendor rows={list.data || []} onOpen={setSel} />}
       <DataTable title="Warranty claims" loading={list.loading} rows={list.data || []} docExport={claimDocs} onRowClick={setSel}
@@ -37,6 +39,7 @@ export default function Warranty() {
           { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
           { key: 'days_at_vendor', label: 'Days at vendor', type: 'num', render: (r) => (r.days_at_vendor === '' || r.days_at_vendor == null ? '' : <b className={r.days_at_vendor > 30 ? 'bad' : r.days_at_vendor > 14 ? 'warn' : ''}>{r.days_at_vendor}</b>) }
         ]} />
+      </>}
       {newOpen && <NewClaim onClose={() => setNewOpen(false)} onDone={list.reload} />}
       {sel && <ClaimDetail claim={sel} onClose={() => setSel(null)} onDone={() => { list.reload(); setSel(null); }} />}
     </>
@@ -204,4 +207,48 @@ function printClaimSlip(c) {
   <div>Invoice: ${esc(c.invoice_no)}</div><div>Item: ${esc(c.product_name)}</div><div>Serial: ${esc(c.serial || '—')}</div>
   <div>Problem: ${esc(c.issue || '')}</div><div>Warranty till: ${esc(fdate(c.expiry) || 'N/A')} ${c.in_warranty ? '' : '(EXPIRED)'}</div><hr>
   <div class="sm">Please bring this slip when collecting your item. Delivery time depends on the vendor.</div><br><br><div>Customer signature ____________</div>`);
+}
+
+/** Items whose warranty ends soon, with "Send SMS to ticked" (one SMS per customer). */
+function EndingSoon() {
+  const [days, setDays] = useState(30);
+  const q = useApi('warranty.ending', { days }, [days]);
+  const [ticked, setTicked] = useState([]);
+  const [busy, run] = useAction();
+  const d = q.data, rows = d?.rows || [];
+  const canTick = (r) => !!r.phone;
+  const send = async () => {
+    const r = await run(() => api('warranty.remind', { ids: ticked }));
+    if (!r) return;
+    useStore.getState().toast(`SMS sent to ${r.sent} customer${r.sent === 1 ? '' : 's'}${r.failed ? `, ${r.failed} failed` : ''} — see Settings → SMS log`, r.failed ? 'err' : 'ok');
+    setTicked([]); q.reload();
+  };
+  const all = rows.filter(canTick).map((r) => r.id), allOn = all.length > 0 && all.every((id) => ticked.includes(id));
+  return (
+    <>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span className="muted" style={{ fontSize: 13 }}>{d ? (d.auto ? `Automatic SMS is on: ${d.sms_days} days before the end, once per item.` : 'Automatic SMS is off — turn it on in Settings → SMS settings → Warranty ending soon.') : ''}</span>
+        <span className="spacer" />
+        <select value={days} style={{ width: "auto", minWidth: 150 }} onChange={(e) => { setDays(Number(e.target.value)); setTicked([]); }} aria-label="Ending within">{[7, 15, 30, 60, 90].map((n) => <option key={n} value={n}>Next {n} days</option>)}</select>
+        <Btn kind="primary" busy={busy} disabled={!ticked.length || (d && !d.gateway)} title={d && !d.gateway ? 'Turn on the SMS gateway first' : ''} onClick={send}>Send SMS to ticked ({ticked.length})</Btn>
+      </div>
+      <ErrorBox error={q.error} onRetry={q.reload} />
+      {!q.loading && !rows.length ? <Empty title={`No warranty ends in the next ${days} days`} icon="inbox" /> : (
+        <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <table className="hr-list">
+            <thead><tr><th><input type="checkbox" aria-label="Tick all with a phone number" checked={allOn} onChange={(e) => setTicked(e.target.checked ? all : [])} /></th><th>Customer</th><th>Product</th><th>Serial</th><th>Invoice</th><th className="r">Ends</th><th className="r">Days left</th><th>SMS</th></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.id}>
+                <td><input type="checkbox" disabled={!canTick(r)} checked={ticked.includes(r.id)} aria-label={`Tick ${r.product} of ${r.customer_name}`} onChange={(e) => setTicked(e.target.checked ? [...ticked, r.id] : ticked.filter((x) => x !== r.id))} /></td>
+                <td>{r.customer_name}<small className="muted">{r.phone || 'no phone'}</small></td>
+                <td>{r.product}</td><td className="muted">{r.serials || '—'}</td><td>{r.invoice_no}</td>
+                <td className="r">{fdate(r.expiry)}</td>
+                <td className="r"><Badge tone={r.days_left <= 15 ? 'bad' : 'warn'}>{r.days_left} day{r.days_left === 1 ? '' : 's'}</Badge></td>
+                <td>{r.sent_on ? <Badge tone="ok">Sent {fdate(r.sent_on)}</Badge> : r.phone ? <span className="muted">Not sent</span> : <span className="muted">No number</span>}</td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
 }

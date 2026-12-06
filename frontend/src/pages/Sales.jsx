@@ -30,8 +30,9 @@ export default function Sales({ mode = 'sales' }) {
   const tab = mode === 'sales' ? 'sales' : 'returns';
   const [range, setRange] = useState({ from: monthStart(), to: today() });
   const [status, setStatus] = useState('');
-  const [filters, setFilters] = useState({ group_id: '', category_id: '', brand_id: '', customer_id: '' });
-  const sales = useApi('sales.list', { ...range, status, ...filters }, [], { skip: tab !== 'sales' });
+  const [filters, setFilters] = useState({ group_id: '', category_id: '', brand_id: '', customer_id: '', vat_only: '' });
+  const vatList = vatSettings(useStore((st) => st.settings)), vatPick = vatList.on && vatList.rate > 0 && vatList.mode === 'choose';
+  const sales = useApi('sales.list', { ...range, status, ...filters, vat_only: filters.vat_only === '1' }, [], { skip: tab !== 'sales' });
   const productCategories = categories.filter((c) => c.parent_id && (!filters.group_id || c.parent_id === filters.group_id));
   const rets = useApi('sreturns.list', { ...range }, [], { skip: tab !== 'returns' || !can('sales.return') });
   const [rev, setRev] = useState(null);
@@ -51,10 +52,12 @@ export default function Sales({ mode = 'sales' }) {
             options={brands} placeholder="All brands" />
           <Select aria-label="Customer" value={filters.customer_id} onChange={(customer_id) => setFilters({ ...filters, customer_id })}
             options={customers} placeholder="All customers" />
+          {vatPick && <Select aria-label={`${vatList.label} invoices`} value={filters.vat_only} onChange={(vat_only) => setFilters({ ...filters, vat_only })}
+            options={[{ id: '1', name: `${vatList.label} invoices only` }]} placeholder="All invoices" />}
           <ClearFiltersButton onClick={() => {
             setRange({ from: monthStart(), to: today() });
             setStatus('');
-            setFilters({ group_id: '', category_id: '', brand_id: '', customer_id: '' });
+            setFilters({ group_id: '', category_id: '', brand_id: '', customer_id: '', vat_only: '' });
           }} />
         </>}
       </div>
@@ -66,7 +69,7 @@ export default function Sales({ mode = 'sales' }) {
             rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
             columns={[
               { key: 'date', label: 'Date', type: 'date' },
-              { key: 'invoice_no', label: 'Invoice' },
+              { key: 'invoice_no', label: 'Invoice', render: (r) => <>{r.invoice_no}{r.vat && <> <Badge tone="violet">{vatList.label}</Badge></>}</> },
               { key: 'customer_name', label: 'Customer' },
               { key: 'items_text', label: 'Items', className: 'clip' },
               { key: 'total', label: 'Total', type: 'money', sum: true },
@@ -105,7 +108,9 @@ export default function Sales({ mode = 'sales' }) {
 
 function SaleDetail({ id, onClose, onChanged }) {
   const can = useStore((s) => s.can);
-  const { data, loading, error, reload } = useApi('sale.detail', { id });
+  const { data, loading, error, reload, setData } = useApi('sale.detail', { id });
+  const isAdmin = useStore((st) => st.user?.role === 'admin');
+  const [vatBusy, runVat] = useAction();
   const [ret, setRet] = useState(false);
   const [rev, setRev] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -113,7 +118,11 @@ function SaleDetail({ id, onClose, onChanged }) {
   const vatCfg = vatSettings(useStore((st) => st.settings));
   const vatChoose = vatCfg.on && vatCfg.rate > 0 && vatCfg.mode === 'choose';
   const [vatOn, setVatOn] = useState(false); // VAT mode "choose": print this copy as a VAT invoice
-  const pd = data && vatChoose && vatOn ? { ...data, vat: true } : data;
+  const pd = data && vatChoose && (vatOn || data.vat) ? { ...data, vat: true } : data; // a VAT invoice (saved with the sale) always prints with VAT
+  const toggleVat = async () => {
+    const r = await runVat(() => api('sale.vat', { id: data.sale.id, vat: !data.vat }), data.vat ? `No longer a ${vatCfg.label} invoice` : `Saved as a ${vatCfg.label} invoice`);
+    if (r) { setData(r); onChanged?.(); }
+  };
   const [linkBusy, setLinkBusy] = useState(false);
   const toast = useStore((st) => st.toast);
   const s = data?.sale;
@@ -141,7 +150,7 @@ function SaleDetail({ id, onClose, onChanged }) {
           <button onClick={() => pdfSales([pd], `invoice-${s.invoice_no}.pdf`)}>PDF</button>
           <button onClick={() => printSales([pd])}>Print A4</button>
         </div>
-        {vatChoose && <label className="check vat-tick" title={`Print this copy with ${vatCfg.label} ${vatCfg.rate}% shown`}><input type="checkbox" checked={vatOn} onChange={(e) => setVatOn(e.target.checked)} /> With {vatCfg.label}</label>}
+        {vatChoose && !data?.vat && <label className="check vat-tick" title={`Print this copy with ${vatCfg.label} ${vatCfg.rate}% shown`}><input type="checkbox" checked={vatOn} onChange={(e) => setVatOn(e.target.checked)} /> With {vatCfg.label}</label>}
         <Btn onClick={() => printInvoice(pd)}>Print (default)</Btn>
         <Btn onClick={() => printReceipt(pd, 58)}>Print 58mm</Btn>
         <Btn kind="primary" onClick={() => printReceipt(pd, 80)}>Print 80mm</Btn>
@@ -166,6 +175,8 @@ function SaleDetail({ id, onClose, onChanged }) {
             <div><span>Due at sale</span><b>{money(s.due)}</b></div>
             {s.due_now !== undefined && <div><span>Due now</span><b style={{ color: s.due_now > 0 ? 'var(--warn)' : undefined }}>{money(s.due_now)}</b></div>}
             {s.profit !== undefined && <div><span>Profit</span><b>{money(s.profit)}</b></div>}
+            {vatChoose && <div><span>{vatCfg.label} invoice</span><b>{data.vat ? <Badge tone="violet">Yes — prints with {vatCfg.label}</Badge> : 'No'}
+              {isAdmin && s.status === 'active' && <> <Btn size="sm" busy={vatBusy} onClick={toggleVat} title="Written in the Activity log">{data.vat ? 'Turn off' : 'Turn on'}</Btn></>}</b></div>}
           </div>
           <div className="dt" style={{ marginTop: 14 }}><div className="dt-scroll"><table>
             <thead><tr><th>Item</th><th>Serials</th><th>Warranty</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Amount</th><th className="r">Returned</th></tr></thead>

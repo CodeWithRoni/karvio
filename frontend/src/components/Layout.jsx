@@ -38,6 +38,7 @@ export const NAV = [
   { group: 'Home' },
   { to: '/', label: 'Dashboard', key: '1', end: true },
   { to: '/advanced-search', label: 'Advanced Search', key: '8' },
+  { to: '/my-attendance', label: 'My Attendance', staffOnly: true }, // own attendance and payslips (read only)
   { group: 'Sales' },
   { to: '/pos', label: 'Point Of Sale', perm: 'pos', key: '2' },
   { to: '/sales', label: 'Sales', perm: 'pos', key: '3' },
@@ -92,6 +93,7 @@ export const NAV = [
   { group: 'Admin' },
   { to: '/users', label: 'Users & Roles', perm: 'users' },
   { to: '/activity', label: 'Activity Log', perm: 'users' },
+  { to: '/staff-salary', label: 'Staff & Salary', perm: 'staff_salary' },
   { to: '/erp-color', label: 'ERP Color' },
   { to: '/settings', label: 'Settings' }
 ];
@@ -148,7 +150,7 @@ export default function Layout() {
   const branchesOn = useStore((s) => !!s.branches?.on);
   // Approval pages: admins see all of them; a staff member sees the kinds of work that wait for an admin's approval
   const mineToApprove = user?.role === 'admin' ? null : user?.approvals || [];
-  const items = NAV.filter((n) => (n.group || !n.perm || can(n.perm)) && (!n.branches || branchesOn) && (!n.approval || !mineToApprove || mineToApprove.includes(n.approval)) && (!n.adminOnly || user?.role === 'admin'));
+  const items = NAV.filter((n) => (n.group || !n.perm || can(n.perm)) && (!n.branches || branchesOn) && (!n.approval || !mineToApprove || mineToApprove.includes(n.approval)) && (!n.adminOnly || user?.role === 'admin') && (!n.staffOnly || user?.role !== 'admin'));
   // drop empty groups, then bundle each group with its links so every group is its own card
   const visible = items.filter((n, i) => !n.group || (items[i + 1] && !items[i + 1].group));
   const groups = [];

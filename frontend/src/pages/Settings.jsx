@@ -519,6 +519,7 @@ function SmsFeatures() {
       {!gateway && <p className="sms-warn" role="status">The SMS gateway is off, so nothing is sent. Turn it on in the <b>SMS gateway</b> tab.</p>}
       <div className="smsf-grid">
         {SMS_CARDS.map((c) => <SmsCard key={c.on} c={c} gateway={gateway} />)}
+        <WarrantySmsCard gateway={gateway} />
         <div className="smsf-daily"><DailySummary /></div>
         <WhatsAppCard />
       </div>
@@ -549,6 +550,33 @@ function SmsCard({ c, gateway }) {
         hint={`${c.numbersOptional ? 'Optional — ' : ''}1 to 20 mobile numbers, separated by commas. Every number gets this SMS.`}>
         <textarea rows={2} {...bind(c.numbers)} placeholder="01XXXXXXXXX, 01XXXXXXXXX, 01XXXXXXXXX" inputMode="tel" aria-label={`${c.title} numbers`} disabled={!on} /></Field>}
       {sample && <div className="note sms-preview">Preview ({[...sample].length} characters · {parts.count} SMS{parts.unicode ? ' · Bangla' : ''}): {sample}</div>}
+      <div className="row end smsf-foot"><Badge tone={on && gateway ? 'ok' : on ? 'warn' : 'muted'}>{on ? (gateway ? 'Sending' : 'On — gateway off') : 'Off'}</Badge><span className="spacer" />
+        <Btn kind="primary" size="sm" disabled={!dirty} busy={busy} onClick={() => save().catch(() => {})}>{dirty ? 'Save' : 'Saved'}</Btn></div>
+    </section>
+  );
+}
+const DEFAULT_WARRANTY_SMS = 'Dear {name}, the warranty of your {product} bought from {shop} ends on {date}. For service or an upgrade call {shop_phone}.';
+/** Warranty ending soon: off until turned on; sent automatically once a day (with the daily summary check). */
+function WarrantySmsCard({ gateway }) {
+  const keys = ['sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template'];
+  const { f, setF, bind, save, busy } = useSettingsForm(keys);
+  const saved = useStore((s) => s.settings);
+  const dirty = keys.some((k) => String(f[k] || '') !== String(saved[k] || ''));
+  const on = f.sms_on_warranty === 'true';
+  const sample = String(f.sms_warranty_template || DEFAULT_WARRANTY_SMS).replace(/\{(\w+)\}/g, (m, k) => ({ name: 'Karim Telecom', product: 'HP 250 G9 Laptop', serial: '5CD2341XYZ', date: '5 Jan 2027', days: String(f.sms_warranty_days || 30), invoice: 'INV-000231', shop: saved.shop_name || 'Your Shop', shop_phone: '01711000000' })[k] ?? m);
+  const parts = smsParts(sample);
+  return (
+    <section className={`card smsf-card ${on ? 'on' : 'off'}`}>
+      <div className="smsf-head">
+        <div><h2>Warranty ending soon — to customers</h2><p className="muted">A reminder a few days before an item's warranty ends. Sent by itself once a day (with the daily summary check), at most once per item, only to customers with a phone number. Also from Warranty claims → Ending soon.</p></div>
+        <label className="tgl" title={on ? 'On' : 'Off'}><input type="checkbox" checked={on} onChange={(e) => setF({ ...f, sms_on_warranty: String(e.target.checked) })} aria-label="Warranty ending soon SMS on" /><span /></label>
+      </div>
+      <div className="form-grid">
+        <Field label="Send how many days before it ends" hint="1 to 60 days"><input type="number" min="1" max="60" {...bind('sms_warranty_days')} placeholder="30" disabled={!on} /></Field>
+        <Field label="Skip items cheaper than (Tk)" hint="So cables and small items do not get an SMS"><input type="number" min="0" {...bind('sms_warranty_min')} placeholder="0" disabled={!on} /></Field>
+      </div>
+      <Field label="Message" wide hint="Placeholders: {name} {product} {serial} {date} {days} {invoice} {shop} {shop_phone}. One customer with several items ending gets one SMS listing them."><textarea rows={3} {...bind('sms_warranty_template')} placeholder={DEFAULT_WARRANTY_SMS} aria-label="Warranty ending soon message" disabled={!on} /></Field>
+      <div className="note sms-preview">Preview ({[...sample].length} characters · {parts.count} SMS{parts.unicode ? ' · Bangla' : ''}): {sample}</div>
       <div className="row end smsf-foot"><Badge tone={on && gateway ? 'ok' : on ? 'warn' : 'muted'}>{on ? (gateway ? 'Sending' : 'On — gateway off') : 'Off'}</Badge><span className="spacer" />
         <Btn kind="primary" size="sm" disabled={!dirty} busy={busy} onClick={() => save().catch(() => {})}>{dirty ? 'Save' : 'Saved'}</Btn></div>
     </section>

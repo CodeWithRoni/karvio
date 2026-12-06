@@ -250,7 +250,7 @@ export default function POS() {
     try {
       const res = await run(() => api('sale.create', {
         ...(previousPaid > 0 ? {previous_due_payments:previousPayments,expected_previous_due:customer.balance} : {}),
-        customer_id: customerId, discount: disc, note, send_sms: smsReady && sendSms, credit_used: credit,
+        customer_id: customerId, discount: disc, note, send_sms: smsReady && sendSms, credit_used: credit, vat: !!(vatChoose && vatInv),
         next_payment_date: due > 0.004 ? nextPay : '',
         items: cart.map((l) => ({ product_id: l.product_id, qty: Number(l.qty), price: Number(l.price), serials: l.serials, warranty_days: l.warranty_days === '' ? 0 : l.warranty_days })),
         payments: payList

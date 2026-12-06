@@ -56,6 +56,8 @@ const Profit = page(() => import('./pages/Profit'));
 const Reports = page(() => import('./pages/Reports'));
 const Users = page(() => import('./pages/Users'));
 const Activity = page(() => import('./pages/Activity'));
+const StaffSalary = page(() => import('./pages/StaffSalary'));
+const MyAttendance = page(() => import('./pages/MyAttendance'));
 const Settings = page(() => import('./pages/Settings'));
 const ErpColor = page(() => import('./pages/ErpColor'));
 const PurchaseOrders = page(() => import('./pages/PurchaseOrders'));
@@ -186,6 +188,8 @@ export default function App() {
               <Route path="reports" element={<Guard perm="reports"><Reports /></Guard>} />
               <Route path="users" element={<Guard perm="users"><Users /></Guard>} />
               <Route path="activity" element={<Guard perm="users"><Activity /></Guard>} />
+              <Route path="staff-salary" element={<Guard perm="staff_salary"><StaffSalary /></Guard>} />
+              <Route path="my-attendance" element={<MyAttendance />} />
               <Route path="settings" element={<Settings />} />
               <Route path="erp-color" element={<ErpColor />} />
               <Route path="*" element={<UnknownRoute />} />

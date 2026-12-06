@@ -98,6 +98,13 @@ await q('settings.save', {values: {daily_summary_enabled: 'false'}});
 const before = (await db.query('select count(*)::int n from net.calls')).rows[0].n;
 await db.query('select karvio_private.summary_tick()');
 eq((await db.query('select count(*)::int n from net.calls')).rows[0].n, before, 'switched off: no call');
+await q('settings.save', {values: {sms_on_warranty: true}});
+await db.query('select karvio_private.summary_tick()');
+eq((await db.query('select count(*)::int n from net.calls')).rows[0].n, before + 1, 'warranty SMS on (summary off): the daily check still runs');
+const wcall = (await db.query('select body from net.calls order by id desc limit 1')).rows[0];
+const wres = await post(wcall.body);
+ok(wres.ok && wres.data.warranty && wres.data.skipped === 'off', 'the check runs the warranty part only: ' + JSON.stringify(wres.data));
+await q('settings.save', {values: {sms_on_warranty: false}});
 // 6) Unused accounts can be deleted (one or many); used ones and opening balances are refused.
 const spare1 = await q('account.save', {name: 'City Bank PLC', type: 'bank', opening_balance: 0});
 const spare2 = await q('account.save', {name: 'Upay Personal', type: 'mfs', opening_balance: 0});

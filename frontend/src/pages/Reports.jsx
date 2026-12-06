@@ -57,12 +57,14 @@ export default function Reports() {
   const [status, setStatus] = useState('active');
   const [party, setParty] = useState('');
   const [wst, setWst] = useState('all');
+  const [vatOnly, setVatOnly] = useState(false);
+  const vatPick = (() => { const v = vatSettings(settings); return v.on && v.rate > 0 && v.mode === 'choose' ? v : null; })();
   const stock = type === 'stock_summary';
   const statement = STATEMENTS[type];
   const sheet = type === 'balance_sheet';
   const groups = stock ? ['product','group','category','lots'] : GROUPS[type];
   const g = groups ? (groups.includes(group) ? group : groups[0]) : '';
-  const payload = stock ? { type, group:g, ...sf } : { type, ...range, group: g, status: type === 'warranty' ? wst : status, customer_id: type === 'sales' ? party : '', supplier_id: type === 'purchases' ? party : '', account_id: type === 'payment_methods' ? party : '', ...(type === 'supplier_prices' ? { group_id: sf.group_id, brand_id: sf.brand_id, product_id: sf.product_id } : {}) };
+  const payload = stock ? { type, group:g, ...sf } : { type, ...range, group: g, status: type === 'warranty' ? wst : status, customer_id: type === 'sales' ? party : '', ...(type === 'sales' && vatPick && vatOnly ? { vat_only: true } : {}), supplier_id: type === 'purchases' ? party : '', account_id: type === 'payment_methods' ? party : '', ...(type === 'supplier_prices' ? { group_id: sf.group_id, brand_id: sf.brand_id, product_id: sf.product_id } : {}) };
   const partyType = !!PARTY[type];
   const rep = useApi(statement ? statement[0] : 'reports', statement ? (sheet ? {} : { from: range.from, to: range.to }) : slow ? { type, days: slowDays } : payload, [], { skip: partyType });
   const r = rep.data;
@@ -106,6 +108,7 @@ export default function Reports() {
           <Field label="Product"><Select value={sf.product_id} options={products.filter((x) => !x.service && (!sf.group_id || x.category_id === sf.group_id) && (!sf.brand_id || x.brand_id === sf.brand_id))} placeholder="All products" onChange={(v) => setSf({ ...sf, product_id: v })} /></Field>
         </>}
         {type === 'sales' && <Field label="Customer"><Select value={party} onChange={setParty} options={customers} placeholder="All customers" /></Field>}
+        {type === 'sales' && vatPick && <label className="check"><input type="checkbox" checked={vatOnly} onChange={(e) => setVatOnly(e.target.checked)} /> {vatPick.label} invoices only</label>}
         {type === 'purchases' && <Field label="Supplier"><Select value={party} onChange={setParty} options={suppliers} placeholder="All suppliers" /></Field>}
         {type === 'payment_methods' && <Field label="Account"><Select value={party} onChange={setParty} options={accounts} placeholder="All accounts" /></Field>}
         {['sales', 'purchases', 'sales_returns', 'purchase_returns', 'expenses'].includes(type) && (
@@ -149,7 +152,7 @@ export default function Reports() {
       )}
       {type === 'sales' && r?.totals?.total > 0 && (() => {
         const v = vatSettings(settings);
-        if (!v.on || !(v.rate > 0) || v.mode !== 'always' || status === 'cancelled') return null;
+        if (!v.on || !(v.rate > 0) || (v.mode !== 'always' && !(vatPick && vatOnly)) || status === 'cancelled') return null;
         const vat = Math.round(r.totals.total * v.rate / (100 + v.rate) * 100) / 100;
         return <div className="om-kpis pr-kpis">
           <div className="card"><span>{v.label} included in these sales</span><b>{money(vat)}</b><small>{v.rate}% inside {money(r.totals.total)}</small></div>

@@ -2795,3 +2795,68 @@ td.bs-total { font-weight: 700; }
 /* POS: the payment card under the total, the same place with or without a customer */
 .pay-card .collect { margin-top: 0; padding-top: 0; border-top: 0; }
 .pay-card .collect + .field { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+
+/* ---------- Staff & Salary / My Attendance ---------- */
+.hr-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.hr-month { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); height: 38px; }
+.hr-month b { min-width: 140px; text-align: center; font-size: 13.5px; }
+.hr-month button { background: none; border: 0; color: var(--text); width: 36px; height: 100%; font-size: 18px; cursor: pointer; }
+.hr-month button:hover { color: var(--fiber); }
+.hr-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.hr-help { font-size: 12.5px; margin: 0 0 10px; }
+.hr-legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+.hr-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hr-legend .hr-c { width: 18px; height: 18px; line-height: 18px; font-size: 10.5px; font-style: normal; cursor: default; }
+.hr-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); }
+.hr-sw-off, .hr-att .off { background: color-mix(in srgb, var(--muted) 13%, transparent); }
+.hr-sw-hol, .hr-att .hol { background: color-mix(in srgb, var(--violet) 18%, transparent); }
+.hr-sw-out, .hr-att td.out { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--muted) 16%, transparent) 5px 7px); }
+.hr-grid-card { padding: 0; overflow: auto; }
+.hr-att { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+.hr-att th, .hr-att td { border: 1px solid var(--line); padding: 0; text-align: center; height: 36px; min-width: 30px; }
+.hr-att th { color: var(--muted); font-weight: 600; font-size: 11px; background: var(--panel-2); position: sticky; top: 0; }
+.hr-att th button, .hr-att th > span { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; width: 100%; height: 100%; padding: 3px 0; line-height: 1.2; display: block; }
+.hr-att th > span { cursor: default; }
+.hr-att th button:hover { color: var(--fiber); }
+.hr-att th small { display: block; font-size: 10px; font-weight: 500; }
+.hr-att .hr-name { text-align: left; padding: 0 10px; white-space: nowrap; min-width: 150px; position: sticky; left: 0; background: var(--panel); z-index: 1; }
+.hr-att th.hr-name { background: var(--panel-2); z-index: 2; }
+.hr-att .hr-name b { display: block; font-size: 13px; }
+.hr-att .hr-name small { color: var(--muted); font-size: 11px; }
+.hr-att td.tot { font-weight: 700; padding: 0 8px; min-width: 34px; }
+.hr-att td.tot.ok { color: var(--ok); } .hr-att td.tot.bad { color: var(--bad); } .hr-att td.tot.info { color: var(--aqua); } .hr-att td.tot.warn { color: var(--warn); }
+.hr-c { display: block; margin: auto; width: 24px; height: 24px; line-height: 24px; border-radius: 6px; font-weight: 800; font-size: 11.5px; border: 0; padding: 0; cursor: pointer; font-family: var(--font); }
+button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px; }
+.hr-c-P { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); }
+.hr-c-P.auto { background: color-mix(in srgb, var(--ok) 9%, transparent); color: color-mix(in srgb, var(--ok) 70%, transparent); }
+.hr-c-P.future { background: transparent; border: 1px dashed var(--line); }
+.hr-c-A { background: color-mix(in srgb, var(--bad) 22%, transparent); color: var(--bad); }
+.hr-c-L { background: color-mix(in srgb, var(--aqua) 20%, transparent); color: var(--aqua); }
+.hr-c-H { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+.hr-c.chg { box-shadow: 0 0 0 2px var(--fiber); }
+.hr-att-mine th, .hr-att-mine td { min-width: 34px; }
+.hr-kpis { margin-bottom: 14px; }
+.hr-sheet-card { padding: 0; overflow: auto; }
+.hr-sheet, .hr-list { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hr-sheet th, .hr-list th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-align: left; padding: 10px; border-bottom: 1px solid var(--line); background: var(--panel-2); white-space: nowrap; }
+.hr-sheet td, .hr-list td { padding: 10px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+.hr-sheet .r, .hr-list .r { text-align: right; }
+.hr-sheet td small { display: block; font-size: 11px; }
+.hr-sheet td.hr-neg { color: var(--bad); } .hr-sheet td.hr-pos { color: var(--ok); }
+.hr-sheet .hr-sep { border-left: 2px solid var(--line); }
+.hr-acts { display: flex; gap: 6px; justify-content: flex-end; }
+.hr-notset { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; }
+.hr-list tfoot td { font-weight: 700; }
+.hr-list td small { display: block; }
+.hr-setup { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.2fr); gap: 14px; align-items: start; }
+.hr-setup .card + .card { margin-top: 0; }
+.hr-setup-foot { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.hr-setrow { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 13px 0; border-top: 1px solid var(--line); }
+.hr-setrow:first-of-type { border-top: 0; }
+.hr-setrow b { font-size: 13.5px; } .hr-setrow small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.hr-setrow.dim { opacity: .55; }
+.hr-days { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+.hr-days button { background: none; border: 0; color: var(--muted); font: 600 12px var(--font); padding: 7px 9px; cursor: pointer; }
+.hr-days button + button { border-left: 1px solid var(--line); }
+.hr-days button.on { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); box-shadow: inset 0 -2px 0 var(--fiber); }
+@media (max-width: 900px) { .hr-setup { grid-template-columns: 1fr; } }

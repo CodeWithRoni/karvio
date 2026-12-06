@@ -115,6 +115,7 @@ const PERM_GROUPS = [
     ['cost', 'See cost price & profit']] },
   { title: 'Admin', icon: '⚙️', items: [
     ['users', 'Users & roles', 'Staff accounts (only an admin sets permissions)'],
+    ['staff_salary', 'Staff & salary', 'Attendance, advances and the salary sheet'],
     ['settings', 'Settings']] },
   { title: 'Service & warranty', icon: '🛠', items: [
     ['repairs', 'Repairs', 'Job cards, parts, delivery', 'repairs.all'],

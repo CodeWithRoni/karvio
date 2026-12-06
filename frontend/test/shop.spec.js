@@ -373,7 +373,7 @@ test('side menu cards and links appear in order', async ({ page }) => {
   expect(await links('Stock')).toEqual(['Product', 'Product Setup', 'Price Manager', 'Barcode Labels', 'Stock Count']);
   expect(await links('Service & Warranty')).toEqual(['Repairs', 'Service (CC Camera)', 'Warranty Claims']);
   expect(await links('Money & Reports')).toEqual(['Cash, Bank & MFS', 'Shift & Day Close', 'Day Book', 'Expenses', 'Profit', 'Reports Hub']);
-  expect(await links('Admin')).toEqual(['Users & Roles', 'Activity Log', 'ERP Color', 'Settings']);
+  expect(await links('Admin')).toEqual(['Users & Roles', 'Activity Log', 'Staff & Salary', 'ERP Color', 'Settings']);
   await page.keyboard.press('Alt+8');
   await expect(page).toHaveURL(/#\/advanced-search/);
 });

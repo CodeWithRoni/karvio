@@ -84,7 +84,8 @@ var PERMS = {
   'service.all':  'Service — every job (off: only their own jobs)',
   'dash.money':   'Dashboard — sales amounts, chart and history',
   'dash.top':     'Dashboard — top selling products',
-  'dash.lowstock': 'Dashboard — low stock list'
+  'dash.lowstock': 'Dashboard — low stock list',
+  'staff_salary': 'Staff & salary — attendance, advances and the salary sheet'
 };
 var DEFAULT_ROLE_PERMS = {
   manager: ['pos','sales.all','sales.return','purchase','products','cost','customers','suppliers','accounts','expenses','warranty','repairs','service','reports',
@@ -3736,7 +3737,8 @@ function databaseReset_(p, user) {
     .map(function (u) { var o = {}; cols_('Users').forEach(function (c) { o[c.k] = u[c.k]; }); return o; });
   var sm = settingsMap_();
   var settings = keepSettings ? Object.keys(sm).filter(function (k) {
-    return k.indexOf('seq_') !== 0 && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
+    // Attendance, salary payments, VAT marks and warranty SMS records belong to the old data (hr_cfg, the rules, stays).
+    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|vat_|wsms_)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
   }).map(function (k) { return [k, sm[k]]; }) : [];
 
   wipeAll_(ss);
@@ -3758,7 +3760,7 @@ function databaseReset_(p, user) {
 var SECRET_KEYS = ['sms_api_key', 'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_redx_token'];
 function settingsGet_(p, user) {
   var m = Object.assign({}, settingsMap_());
-  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
   // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
   Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
@@ -3802,7 +3804,7 @@ function settingsSave_(p, user) {
     'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_pathao_store_id', 'courier_pathao_sandbox', 'courier_redx_token', 'courier_redx_sandbox',
     'sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_customer', 'sms_on_service_done', 'sms_due_template',
     'invoice_link_days', 'quote_link_days', 'sms_repair_done_numbers', 'sms_on_approval', 'sms_approval_template', 'sms_approval_numbers',
-    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode'];
+    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode', 'sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template'];
   var vals = Object.assign({}, p.values || {});
   Object.keys(COURIERS).forEach(function (key) {
     var field = 'courier_rates_' + key;
@@ -3859,6 +3861,11 @@ function settingsSave_(p, user) {
   if ((vals.sms_on_approval !== undefined || vals.sms_approval_numbers !== undefined)
       && String(vals.sms_on_approval !== undefined ? vals.sms_on_approval : getSetting_('sms_on_approval', 'true')) !== 'false'
       && !String(vals.sms_approval_numbers !== undefined ? vals.sms_approval_numbers : getSetting_('sms_approval_numbers', '')).trim()) fail_('Approval request: add at least 1 admin number (up to 20), or turn this SMS off');
+  if (vals.sms_warranty_days === '') vals.sms_warranty_days = '30';
+  if (vals.sms_warranty_days !== undefined) { var wd = Math.round(Number(vals.sms_warranty_days)); if (!(wd >= 1 && wd <= 60)) fail_('Warranty SMS: send 1 to 60 days before the end'); vals.sms_warranty_days = String(wd); }
+  if (vals.sms_warranty_min !== undefined) { var wm = Number(vals.sms_warranty_min || 0); if (!(wm >= 0) || wm > 1e9) fail_('Warranty SMS: write the lowest price, or 0'); vals.sms_warranty_min = String(round_(wm)); }
+  if (vals.sms_warranty_template !== undefined) { vals.sms_warranty_template = String(vals.sms_warranty_template || '').trim(); if (vals.sms_warranty_template.length > 480) fail_('The warranty SMS is too long (keep it under 480 letters)'); }
+  if (vals.sms_on_warranty !== undefined) vals.sms_on_warranty = vals.sms_on_warranty === true || vals.sms_on_warranty === 'true' ? 'true' : 'false';
   if (vals.sms_approval_template !== undefined) { vals.sms_approval_template = String(vals.sms_approval_template || '').trim(); if (vals.sms_approval_template.length > 500) fail_('The approval SMS is too long (500 letters at most)'); }
   if ((vals.sms_on_service_done !== undefined || vals.sms_service_done_numbers !== undefined)
       && String(vals.sms_on_service_done !== undefined ? vals.sms_on_service_done : getSetting_('sms_on_service_done', 'true')) !== 'false'
@@ -3982,7 +3989,7 @@ function smsAmt_(v) { return (Math.round(num_(v) * 100) / 100).toLocaleString('e
 function smsMessage_(tplKey, vars) { return fillTpl_(getSetting_(tplKey), vars, 'raw'); }
 /** SMS features (Settings → SMS settings): each one can be turned off; all need the gateway switched on. */
 var SMS_FEATURES = { sale: 'Sale invoice SMS', due_reminder: 'Due reminder SMS', quote: 'Quotation SMS', repair_done: 'Repair completed SMS', repair_tech: 'Repair technician SMS',
-  service_tech: 'Service technician SMS', service_customer: 'Service — customer told about the technician SMS', service_done: 'Service done SMS', daily_summary: 'Daily summary SMS', approval: 'Approval request SMS' };
+  service_tech: 'Service technician SMS', service_customer: 'Service — customer told about the technician SMS', service_done: 'Service done SMS', daily_summary: 'Daily summary SMS', approval: 'Approval request SMS', warranty: 'Warranty ending soon SMS' };
 function smsOn_(feature) { return getSetting_('sms_enabled', 'false') === 'true' && getSetting_('sms_on_' + feature, 'true') !== 'false'; }
 function smsNeed_(feature) {
   if (getSetting_('sms_enabled', 'false') !== 'true') fail_('Turn on the SMS gateway first (Settings → SMS gateway)');
@@ -4115,7 +4122,7 @@ function invoicePublic_(p) {
     items: d.items.map(function (i) { return pick(i, ['id', 'name', 'unit', 'qty', 'price', 'total', 'serials', 'warranty_type', 'warranty_days', 'warranty_expiry', 'returned_qty']); }),
     customer: d.customer ? pick(d.customer, ['name', 'phones', 'addresses', 'balance']) : null,
     returns: d.returns.map(function (r) { return pick(r, ['return_no', 'date', 'total', 'status']); }),
-    shop: shop,
+    shop: shop, vat: d.vat,
     expires_at: link.expires_at, lifetime: String(link.expires_at).slice(0, 4) === '9999'
   };
 }
@@ -4327,8 +4334,87 @@ function summarySend_(p, user) {
   audit_(user, 'daily_summary', { phones: phones.length, manual: true });
   return { text: text, results: out };
 }
+/* ---- Warranty ending soon (Settings → SMS settings, Warranty claims → Ending soon) ----
+ * Items sold with a warranty whose end date is near. Once a day (with the daily summary check) each customer with a
+ * phone number gets one SMS for their items ending within the chosen days; each item is sent at most once.
+ * Sent items are kept in Settings 'wsms_<YYYY-MM of the end date>' = { sale item id: date sent }. Off until turned on. */
+var DEFAULT_WARRANTY_SMS = 'Dear {name}, the warranty of your {product} bought from {shop} ends on {date}. For service or an upgrade call {shop_phone}.';
+function warrantySmsDays_() { var n = Math.round(Number(getSetting_('sms_warranty_days', '30'))); return n >= 1 && n <= 60 ? n : 30; }
+function warrantySmsMin_() { var n = num_(getSetting_('sms_warranty_min', '0')); return n > 0 ? n : 0; }
+function warrantySent_(month) { return jsonSetting_('wsms_' + month, {}); }
+/** Items whose warranty ends between today and `days` days from now (not returned, sale not cancelled). */
+function warrantyEnding_(days) {
+  var today = today_(), to = addDays_(today, days), min = warrantySmsMin_(), sent = {};
+  var sales = {}; all_('Sales').forEach(function (s) { if (s.status === 'active' && branchSees_('Sales', s.id)) sales[s.id] = s; });
+  var custs = indexBy_(all_('Customers')), rets = {}, back = {};
+  all_('SalesReturns').forEach(function (r) { if (r.status === 'active') rets[r.id] = 1; });
+  all_('SalesReturnItems').forEach(function (i) { if (rets[i.return_id]) back[i.sale_item_id] = (back[i.sale_item_id] || 0) + num_(i.qty); });
+  var rows = [];
+  all_('SaleItems').forEach(function (i) {
+    var exp = String(i.warranty_expiry || '').slice(0, 10), s = sales[i.sale_id];
+    if (!s || !isDate_(exp) || exp < today || exp > to || num_(i.price) < min || (back[i.id] || 0) >= num_(i.qty) - 1e-9) return;
+    var m = exp.slice(0, 7); if (!sent[m]) sent[m] = warrantySent_(m);
+    var c = custs[s.customer_id] || null, phone = c ? parseList_(c.phones)[0] || '' : '';
+    rows.push({ id: i.id, sale_id: s.id, invoice_no: s.invoice_no, sale_date: s.date, customer_id: c ? c.id : '', customer_name: c ? c.name : (s.customer_name || 'Walk-in'), phone: phone,
+      product: i.name, serials: String(i.serials || '').replace(/\n/g, ', '), price: num_(i.price), expiry: exp, days_left: daysBetween_(today, exp), sent_on: sent[m][i.id] || '' });
+  });
+  return rows.sort(function (a, b) { return a.expiry.localeCompare(b.expiry) || String(a.customer_name).localeCompare(String(b.customer_name)); });
+}
+function warrantyEndingList_(p) {
+  var days = Math.round(Number(p.days)); if (!(days >= 1 && days <= 90)) days = warrantySmsDays_();
+  return { days: days, rows: warrantyEnding_(days), auto: getSetting_('sms_on_warranty') === 'true', sms_days: warrantySmsDays_(), gateway: getSetting_('sms_enabled', 'false') === 'true' };
+}
+/** One SMS per phone number for the given items; marks each item as sent. */
+function warrantySmsSend_(rows) {
+  var tpl = getSetting_('sms_warranty_template', DEFAULT_WARRANTY_SMS) || DEFAULT_WARRANTY_SMS, shop = getSetting_('shop_name');
+  var shopPhone = parseList_(getSetting_('shop_phone') || getSetting_('shop_tel') || '')[0] || '', groups = {}, order = [], today = today_(), marks = {};
+  rows.forEach(function (r) { if (!r.phone) return; if (!groups[r.phone]) { groups[r.phone] = []; order.push(r.phone); } groups[r.phone].push(r); });
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var day = function (d) { return Number(d.slice(8, 10)) + ' ' + MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4); };
+  var and = function (list) { return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]; };
+  var results = order.map(function (ph) {
+    var g = groups[ph], uniq = function (k) { return g.map(function (r) { return r[k]; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); };
+    var first = g.reduce(function (a, r) { return r.expiry < a ? r.expiry : a; }, g[0].expiry);
+    var msg = fillTpl_(tpl, { name: g[0].customer_name, product: and(uniq('product')), serial: uniq('serials').join(', '), date: day(first), days: String(daysBetween_(today, first)),
+      invoice: uniq('invoice_no').join(', '), shop: shop, shop_phone: shopPhone }, 'raw').slice(0, 480);
+    var res = sendSms_(ph, msg);
+    if (res.status !== 'failed' && res.status !== 'skipped') g.forEach(function (r) { var m = r.expiry.slice(0, 7); (marks[m] = marks[m] || warrantySent_(m))[r.id] = today; });
+    return { phone: ph, name: g[0].customer_name, items: g.length, status: res.status, ok: res.ok };
+  });
+  Object.keys(marks).forEach(function (m) { setSetting_('wsms_' + m, JSON.stringify(marks[m])); });
+  return { sent: results.filter(function (r) { return r.status !== 'failed' && r.status !== 'skipped'; }).length, failed: results.filter(function (r) { return r.status === 'failed'; }).length,
+    no_phone: rows.filter(function (r) { return !r.phone; }).length, results: results };
+}
+/** Warranty claims → Ending soon → "Send SMS to ticked". */
+function warrantyRemind_(p, user) {
+  if (getSetting_('sms_enabled', 'false') !== 'true') fail_('Turn on the SMS gateway first (Settings → SMS gateway)');
+  var ids = (Array.isArray(p.ids) ? p.ids : []).map(String); if (!ids.length) fail_('Tick the items to remind about');
+  if (ids.length > 300) fail_('Send for at most 300 items at a time');
+  var rows = warrantyEnding_(90).filter(function (r) { return ids.indexOf(r.id) >= 0; });
+  if (!rows.length) fail_('These items are not ending within 90 days');
+  if (!rows.some(function (r) { return r.phone; })) fail_('None of the ticked customers has a phone number');
+  var out = warrantySmsSend_(rows);
+  audit_(user, 'warranty_sms', { items: rows.length, sent: out.sent, failed: out.failed, manual: true });
+  return out;
+}
+/** Called with the daily summary check: once a day, for items ending within the chosen days and not sent yet. */
+function warrantySmsTick_() {
+  if (getSetting_('sms_on_warranty') !== 'true') return { skipped: 'off' };
+  if (getSetting_('sms_enabled') !== 'true') return { skipped: 'gateway off' };
+  var today = today_(); if (getSetting_('wsms_last', '') === today) return { skipped: 'already done' };
+  setSetting_('wsms_last', today);
+  var rows = warrantyEnding_(warrantySmsDays_()).filter(function (r) { return !r.sent_on && r.phone; });
+  if (!rows.length) return { sent: 0 };
+  var out = warrantySmsSend_(rows);
+  audit_({ name: 'Warranty SMS' }, 'warranty_sms', { items: rows.length, sent: out.sent, failed: out.failed, manual: false });
+  return { sent: out.sent, failed: out.failed };
+}
 /** Called by the scheduler (Supabase: pg_cron → Edge, with a one-time code). Sends at most once a day, at or after the chosen hour. */
 function dailySummaryTick_() {
+  var warranty = null; try { warranty = warrantySmsTick_(); } catch (e) { warranty = { error: String(e && e.message || e) }; } // the same daily call also sends "warranty ending soon"
+  var out = dailySummaryOnly_(); out.warranty = warranty; return out;
+}
+function dailySummaryOnly_() {
   if (getSetting_('daily_summary_enabled') !== 'true') return { skipped: 'off' };
   if (getSetting_('sms_enabled') !== 'true') return { skipped: 'gateway off' };
   var now = now_(), today = now.slice(0, 10), hour = Number(now.slice(11, 13)), at = Number(getSetting_('daily_summary_hour', '21')) || 21;
@@ -5437,6 +5523,7 @@ function saleCreate_(p, user, edit) {
   evBatch_(user, events);
   syncSerialCost_(serialIds_(lines));
   audit_(user, 'sale_create', inv);
+  if (p.vat === true) setSaleVat_(sale, true); // POS "VAT invoice" tick
 
   var detail = saleDetail_({ id: sale.id }, user), sms = null;
   if (customer && p.send_sms !== false && !edit) {
@@ -5449,6 +5536,25 @@ function saleCreate_(p, user, edit) {
 function addDays_(dateStr, days) {
   var d = new Date(dateStr + 'T12:00:00'); d.setDate(d.getDate() + days);
   return Utilities.formatDate(d, TZ_(), 'yyyy-MM-dd');
+}
+
+/* VAT invoice mark (Settings → Invoice → VAT, "only when I tick"): kept per sale in Settings 'svat_<YYYY-MM of the sale date>'
+ * = { sale id: 1 }, so reprints, PDFs and invoice links show VAT by themselves. Totals, payments and profit never change. */
+function saleVat_(s) { return !!(s && jsonSetting_('svat_' + String(s.date).slice(0, 7), {})[s.id]); }
+function setSaleVat_(s, on) {
+  var k = 'svat_' + String(s.date).slice(0, 7), m = jsonSetting_(k, {});
+  if (on) m[s.id] = 1; else delete m[s.id];
+  setSetting_(k, JSON.stringify(m));
+}
+function saleVatIds_() { var out = {}, m = settingsMap_(); Object.keys(m).forEach(function (k) { if (k.indexOf('svat_') === 0) { try { Object.keys(JSON.parse(m[k] || '{}') || {}).forEach(function (id) { out[id] = 1; }); } catch (e) {} } }); return out; }
+/** Invoice page: an admin turns the VAT mark of a sale on or off afterwards (written in the Activity log). */
+function saleVatSet_(p, user) {
+  if (user.role !== 'admin') fail_('Only an admin can change the VAT mark of an invoice');
+  var s = all_('Sales').filter(function (x) { return x.id === p.id; })[0]; if (!s) fail_('Invoice not found');
+  branchRequire_('Sales', s.id);
+  var on = p.vat === true; setSaleVat_(s, on);
+  audit_(user, 'sale_vat', { invoice: s.invoice_no, vat: on });
+  return saleDetail_({ id: s.id }, user);
 }
 
 function saleDetail_(p, user) {
@@ -5472,7 +5578,7 @@ function saleDetail_(p, user) {
     return o;
   });
   s = Object.assign({}, s, { due_now: saleOpenDues_()[s.id] || 0 }); // copy: rows come from the shared per-request cache
-  var out = { sale: s, items: itemsOut, customer: customer, returns: returns };
+  var out = { sale: s, items: itemsOut, customer: customer, returns: returns, vat: saleVat_(s) };
   if (customer) { out.customer = Object.assign({}, customer); out.customer.balance = customerBalances_()[customer.id] || 0; }
   if (!user || !can_(user, 'cost')) out = stripCost_(out, user || { role: 'sales' });
   return out;
@@ -5492,8 +5598,9 @@ function salesList_(p, user) {
       matches[i.sale_id] = true;
     }
   });
-  var own = !can_(user, 'sales.all'), dueNow = saleOpenDues_();
+  var own = !can_(user, 'sales.all'), dueNow = saleOpenDues_(), vatIds = saleVatIds_();
   var rows = all_('Sales').filter(function (x) {
+    if (p.vat_only && !vatIds[x.id]) return false;
     if (own && x.user_id !== user.id) return false;
     if (!branchSees_('Sales', x.id)) return false;
     if (!p.include_edited && x.status === 'cancelled' && /^Edited — /.test(String(x.cancel_reason || ''))) return false;
@@ -5514,7 +5621,7 @@ function salesList_(p, user) {
   }).sort(function (a, b) { return b._row - a._row; });
   if (p.invoice_search) rows = rows.slice(0, 300);
   if (p.limit !== undefined) { if (!Number.isInteger(Number(p.limit)) || Number(p.limit) < 1) fail_('Invalid invoice limit'); rows = rows.slice(0, Number(p.limit)); }
-  var out = rows.map(function (x) { var o = Object.assign({}, x); delete o._row; o.items_text = (items[x.id] || []).join(', '); o.due_now = dueNow[x.id] || 0; return o; });
+  var out = rows.map(function (x) { var o = Object.assign({}, x); delete o._row; o.items_text = (items[x.id] || []).join(', '); o.due_now = dueNow[x.id] || 0; if (vatIds[x.id]) o.vat = true; return o; });
   return stripCost_(out, user);
 }
 
@@ -6212,10 +6319,14 @@ function expenseLimit_(cat, staffId, date, exceptId) {
   var lines = recurringTemplates_().filter(function (t) { return t.active !== false && nameKey_(t.category) === key && (salary ? String(t.staff_id || '') === String(staffId || '') : true); });
   if (!lines.length) return { limit: null, spent: 0, left: null, month: month, lines: [] };
   var limit = round_(sum_(lines, function (t) { return num_(t.amount); })), spent = 0;
+  var pays = salary ? hrPays_() : {};
   all_('Expenses').forEach(function (e) {
-    if (e.status !== 'active' || e.id === exceptId || String(e.date).slice(0, 7) !== month || nameKey_(e.category) !== key) return;
+    if (e.status !== 'active' || e.id === exceptId || nameKey_(e.category) !== key) return;
+    // A salary counts in the month it is for (Staff & Salary / Monthly expenses), not the day it was paid;
+    // commission and bonus paid from the salary sheet are outside the limit.
+    if ((salary ? hrSalaryMonth_(e, pays) : String(e.date).slice(0, 7)) !== month) return;
     if (salary && String(map[e.id] || '') !== String(staffId || '')) return;
-    spent = round_(spent + num_(e.amount));
+    spent = round_(spent + num_(e.amount) - (salary && pays[e.id] ? Math.min(num_(e.amount), num_(pays[e.id].free)) : 0));
   });
   return { limit: limit, spent: spent, left: round_(Math.max(limit - spent, 0)), month: month, lines: lines.map(function (t) { return t.name; }) };
 }
@@ -6485,6 +6596,7 @@ function saleEditIn_(s, p, user, reason) {
     note: p.note === undefined ? s.note : p.note, next_payment_date: p.next_payment_date === undefined ? next : p.next_payment_date, send_sms: false }, user,
     { invoice_no: s.invoice_no, date: String(s.date).slice(0, 10), user_id: s.user_id, user_name: s.user_name, created_at: s.created_at });
   var newId = detail.sale.id;
+  if (saleVat_(s)) { setSaleVat_(s, false); setSaleVat_(detail.sale, true); detail.vat = true; } // the corrected invoice stays a VAT invoice
   // Links to the invoice follow the corrected version.
   all_('InvoiceLinks').filter(function (l) { return l.sale_id === s.id; }).forEach(function (l) { update_('InvoiceLinks', l.id, { sale_id: newId }); });
   var orders = orderRows_();
@@ -8606,6 +8718,251 @@ function commissionReport_(p, user) {
   var MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   return finishReport_('Staff Commission — ' + MON[mo - 1] + ' ' + y, cols, rows, { commission: { month: month, basis: rules.basis, rate: rules.rate, groups: Object.keys(rules.groups).length, bonus: rules.bonus, set: rules.rate > 0 || Object.keys(rules.groups).length > 0 } });
 }
+/* ---- Staff & Salary: attendance, advances, the monthly salary sheet and payslips ----
+ * Kept in Settings (so backups carry it): hr_cfg (rules, joining/leaving dates), hr_att_<YYYY-MM> (marks and holidays),
+ * hr_adj_<YYYY-MM> (bonus, other cuts, a changed absent cut) and hr_pay ({ expense id: what that payment was }).
+ * The monthly salary is the person's Salary line in Expenses → Monthly expenses. Every payment is an ordinary Salary
+ * expense for that person, so Expenses, accounts and profit stay right; salary and advances count against the Monthly
+ * expenses limit of the month they are for, commission and bonus do not. A day without a mark counts as present. */
+var HR_MARKS = ['A', 'L', 'H'], HR_KINDS = ['salary', 'advance', 'commission'];
+var HR_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function hrMonth_(v) { v = String(v || ''); return /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : today_().slice(0, 7); }
+function hrMonthName_(m) { return HR_MONTHS[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4); }
+function hrCfg_() {
+  var c = jsonSetting_('hr_cfg', {});
+  var off = Array.isArray(c.off) ? c.off.map(Number).filter(function (n, i, a) { return n >= 0 && n <= 6 && n === Math.round(n) && a.indexOf(n) === i; }) : [5];
+  return { off: off, cut_absent: c.cut_absent !== false, cut_half: c.cut_half !== false, leave_paid: c.leave_paid !== false,
+    staff: c.staff && typeof c.staff === 'object' && !Array.isArray(c.staff) ? c.staff : {} };
+}
+function hrAtt_(month) {
+  var a = jsonSetting_('hr_att_' + month, {});
+  return { marks: a.marks && typeof a.marks === 'object' ? a.marks : {}, hol: a.hol && typeof a.hol === 'object' ? a.hol : {} };
+}
+function hrAdj_(month) { return jsonSetting_('hr_adj_' + month, {}); }
+function hrPays_() { return jsonSetting_('hr_pay', {}); }
+/** The month a salary expense is for: set by the salary sheet, or the month Monthly expenses recorded it for, or its date. */
+function hrSalaryMonth_(e, pays) {
+  var x = (pays || hrPays_())[e.id]; if (x && x.month) return x.month;
+  var found = '';
+  recurringTemplates_().forEach(function (t) { var d = recurringDone_(t); Object.keys(d).forEach(function (m) { if (d[m] === e.id) found = m; }); });
+  return found || String(e.date).slice(0, 7);
+}
+function hrSalaryLines_() {
+  var out = {};
+  recurringTemplates_().forEach(function (t) { if (t.staff_id && t.active !== false && isSalaryCat_(t.category)) out[t.staff_id] = t; });
+  return out;
+}
+function hrSalaryCategory_() {
+  var cats = []; try { cats = JSON.parse(getSetting_('expense_categories', '[]')); } catch (e) {}
+  return (Array.isArray(cats) ? cats : []).filter(isSalaryCat_)[0] || '';
+}
+function hrDays_(month, cfg, att) {
+  var y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)), n = new Date(Date.UTC(y, mo, 0)).getUTCDate(), out = [];
+  for (var d = 1; d <= n; d++) {
+    var wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+    out.push({ d: d, date: month + '-' + (d < 10 ? '0' : '') + d, wd: wd, off: cfg.off.indexOf(wd) >= 0, hol: att.hol[d] ? String(att.hol[d]) : '' });
+  }
+  return out;
+}
+/** Who is on the sheet: active staff (not the owner account), anyone with a salary line, anyone paid for the month. */
+function hrStaff_(month, lines, pays) {
+  var paid = {}; Object.keys(pays).forEach(function (id) { if (pays[id].month === month) paid[pays[id].uid] = 1; });
+  return all_('Users').filter(function (u) { return (u.active && String(u.username).toLowerCase() !== OWNER_USERNAME) || lines[u.id] || paid[u.id]; })
+    .sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+}
+var HR_SYSTEM_USER = { id: '__salary', name: 'Salary sheet', role: 'admin' };
+/** The salary sheet of one month: one row per person, worked out from attendance, the rules and the payments. */
+function hrSheet_(month) {
+  var cfg = hrCfg_(), att = hrAtt_(month), adj = hrAdj_(month), days = hrDays_(month, cfg, att), pays = hrPays_(), lines = hrSalaryLines_();
+  var staffMap = expenseStaffMap_(), exps = all_('Expenses').filter(function (e) { return e.status === 'active' && isSalaryCat_(e.category); });
+  var com = {}; try { (commissionReport_({ month: month }, HR_SYSTEM_USER).rows || []).forEach(function (r) { com[r.staff_id] = num_(r.payable); }); } catch (err) {}
+  var work = days.filter(function (x) { return !x.off && !x.hol; }), W = work.length, today = today_();
+  var rows = hrStaff_(month, lines, pays).map(function (u) {
+    var sc = cfg.staff[u.id] || {}, joined = sc.joined || '', left = sc.left || '', line = lines[u.id] || null, mk = att.marks[u.id] || {};
+    var mine = work.filter(function (x) { return (!joined || x.date >= joined) && (!left || x.date <= left); }), E = mine.length, A = 0, H = 0, L = 0;
+    mine.forEach(function (x) { var m = mk[x.d]; if (m === 'A') A++; else if (m === 'H') H++; else if (m === 'L') L++; });
+    var base = line ? num_(line.amount) : 0, perDay = W ? base / W : 0, baseEff = W ? Math.round(base * E / W) : 0; // whole taka
+    var cutDays = cfg.cut_absent ? A + (cfg.cut_half ? H * 0.5 : 0) + (cfg.leave_paid ? 0 : L) : 0, autoCut = Math.round(perDay * cutDays);
+    var a = adj[u.id] || {}, manual = a.cut !== undefined && a.cut !== null && a.cut !== '', cut = manual ? round_(a.cut) : autoCut;
+    var advance = 0, paid = 0, comPaid = 0, free = 0, payments = [];
+    exps.forEach(function (e) {
+      var x = pays[e.id], sid = staffMap[e.id] || (x && x.uid) || ''; if (sid !== u.id || hrSalaryMonth_(e, pays) !== month) return;
+      var kind = x ? x.kind : 'salary', amt = num_(e.amount);
+      if (kind === 'advance') advance += amt; else if (kind === 'commission') comPaid += amt; else { paid += amt; free += x ? num_(x.free) : 0; }
+      payments.push({ id: e.id, kind: kind, date: e.date, amount: amt, slip: x ? x.slip : '', note: e.note });
+    });
+    var bonus = round_(a.bonus), other = round_(a.other), net = round_(baseEff - cut - advance - other + bonus), commission = round_(com[u.id] || 0);
+    var worked = round_(E - A - H * 0.5 - (cfg.leave_paid ? 0 : L), 1);
+    return { id: u.id, name: u.name, role: u.role, active: !!u.active, joined: joined, left: left, line: line ? { id: line.id, name: line.name, category: line.category, amount: num_(line.amount) } : null,
+      salary: base, salary_for_days: baseEff, working_days: W, my_days: E, worked: worked, absent: A, half: H, leave: L,
+      cut: cut, cut_auto: autoCut, cut_changed: manual, advance: round_(advance), other: other, other_note: String(a.other_note || ''), bonus: bonus, bonus_left: round_(Math.max(bonus - free, 0)),
+      net: net, paid: round_(paid), due: round_(net - paid), commission: commission, commission_paid: round_(comPaid), commission_due: round_(commission - comPaid),
+      payments: payments.sort(function (x, y) { return String(x.date).localeCompare(String(y.date)); }), future: month > today.slice(0, 7) };
+  });
+  return { month: month, cfg: cfg, att: att, days: days, working_days: W, rows: rows };
+}
+function hrMonthView_(p) {
+  var month = hrMonth_(p.month), s = hrSheet_(month), r = s.rows;
+  var t = function (k) { return round_(sum_(r, function (x) { return num_(x[k]); })); };
+  return { month: month, month_name: hrMonthName_(month), today: today_(), cfg: s.cfg, days: s.days, marks: s.att.marks, holidays: s.att.hol, working_days: s.working_days, rows: r,
+    totals: { salary: t('salary'), cut: t('cut'), advance: t('advance'), other: t('other'), bonus: t('bonus'), net: t('net'), paid: t('paid'),
+      due: round_(sum_(r, function (x) { return Math.max(num_(x.due), 0); })), commission: t('commission'), commission_due: round_(sum_(r, function (x) { return Math.max(num_(x.commission_due), 0); })) },
+    accounts: all_('Accounts').filter(function (a) { return a.active; }).map(function (a) { return { id: a.id, name: a.name, type: a.type }; }),
+    salary_category: hrSalaryCategory_() };
+}
+function hrDay_(month, d) { d = Math.round(Number(d)); var n = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate(); if (!(d >= 1 && d <= n)) fail_('That day is not in ' + hrMonthName_(month)); return d; }
+/** Attendance marks and holidays. A blank mark (or P) means present. */
+function hrAttSave_(p, user) {
+  var month = hrMonth_(p.month), att = hrAtt_(month), users = indexBy_(all_('Users')), changed = 0;
+  var marks = p.marks && typeof p.marks === 'object' ? p.marks : {};
+  Object.keys(marks).forEach(function (uid) {
+    if (!users[uid]) fail_('Staff member not found');
+    var days = marks[uid] && typeof marks[uid] === 'object' ? marks[uid] : {};
+    Object.keys(days).forEach(function (d) {
+      var day = hrDay_(month, d), m = String(days[d] || '').toUpperCase();
+      if (m && m !== 'P' && HR_MARKS.indexOf(m) < 0) fail_('Use P, A, L or H');
+      var cur = att.marks[uid] = att.marks[uid] || {};
+      if (m && m !== 'P') cur[day] = m; else delete cur[day];
+      if (!Object.keys(cur).length) delete att.marks[uid];
+      changed++;
+    });
+  });
+  var hol = p.holidays && typeof p.holidays === 'object' ? p.holidays : {};
+  Object.keys(hol).forEach(function (d) {
+    var day = hrDay_(month, d), name = String(hol[d] || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (hol[d] === null || hol[d] === false || hol[d] === '') delete att.hol[day]; else att.hol[day] = name || 'Holiday';
+    changed++;
+  });
+  if (!changed) fail_('Nothing to save');
+  setSetting_('hr_att_' + month, JSON.stringify(att));
+  audit_(user, 'attendance_save', { month: month, changes: changed });
+  return hrMonthView_({ month: month });
+}
+/** Marks the past working days that have no mark yet: P when the person signed in or worked in Karvio that day, A when not. */
+function hrAttFill_(p, user) {
+  var month = hrMonth_(p.month), cfg = hrCfg_(), att = hrAtt_(month), today = today_(), byName = {}, byUsername = {}, seen = {};
+  var staff = hrStaff_(month, hrSalaryLines_(), hrPays_()).filter(function (u) { return u.active; });
+  staff.forEach(function (u) { byName[u.name] = u.id; byUsername[String(u.username).toLowerCase()] = u.id; seen[u.id] = {}; });
+  var note = function (uid, ts) { var d = String(ts || '').slice(0, 10); if (uid && seen[uid] && d.slice(0, 7) === month) seen[uid][Number(d.slice(8, 10))] = 1; };
+  var log = propJson_('karvio_login_log', []); (Array.isArray(log) ? log : []).forEach(function (x) { if (x && x.result === 'ok') note(byUsername[String(x.user || '').toLowerCase()], x.ts); });
+  all_('AuditLog').forEach(function (x) { note(byName[x.user], x.ts); });
+  all_('Sales').forEach(function (x) { note(x.user_id, x.created_at || x.date); });
+  var days = hrDays_(month, cfg, att), present = 0, absent = 0;
+  staff.forEach(function (u) {
+    var sc = cfg.staff[u.id] || {}, cur = att.marks[u.id] || {};
+    days.forEach(function (x) {
+      if (x.off || x.hol || x.date > today || cur[x.d] || (sc.joined && x.date < sc.joined) || (sc.left && x.date > sc.left)) return;
+      if (seen[u.id][x.d]) present++; else { cur[x.d] = 'A'; absent++; }
+    });
+    if (Object.keys(cur).length) att.marks[u.id] = cur;
+  });
+  setSetting_('hr_att_' + month, JSON.stringify(att));
+  audit_(user, 'attendance_fill', { month: month, present: present, absent: absent });
+  var out = hrMonthView_({ month: month }); out.filled = { present: present, absent: absent }; return out;
+}
+function hrSetupSave_(p, user) {
+  var cfg = hrCfg_(), users = indexBy_(all_('Users'));
+  if (p.off !== undefined) {
+    if (!Array.isArray(p.off) || p.off.length > 3) fail_('Choose up to 3 weekly holidays');
+    cfg.off = p.off.map(Number).filter(function (n, i, a) { if (!(n >= 0 && n <= 6 && n === Math.round(n))) fail_('Choose a day of the week'); return a.indexOf(n) === i; });
+  }
+  ['cut_absent', 'cut_half', 'leave_paid'].forEach(function (k) { if (p[k] !== undefined) cfg[k] = !!p[k]; });
+  if (p.staff && typeof p.staff === 'object') Object.keys(p.staff).forEach(function (uid) {
+    if (!users[uid]) fail_('Staff member not found');
+    var x = p.staff[uid] || {}, joined = String(x.joined || '').slice(0, 10), left = String(x.left || '').slice(0, 10);
+    if (joined && !isDate_(joined)) fail_(users[uid].name + ': the joining date is not a date');
+    if (left && !isDate_(left)) fail_(users[uid].name + ': the leaving date is not a date');
+    if (joined && left && left < joined) fail_(users[uid].name + ': the leaving date is before the joining date');
+    if (joined || left) cfg.staff[uid] = { joined: joined, left: left }; else delete cfg.staff[uid];
+  });
+  setSetting_('hr_cfg', JSON.stringify(cfg));
+  audit_(user, 'salary_setup', { off: cfg.off, cut_absent: cfg.cut_absent, cut_half: cfg.cut_half, leave_paid: cfg.leave_paid });
+  return hrMonthView_({ month: p.month });
+}
+/** Bonus, other cuts (with a note) and a changed absent cut for one person in one month. cut: null = worked out again. */
+function hrAdjust_(p, user) {
+  var month = hrMonth_(p.month), uid = String(p.staff_id || ''), adj = hrAdj_(month);
+  if (!all_('Users').some(function (u) { return u.id === uid; })) fail_('Staff member not found');
+  var money = function (v, what) { var n = round_(v); if (!(n >= 0) || n > 10000000) fail_(what + ' must be 0 or more'); return n; };
+  var a = { bonus: money(p.bonus, 'Bonus'), other: money(p.other, 'Other cut'), other_note: String(p.other_note || '').trim().slice(0, 120) };
+  if (p.cut !== undefined && p.cut !== null && p.cut !== '') a.cut = money(p.cut, 'Absent cut');
+  if (!a.bonus && !a.other && a.cut === undefined && !a.other_note) delete adj[uid]; else adj[uid] = a;
+  setSetting_('hr_adj_' + month, JSON.stringify(adj));
+  audit_(user, 'salary_adjust', { month: month, staff: uid, bonus: a.bonus, other: a.other, cut: a.cut === undefined ? 'auto' : a.cut });
+  return hrMonthView_({ month: month });
+}
+/** Pays salary, an advance or commission for one person: a Salary expense from the chosen account, and a payslip. */
+function hrPayOne_(month, kind, row, amount, p, user) {
+  var amt = round_(amount); if (!(amt > 0)) fail_('Amount must be more than 0');
+  if (kind === 'salary') {
+    if (!row.line) fail_(row.name + ' has no salary yet. Add a Salary line for them in Expenses → Monthly expenses');
+    if (amt > row.due + 0.005) fail_(row.name + ' is owed ' + Math.max(row.due, 0) + ' for ' + hrMonthName_(month));
+  }
+  if (kind === 'commission' && amt > row.commission_due + 0.005) fail_(row.name + ' has ' + Math.max(row.commission_due, 0) + ' commission to pay for ' + hrMonthName_(month));
+  var cat = row.line ? row.line.category : hrSalaryCategory_();
+  if (!cat) fail_('Add a Salary category under Expenses → Categories first');
+  var free = kind === 'commission' ? amt : kind === 'salary' ? Math.min(amt, row.bonus_left) : 0;
+  if (kind !== 'commission') { // salary and advances stay within the Monthly expenses line of that month
+    var l = expenseLimit_(cat, row.id, month + '-01');
+    if (l.limit !== null && l.spent + amt - free > l.limit + 0.005) fail_('Salary of ' + row.name + ' for ' + hrMonthName_(month) + ' is limited to ' + l.limit + ' in Monthly expenses. Already ' + l.spent + ' is paid or given as advance');
+  }
+  var label = kind === 'advance' ? 'Advance' : kind === 'commission' ? 'Commission' : 'Salary';
+  _mem.__recurringRecord = true; // the limit was checked above, for the month the money is for
+  var e;
+  try { e = expenseCreate_({ category: cat, staff_id: row.id, amount: amt, account_id: p.account_id, date: p.date || today_(),
+    note: label + ' — ' + row.name + ' — ' + hrMonthName_(month) + (p.note ? ' — ' + String(p.note).slice(0, 150) : '') }, user); }
+  finally { delete _mem.__recurringRecord; }
+  var slip = kind === 'advance' ? nextNo_('seq_hr_adv', 'ADV-') : nextNo_('seq_hr_sal', 'SAL-');
+  var pays = hrPays_();
+  pays[e.id] = { kind: kind, month: month, uid: row.id, slip: slip, free: free, by: user.name,
+    snap: { salary: row.salary, salary_for_days: row.salary_for_days, working_days: row.working_days, my_days: row.my_days, worked: row.worked, absent: row.absent, half: row.half, leave: row.leave,
+      cut: row.cut, advance: row.advance, other: row.other, other_note: row.other_note, bonus: row.bonus, net: row.net, paid_before: row.paid, commission: row.commission, commission_paid_before: row.commission_paid } };
+  setSetting_('hr_pay', JSON.stringify(pays));
+  if (kind === 'salary' && row.line) { // Monthly expenses shows the month as done
+    var list = recurringTemplates_(), t = list.filter(function (x) { return x.id === row.line.id; })[0];
+    if (t) { var done = recurringDone_(t), cur = done[month], exps = indexBy_(all_('Expenses'));
+      if (!(cur && exps[cur] && exps[cur].status === 'active')) { done[month] = e.id; t.done = done; setSetting_('recurring_expenses', JSON.stringify(list)); } }
+  }
+  audit_(user, 'salary_pay', { kind: kind, month: month, staff: row.name, amount: amt, slip: slip });
+  return { expense_id: e.id, slip: slip };
+}
+function hrPay_(p, user) {
+  var month = hrMonth_(p.month), kind = String(p.kind || ''); if (HR_KINDS.indexOf(kind) < 0) fail_('Choose salary, advance or commission');
+  var row = hrSheet_(month).rows.filter(function (r) { return r.id === String(p.staff_id || ''); })[0]; if (!row) fail_('Staff member not found');
+  var r = hrPayOne_(month, kind, row, p.amount, p, user);
+  var out = hrMonthView_({ month: month }); out.paid = r; out.slip = hrSlip_({ id: r.expense_id }, user); return out;
+}
+/** "Pay all due": every person's remaining salary for the month, from one account. */
+function hrPayAll_(p, user) {
+  var month = hrMonth_(p.month), rows = hrSheet_(month).rows.filter(function (r) { return r.line && r.due > 0.005; });
+  if (!rows.length) fail_('Nobody has salary due for ' + hrMonthName_(month));
+  var paid = rows.map(function (row) { return Object.assign({ name: row.name, amount: row.due }, hrPayOne_(month, 'salary', row, row.due, p, user)); });
+  var out = hrMonthView_({ month: month }); out.paid_all = paid; return out;
+}
+function hrSlip_(p, user) {
+  var id = String(p.id || ''), x = hrPays_()[id], e = all_('Expenses').filter(function (r) { return r.id === id; })[0];
+  if (!x || !e) fail_('Payslip not found');
+  if (!can_(user, 'staff_salary') && x.uid !== user.id) fail_('Permission denied: this is another person\'s payslip');
+  var u = all_('Users').filter(function (r) { return r.id === x.uid; })[0] || {}, acc = all_('Accounts').filter(function (a) { return a.id === e.account_id; })[0] || {};
+  return { id: id, slip: x.slip, kind: x.kind, month: x.month, month_name: hrMonthName_(x.month), staff: u.name || '', role: u.role || '', date: e.date, amount: num_(e.amount),
+    account: acc.name || '', status: e.status, by: x.by || e.user, detail: x.snap || {}, cfg: hrCfg_(),
+    shop: { name: getSetting_('shop_name'), address: getSetting_('shop_address'), phone: getSetting_('shop_phone'), logo: getSetting_('shop_logo') } };
+}
+/** My attendance: the signed-in person's own month (read only) and their own payslips. */
+function hrMine_(p, user) {
+  var month = hrMonth_(p.month), cfg = hrCfg_(), att = hrAtt_(month), days = hrDays_(month, cfg, att), sc = cfg.staff[user.id] || {}, mk = att.marks[user.id] || {}, today = today_();
+  var c = { P: 0, A: 0, L: 0, H: 0, working: 0 }, list = { A: [], L: [], H: [] };
+  days.forEach(function (x) {
+    x.out = (sc.joined && x.date < sc.joined) || (sc.left && x.date > sc.left); x.mark = mk[x.d] || '';
+    if (x.off || x.hol || x.out) return; c.working++;
+    if (x.mark) { c[x.mark]++; list[x.mark].push(x.d); } else if (x.date <= today) c.P++;
+  });
+  var pays = hrPays_(), exps = indexBy_(all_('Expenses'));
+  var slips = Object.keys(pays).filter(function (id) { return pays[id].uid === user.id && exps[id] && exps[id].status === 'active'; }).map(function (id) {
+    var x = pays[id]; return { id: id, slip: x.slip, kind: x.kind, month: x.month, month_name: hrMonthName_(x.month), date: exps[id].date, amount: num_(exps[id].amount) };
+  }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(b.slip).localeCompare(String(a.slip)); });
+  return { month: month, month_name: hrMonthName_(month), today: today, name: user.name, days: days, counts: c, dates: list, slips: slips };
+}
 function staffReport_(p, user, period) {
   var from = p.from || '', to = p.to || '', cost = can_(user, 'cost'), all = can_(user, 'sales.all');
   var users = indexBy_(all_('Users')), byName = {}; all_('Users').forEach(function (u) { byName[u.name] = u.id; });
@@ -8802,7 +9159,8 @@ function reportsRaw_(p, user) {
   }
 
   if (T === 'sales') {
-    var sl = all_('Sales').filter(function (s) { return ownSale(s) && inRange_(s.date, from, to) && okStatus(s.status) && (!p.customer_id || s.customer_id === p.customer_id) && (!p.user_id || s.user_id === p.user_id); });
+    var vatIds = p.vat_only ? saleVatIds_() : null;
+    var sl = all_('Sales').filter(function (s) { return (!vatIds || vatIds[s.id]) && ownSale(s) && inRange_(s.date, from, to) && okStatus(s.status) && (!p.customer_id || s.customer_id === p.customer_id) && (!p.user_id || s.user_id === p.user_id); });
     if (group === 'invoice') {
       var items = {}; all_('SaleItems').forEach(function (i) { (items[i.sale_id] = items[i.sale_id] || []).push(i.name + ' x' + i.qty); });
       var cols = [col_('date', 'Date', 'date'), col_('invoice_no', 'Invoice'), col_('customer_name', 'Customer'), col_('items', 'Items'), col_('subtotal', 'Subtotal', 'money', 1), col_('discount', 'Discount', 'money', 1), col_('total', 'Total', 'money', 1), col_('paid', 'Paid', 'money', 1), col_('due', 'Due at sale', 'money', 1), col_('due_now', 'Due now', 'money', 1)];
@@ -9128,6 +9486,7 @@ var ROUTES = {
   'courier.call':     r_(null, courierCall_, true),
   'courier.reset':    r_('pos', courierReset_, true),
   'sale.detail':      r_('pos', saleDetail_),
+  'sale.vat':         r_('pos', saleVatSet_, true),
   'sale.edit':        r_('pos', function (p, u) { return stripCost_(saleEdit_(p, u), u); }, true),
   'sales.details':    r_('pos', function (p, u) { var ids = Array.isArray(p.ids) ? p.ids : []; if (ids.length > 200) fail_('Export at most 200 invoices per request; use batched export'); if (!ids.length) fail_('Select at least one invoice'); return ids.map(function (id) { return saleDetail_({ id: id }, u); }); }),
   'sales.list':       r_('pos', salesList_),
@@ -9175,6 +9534,17 @@ var ROUTES = {
   'dashboard':        r_(null, dashboard_),
   'reports':          r_('reports', reports_),
   'commission.get':   r_(null, commissionGet_),
+  'warranty.ending':  r_('warranty', warrantyEndingList_),
+  'warranty.remind':  r_('warranty', warrantyRemind_, true),
+  'hr.month':         r_('staff_salary', hrMonthView_),
+  'hr.attendance':    r_('staff_salary', hrAttSave_, true),
+  'hr.attendance.fill': r_('staff_salary', hrAttFill_, true),
+  'hr.setup':         r_('staff_salary', hrSetupSave_, true),
+  'hr.adjust':        r_('staff_salary', hrAdjust_, true),
+  'hr.pay':           r_('staff_salary', hrPay_, true),
+  'hr.pay.all':       r_('staff_salary', hrPayAll_, true),
+  'hr.slip':          r_(null, hrSlip_),
+  'hr.mine':          r_(null, hrMine_),
   'commission.save':  r_(null, commissionSave_, true),
   'party.card':       r_(null, partyCard_),
   'profit.report':    r_('reports', profitReport_),
