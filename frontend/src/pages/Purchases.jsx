@@ -1,6 +1,6 @@
 import { PartyHover } from '../components/PartyCard';
 import { purchasePricing } from '../lib/purchasePricing';
-import PosProductTree from '../components/PosProductTree';
+import PosProductTree, { ProductTreeIcon } from '../components/PosProductTree';
 import CameraScanButton from '../components/CameraScanButton';
 import { purchaseDetails } from '../lib/purchaseDetails';
 import { Pager, DEFAULT_PAGE_SIZE } from '../components/Pager';
@@ -149,8 +149,9 @@ function PurchaseEntry({ onDone, onClear, po }) {
   const [lines, setLines] = useState(() => (po ? po.items.filter((i) => products.some((p) => p.id === i.product_id)).map((i) => {
     const p = products.find((x) => x.id === i.product_id);
     const serial = !p.service && p.has_warranty && p.warranty_type === 'serial';
-    return { product_id: p.id, qty: serial ? 0 : i.qty, cost: Number(i.cost) > 0 ? i.cost : (p.cost_price || ''), costTyped: Number(i.cost) > 0, sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [], ...(isImei(p) ? { phones: [] } : {}) };
+    return { product_id: p.id, qty: serial ? 0 : i.qty, cost: Number(i.cost) > 0 ? i.cost : (p.cost_price || ''), costTyped: Number(i.cost) > 0, sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [], fromOrder: true, ...(isImei(p) ? { phones: [] } : {}) };
   }) : []));
+  const [treeOpen, setTreeOpen] = useState(false);
   const [openId, setOpenId] = useState(''); // the line whose serial box is expanded
   const [discount, setDiscount] = useState('');
   const [pays, setPays] = useState(() => defaultPay(''));
@@ -165,7 +166,7 @@ function PurchaseEntry({ onDone, onClear, po }) {
   const [busy, run] = useAction();
   const saving = useRef(false);
   const supplierRef = useRef();
-  const tableRef = useRef();
+  const itemsScrollRef = useRef();
   const pmap = Object.fromEntries(products.map((p) => [p.id, p]));
   const isSerial = (p) => !!p && !p.service && p.has_warranty && p.warranty_type === 'serial';
   const sup = suppliers.find((x) => x.id === supplier);
@@ -205,6 +206,7 @@ function PurchaseEntry({ onDone, onClear, po }) {
   const add = (p) => {
     if (lines.some((l) => l.product_id === p.id)) { setOpenId(p.id); return; }
     setLines([...lines, { product_id: p.id, qty: isSerial(p) ? 0 : 1, cost: p.cost_price || '', sale: p.sale_price || '', whole: p.wholesale_price || '', serials: [], ...(isImei(p) ? { phones: [] } : {}) }]);
+    if (itemsScrollRef.current) itemsScrollRef.current.scrollTop = 0;
     loadLastBuy(p.id);
     setOpenId(isSerial(p) && !isImei(p) ? p.id : ''); // a phone's IMEI box is always open
   };
@@ -232,6 +234,10 @@ function PurchaseEntry({ onDone, onClear, po }) {
   const imeiBad = phoneLines.reduce((n, l, li) => n + phoneProblems(l.phones, imeiCount, imeiUsed, undefined, li), 0);
   const dropSerial = (id, sn) => setLines((ls) => ls.map((l) => (l.product_id === id ? { ...l, serials: l.serials.filter((x) => x !== sn), qty: l.serials.length - 1 } : l)));
 
+  // Display new entries first while keeping the discount allocation and saved order stable.
+  const indexedLines = lines.map((line, index) => ({ line, index }));
+  const displayLines = indexedLines.filter(({ line }) => !line.fromOrder).reverse()
+    .concat(indexedLines.filter(({ line }) => line.fromOrder));
   const pricing = purchasePricing(lines, discount);
   const sub = pricing.subtotal, total = pricing.total;
   const paid = round2(cleanPays(pays).reduce((a, p) => a + p.amount, 0));
@@ -294,29 +300,44 @@ function PurchaseEntry({ onDone, onClear, po }) {
   const blockSearch = () => { setNeedSupplier(true); supplierRef.current?.focus(); };
 
   return (
-    <div className="split purchase-workspace">
-      <PosProductTree id="purchase-product-tree" products={products.filter((p) => !p.service)} categories={categories} brands={brands}
-        onPick={(product) => supplier ? add(product) : blockSearch()} />
-      <div className="grid purchase-workspace-items">
-        {po && (
-          <div className="po-receive-bar" role="status">
-            <span>Receiving purchase order <b>{po.po_no}</b> from <b>{po.supplier_name}</b> — change quantities and costs to what actually arrived{lines.some((l) => !l.qty) ? ', scan the serial numbers' : ''}. Saving this purchase marks the order Received.</span>
+    <>
+      {po && (
+        <div className="po-receive-bar purchase-receive-banner" role="status">
+          <span>Receiving purchase order <b>{po.po_no}</b> from <b>{po.supplier_name}</b> — change quantities and costs to what actually arrived{lines.some((l) => !l.qty) ? ', scan the serial numbers' : ''}. Saving this purchase marks the order Received.</span>
+        </div>
+      )}
+      <div className={treeOpen ? "purchase-workspace tree-open" : "purchase-workspace"}>
+        <div className="card purchase-items-toolbar">
+          <div className="purchase-item-count field-label" role="status">{lines.length} {lines.length === 1 ? 'item' : 'items'}</div>
+          <div className="purchase-search-row">
+            <Btn id="purchase-tree-toggle" type="button" className="pos-tree-toggle" aria-expanded={treeOpen}
+              aria-controls="purchase-product-tree" onClick={() => setTreeOpen((open) => !open)}>
+              <ProductTreeIcon /> Tree view
+            </Btn>
+            {supplier
+              ? <ProductSearch camera onPick={add} noServices visibleRows={6} placeholder="Scan or search the product you received" />
+              : <div className="psearch camera-field">
+                  <input readOnly value="" placeholder="Select a supplier first, then search products" onFocus={blockSearch} onMouseDown={blockSearch} aria-label="Search product (select a supplier first)" className={needSupplier ? 'invalid' : ''} />
+                  <CameraScanButton disabled onScan={()=>{}} label="Select a supplier before scanning a product"/>
+                  {needSupplier && <div className="pur-warn" role="alert">Please select the supplier on the right before adding products.</div>}
+                </div>}
           </div>
-        )}
-        {supplier
-          ? <ProductSearch camera onPick={add} noServices visibleRows={6} placeholder="Scan or search the product you received" />
-          : <div className="psearch camera-field">
-              <input readOnly value="" placeholder="Select a supplier first, then search products" onFocus={blockSearch} onMouseDown={blockSearch} aria-label="Search product (select a supplier first)" className={needSupplier ? 'invalid' : ''} />
-              <CameraScanButton disabled onScan={()=>{}} label="Select a supplier before scanning a product"/>
-              {needSupplier && <div className="pur-warn" role="alert">Please select the supplier on the right before adding products.</div>}
-            </div>}
-        <div className="dt"><div className="dt-scroll"><table className="pur-table" ref={tableRef}>
-          <thead><tr><th>Product</th><th style={{ width: 90 }} className="r">Qty</th><th style={{ width: 110 }} className="r">Unit cost <span className="req">*</span></th><th style={{ width: 110 }} className="r">Retail price <span className="req">*</span></th><th style={{ width: 110 }} className="r">Wholesale</th><th className="r" style={{ width: 100 }}>Amount</th><th style={{ width: 34 }} /></tr></thead>
-          {lines.map((l, lineIndex) => {
+        </div>
+        <div className="pos-tree-panel purchase-tree-panel" inert={treeOpen ? undefined : ''} aria-hidden={!treeOpen}>
+          <PosProductTree id="purchase-product-tree" products={products.filter((p) => !p.service)} categories={categories} brands={brands}
+            onPick={(product) => supplier ? add(product) : blockSearch()} onClose={() => {
+              setTreeOpen(false);
+              document.getElementById('purchase-tree-toggle')?.focus();
+            }} />
+        </div>
+        <div className="dt purchase-items-panel"><div className="dt-scroll purchase-items-scroll" ref={itemsScrollRef}><table className="pur-table">
+          <thead><tr><th scope="col" className="pur-line-number" aria-label="Item number">#</th><th>Product</th><th style={{ width: 66 }} className="r">Qty</th><th style={{ width: 92 }} className="r">Unit cost <span className="req">*</span></th><th style={{ width: 92 }} className="r">Retail price <span className="req">*</span></th><th style={{ width: 92 }} className="r">Wholesale</th><th className="r" style={{ width: 78 }}>Amount</th><th style={{ width: 34 }} /></tr></thead>
+          {displayLines.map(({ line: l, index: pricingIndex }, rowIndex) => {
             const p = pmap[l.product_id], b = bad(l), serial = isSerial(p), phone = !!l.phones, open = serial && !phone && openId === l.product_id;
             return (
               <tbody key={l.product_id} data-line={l.product_id} className={`pur-line ${open ? 'open' : ''}`}>
                 <tr onClick={() => serial && !phone && setOpenId(l.product_id)} className={serial && !phone ? 'clickable' : ''}>
+                  <td className="pur-line-number">{rowIndex + 1}</td>
                   <td className="pur-product"><b className="pur-product-name">{p?.name}</b>
                     {(() => {
                       const lp = lastBuy[l.product_id];
@@ -353,7 +374,7 @@ function PurchaseEntry({ onDone, onClear, po }) {
                       const valuation = p?.purchase_valuation, q = Number(l.qty), c = Number(l.cost);
                       if (!canCost || !valuation || !pricing.valid || !(c > 0) || !(q > 0)) return null;
                       const { qty: st, value: held } = valuation;
-                      const incoming = pricing.lineCosts[lineIndex];
+                      const incoming = pricing.lineCosts[pricingIndex];
                       const next = Math.round((held + incoming) / (st + q) * 10000) / 10000;
                       return <small className="avg-next" title={`Shop-wide average after this purchase: (${money(held, false, 4)} held cost + ${money(incoming, false)} net received cost) ÷ ${fqty(st + q)}`}>New avg <b>{money(Math.round(next * 100) / 100, false)}</b>{st > 0 && <span className="muted">now {money(held / st, false)}</span>}</small>;
                     })()}
@@ -365,12 +386,12 @@ function PurchaseEntry({ onDone, onClear, po }) {
                   <td className="pur-remove"><button type="button" className="x" onClick={(e) => { e.stopPropagation(); remove(l.product_id); }} aria-label={`Remove ${p?.name}`}>×</button></td>
                 </tr>
                 {phone && (
-                  <tr className="imei-tr"><td colSpan={7}>
+                  <tr className="imei-tr"><td colSpan={8}>
                     <ImeiBox name={p?.name} phones={l.phones} onChange={(v) => setPhones(l.product_id, v)} counts={imeiCount} used={imeiUsed} li={phoneLines.indexOf(l)} autoFocus />
                   </td></tr>
                 )}
                 {open && (
-                  <tr className="sn-row"><td colSpan={7}>
+                  <tr className="sn-row"><td colSpan={8}>
                     <div className="sn-box">
                       <div className="sn-head"><b>Serial numbers</b><span className="muted">Scan with the barcode scanner, or type and press Enter. Quantity is counted automatically.</span><span className="sn-total">{l.serials.length} entered</span></div>
                       <div className="sn-chips">
@@ -397,61 +418,61 @@ function PurchaseEntry({ onDone, onClear, po }) {
             );
           })}
         </table>{!lines.length && <div className="empty"><b>No items yet</b><div>{supplier ? 'Search above to add products. For serial-tracked items, scan every serial.' : 'Select the supplier first, then add products.'}</div></div>}</div></div>
-      </div>
-      <div className="card purchase-workspace-payment">
-        <div className="form">
-          <Field label={<>Supplier <span className="req">*</span></>} wide error={needSupplier && !supplier ? 'Select the supplier you are buying from' : undefined}>
-            <PartyHover kind="supplier" id={supplier} className="block" focus={false}>
-              <select ref={supplierRef} value={supplier} onChange={(e) => { setSupplier(e.target.value); setNeedSupplier(false); setPayPrevious(false); setPreviousPays(defaultPay('')); }} aria-label="Supplier" className={needSupplier && !supplier ? 'invalid' : ''}>
-                <option value="">Select a supplier…</option>
-                {suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
-            </PartyHover>
-          </Field>
-          {sup && prev !== 0 && (
-            <div className={`wide sup-bal ${prev > 0 ? 'owe' : 'adv'}`}>
-              <span>{prev > 0 ? 'Previous due to this supplier' : 'Advance with this supplier (they owe you)'}</span>
-              <b>{money(Math.abs(prev))}</b>
-            </div>
-          )}
-          {sup && prev === 0 && <div className="wide sup-bal clear"><span>No previous balance with this supplier</span></div>}
-          {sup && prev > 0 && canPayPrevious && <div className="wide">
-            <label className="check"><input type="checkbox" checked={payPrevious} onChange={(e) => { setPayPrevious(e.target.checked); setPreviousPays(defaultPay('')); }} /> Make due payment to the supplier</label>
-            {payPrevious && <div className="previous-due-payment" style={{ marginTop: 10 }}>
-              <PaymentSplit value={previousPays} onChange={setPreviousPays} total={prev} label="Pay previous due (optional)" />
-              <p className="muted" style={{fontSize:12,marginTop:6}}>Saved with this purchase as a separate supplier payment. Leave blank to keep the previous due unchanged.</p>
+        <div className="card purchase-workspace-payment">
+          <div className="form">
+            <Field label={<>Supplier <span className="req">*</span></>} wide error={needSupplier && !supplier ? 'Select the supplier you are buying from' : undefined}>
+              <PartyHover kind="supplier" id={supplier} className="block" focus={false}>
+                <select ref={supplierRef} value={supplier} onChange={(e) => { setSupplier(e.target.value); setNeedSupplier(false); setPayPrevious(false); setPreviousPays(defaultPay('')); }} aria-label="Supplier" className={needSupplier && !supplier ? 'invalid' : ''}>
+                  <option value="">Select a supplier…</option>
+                  {suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </PartyHover>
+            </Field>
+            {sup && prev !== 0 && (
+              <div className={`wide sup-bal ${prev > 0 ? 'owe' : 'adv'}`}>
+                <span>{prev > 0 ? 'Previous due to this supplier' : 'Advance with this supplier (they owe you)'}</span>
+                <b>{money(Math.abs(prev))}</b>
+              </div>
+            )}
+            {sup && prev === 0 && <div className="wide sup-bal clear"><span>No previous balance with this supplier</span></div>}
+            {sup && prev > 0 && canPayPrevious && <div className="wide">
+              <label className="check"><input type="checkbox" checked={payPrevious} onChange={(e) => { setPayPrevious(e.target.checked); setPreviousPays(defaultPay('')); }} /> Make due payment to the supplier</label>
+              {payPrevious && <div className="previous-due-payment" style={{ marginTop: 10 }}>
+                <PaymentSplit value={previousPays} onChange={setPreviousPays} total={prev} label="Pay previous due (optional)" />
+                <p className="muted" style={{fontSize:12,marginTop:6}}>Saved with this purchase as a separate supplier payment. Leave blank to keep the previous due unchanged.</p>
+              </div>}
             </div>}
-          </div>}
-          {sup && <div className="wide"><button type="button" className="link" onClick={() => refresh('suppliers').catch(() => toast('Could not refresh supplier balance', 'err'))}>Refresh supplier balance</button></div>}
-          <Field label="Purchase date"><DateInput value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="Discount"><input type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+            {sup && <div className="wide"><button type="button" className="link" onClick={() => refresh('suppliers').catch(() => toast('Could not refresh supplier balance', 'err'))}>Refresh supplier balance</button></div>}
+            <Field label="Purchase date"><DateInput value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Discount"><input type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+          </div>
+          <div className="totals" style={{ margin: '14px 0' }}>
+            <span>Subtotal</span><b className="num">{money(sub, false)}</b>
+            <span>Total</span><span className="grand">{pricing.valid ? money(total) : '—'}</span>
+          </div>
+          {!pricing.valid && <p className="errbox" role="alert">{pricing.error}</p>}
+          <PaymentSplit value={pays} onChange={setPays} total={total} label="Pay supplier now (leave the amount empty to buy on credit)" />
+          <div className="totals" style={{ marginTop: 10 }}>
+            <span>Paid now</span><b className="num">{money(paid, false)}</b>
+            <span>Due on this purchase</span><span className="due num">{money(due)}</span>
+            {sup && <>
+              <span>Previous balance</span><span className="num">{prev < 0 ? `-${money(-prev, false)}` : money(prev, false)}</span>
+              {previousPaid > 0 && <><span>Previous due payment</span><span className="num">{money(previousPaid, false)}</span><span>Previous due remaining</span><span className="num">{money(Math.max(prev - previousPaid, 0), false)}</span></>}
+              <span><b>{after >= 0 ? 'Total payable to supplier' : 'Advance left with supplier'}</b></span><b className="num" style={{ color: after > 0 ? 'var(--bad)' : 'var(--ok)' }}>{money(Math.abs(after))}</b>
+            </>}
+          </div>
+          <Field label="Supplier invoice no." wide hint="The number printed on the supplier's bill — search for it later in Purchases or Advanced search."><input value={supInv} maxLength={60} onChange={(e) => setSupInv(e.target.value)} placeholder="e.g. INV-2026-0457" /></Field>
+          <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to remember about this purchase" /></Field>
+          {confirmDlg}
+          {imeiBad > 0 && <p className="imei-warn" role="alert">{imeiBad} IMEI problem{imeiBad === 1 ? '' : 's'} — fix the red boxes before saving.</p>}
+          <Btn kind="primary" size="lg" style={{ width: '100%', marginTop: 14 }} busy={busy} disabled={!lines.length || imeiBad > 0} onClick={save}>{imeiBad ? `Save purchase — fix ${imeiBad} IMEI${imeiBad === 1 ? '' : 's'} first` : 'Save purchase'}</Btn>
+          <Btn style={{ width: "100%", marginTop: 8 }} disabled={busy} onClick={async () => {
+            if (saving.current) return;
+            if (await ask({ title: "Clear this purchase?", message: "The unsaved products, supplier, payments and notes will be cleared.", confirmLabel: "Clear purchase" })) onClear();
+          }}>Clear purchase</Btn>
         </div>
-        <div className="totals" style={{ margin: '14px 0' }}>
-          <span>Subtotal</span><b className="num">{money(sub, false)}</b>
-          <span>Total</span><span className="grand">{pricing.valid ? money(total) : '—'}</span>
-        </div>
-        {!pricing.valid && <p className="errbox" role="alert">{pricing.error}</p>}
-        <PaymentSplit value={pays} onChange={setPays} total={total} label="Pay supplier now (leave the amount empty to buy on credit)" />
-        <div className="totals" style={{ marginTop: 10 }}>
-          <span>Paid now</span><b className="num">{money(paid, false)}</b>
-          <span>Due on this purchase</span><span className="due num">{money(due)}</span>
-          {sup && <>
-            <span>Previous balance</span><span className="num">{prev < 0 ? `-${money(-prev, false)}` : money(prev, false)}</span>
-            {previousPaid > 0 && <><span>Previous due payment</span><span className="num">{money(previousPaid, false)}</span><span>Previous due remaining</span><span className="num">{money(Math.max(prev - previousPaid, 0), false)}</span></>}
-            <span><b>{after >= 0 ? 'Total payable to supplier' : 'Advance left with supplier'}</b></span><b className="num" style={{ color: after > 0 ? 'var(--bad)' : 'var(--ok)' }}>{money(Math.abs(after))}</b>
-          </>}
-        </div>
-        <Field label="Supplier invoice no." wide hint="The number printed on the supplier's bill — search for it later in Purchases or Advanced search."><input value={supInv} maxLength={60} onChange={(e) => setSupInv(e.target.value)} placeholder="e.g. INV-2026-0457" /></Field>
-        <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to remember about this purchase" /></Field>
-        {confirmDlg}
-        {imeiBad > 0 && <p className="imei-warn" role="alert">{imeiBad} IMEI problem{imeiBad === 1 ? '' : 's'} — fix the red boxes before saving.</p>}
-        <Btn kind="primary" size="lg" style={{ width: '100%', marginTop: 14 }} busy={busy} disabled={!lines.length || imeiBad > 0} onClick={save}>{imeiBad ? `Save purchase — fix ${imeiBad} IMEI${imeiBad === 1 ? '' : 's'} first` : 'Save purchase'}</Btn>
-        <Btn style={{ width: "100%", marginTop: 8 }} disabled={busy} onClick={async () => {
-          if (saving.current) return;
-          if (await ask({ title: "Clear this purchase?", message: "The unsaved products, supplier, payments and notes will be cleared.", confirmLabel: "Clear purchase" })) onClear();
-        }}>Clear purchase</Btn>
       </div>
-    </div>
+    </>
   );
 }
 
