@@ -51,13 +51,14 @@ export default function POS() {
   const [treeOpen, setTreeOpen] = useState(false);
   const [tier, setTier] = useState('retail');
   const [note, setNote] = useState('');
-  const [sendSms, setSendSms] = useState(false); // SMS to the customer is off unless switched on for this sale
+  const [smsOverride, setSmsOverride] = useState(draft?.smsOverride ?? null);
+  const sendSms = smsOverride ?? (settings.pos_sms_default === "true");
   const [vatInv, setVatInv] = useState(false); // VAT mode "choose": print this invoice as a VAT invoice
   const [serialFor, setSerialFor] = useState(null);
   const [quick, setQuick] = useState(null);
   const [done, setDone] = useState(null);
   // Cost peek: Show / Hide under "Cost" for each item. Screen only — never sent with the sale or printed.
-  const canCost = useStore((st) => st.can('cost'));
+  const canCost = useStore((st) => st.can('pos.cost'));
   const [costShown, setCostShown] = useState({});
   const [nextPay, setNextPay] = useState(''); // promised date for the due on this sale
   const [hist, setHist] = useState({}); // product_id -> { last_sales, last_purchase, avg_cost } (POS price history)
@@ -71,7 +72,7 @@ export default function POS() {
   const discRef = useRef();
 
   const cartKey = useRef(posDraftKey()); // this branch's cart (switching branch opens the POS again with that branch's cart)
-  useEffect(() => { try { savePosDraft({ cart, customerId, discount, editing }, cartKey.current); } catch {} }, [cart, customerId, discount, editing]);
+  useEffect(() => { try { savePosDraft({ cart, customerId, discount, editing, smsOverride }, cartKey.current); } catch {} }, [cart, customerId, discount, editing, smsOverride]);
 
   const pmap = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
   const customer = customers.find((c) => c.id === customerId);
@@ -98,7 +99,7 @@ export default function POS() {
   const loadHist = (id, force) => {
     if (!force && hist[id]) return;
     setHist((h) => ({ ...h, [id]: h[id] || { loading: true } }));
-    api('product.history', { product_id: id })
+    api('pos.product_history', { product_id: id })
       .then((r) => setHist((h) => ({ ...h, [id]: r })))
       .catch(() => setHist((h) => ({ ...h, [id]: { last_sales: [], failed: true } })));
   };
@@ -204,12 +205,12 @@ export default function POS() {
   const [confirmUI, ask] = useConfirm();
   const clearAsk = () => (editing ? { title: `Stop editing ${editing.invoice_no}?`, message: `Nothing changes on ${editing.invoice_no}. The screen is cleared for a new sale.`, confirmLabel: 'Stop editing' }
     : { title: 'Clear the cart?', message: 'All items, the customer and payments on this screen will be removed.' });
-  const reset = () => { setPayPrevious(false); setPreviousPays(defaultPay('')); setNextPay(''); setSendSms(false); setVatInv(false); setCart([]); setCustomerId(''); setDiscount(''); setPaysRaw(defaultPay()); setPayTouched(false); setUseCredit(false); setNote(''); setEditing(null); searchRef.current?.focus(); };
+  const reset = () => { setPayPrevious(false); setPreviousPays(defaultPay('')); setNextPay(''); setSmsOverride(null); setVatInv(false); setCart([]); setCustomerId(''); setDiscount(''); setPaysRaw(defaultPay()); setPayTouched(false); setUseCredit(false); setNote(''); setEditing(null); searchRef.current?.focus(); };
   useEffect(() => onShopDraftsCleared(() => { reset(); setHolds([]); refresh('products').catch(() => {}); }), []);
 
   // Hold: put this cart aside (items, customer, discount, price tier, note) and start a fresh one.
   const cartTotal = (c, disc) => { const sub = round2(c.reduce((s, l) => s + round2((Number(l.qty) || 0) * (Number(l.price) || 0)), 0)); return round2(Math.max(0, sub - Math.min(Math.max(Number(disc) || 0, 0), sub))); }; // same as the bill total
-  const currentHold = () => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), cart, customerId, discount, tier, note,
+  const currentHold = () => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), cart, customerId, discount, tier, note, smsOverride,
     label: customer?.name || 'Cash sale', items: cart.length, total: cartTotal(cart, discount) });
   const putHolds = (list) => { try { saveHolds(list, cartKey.current); setHolds(list); return true; } catch (e) { toast(e.message, 'err'); return false; } };
   const hold = () => {
@@ -223,7 +224,7 @@ export default function POS() {
     const list = cart.length ? [currentHold(), ...rest] : rest; // the open cart swaps places with the held one
     if (!putHolds(list)) return;
     reset();
-    setCart(h.cart || []); setCustomerId(h.customerId || ''); setDiscount(h.discount || ''); setTier(h.tier || 'retail'); setNote(h.note || '');
+    setCart(h.cart || []); setCustomerId(h.customerId || ''); setDiscount(h.discount || ''); setTier(h.tier || 'retail'); setNote(h.note || ''); setSmsOverride(h.smsOverride ?? null);
     if (h.customerId) setPayTouched(true);
     setShowHolds(false);
     toast(cart.length ? `Resumed ${h.label}; the open cart was held` : `Resumed ${h.label}`);
@@ -235,7 +236,8 @@ export default function POS() {
   const vatChoose = vatCfg.on && vatCfg.rate > 0 && vatCfg.mode === 'choose';
   const withVat = (r) => (r && vatChoose && vatInv ? { ...r, vat: true } : r);
   const phone = customer?.phones?.split(',')[0]?.trim() || '';
-  const smsReady = gatewayOn && !!customer && !!phone;
+  const saleSmsOn = settings.sms_on_sale !== 'false';
+  const smsReady = gatewayOn && saleSmsOn && !!customer && !!phone;
 
   const checkout = async (print) => {
     if (!cart.length || busy || checkingOut.current) return;
@@ -437,10 +439,13 @@ export default function POS() {
                     {canCost && <td className="cost-col" data-label="Cost">{(costShown[p.id]
                       ? <span className="cost-peek">{(() => {
                           const h = hist[p.id] || {}, lp = h.last_purchase ? h.last_purchase.cost : null;
-                          const shownCost = lp !== null ? lp : p.cost_price;
+                          const avgCost = h.avg_cost;
+                          const shownCost = lp ?? avgCost;
+                          if (h.loading || !hist[p.id]) return <b>…</b>;
+                          if (h.failed) return <b>Unavailable</b>;
                           return <>
-                            <b className={Number(l.price) < Number(p.cost_price) ? 'loss' : ''} title={h.last_purchase ? `Last purchase ${fdate(h.last_purchase.date)} · ${h.last_purchase.invoice_no}${h.last_purchase.supplier ? ' · ' + h.last_purchase.supplier : ''}` : 'Average cost'}>{shownCost > 0 ? money(shownCost, false) : 'No cost'}</b>
-                            {lp !== null && <small>last buy{Math.abs(lp - p.cost_price) > 0.004 ? ` · avg ${money(p.cost_price, false)}` : ''}</small>}
+                            <b className={Number(l.price) < Number(avgCost) ? 'loss' : ''} title={h.last_purchase ? `Last purchase ${fdate(h.last_purchase.date)}${h.last_purchase.invoice_no ? ` · ${h.last_purchase.invoice_no}` : ''}${h.last_purchase.supplier ? ' · ' + h.last_purchase.supplier : ''}` : 'Average cost'}>{shownCost > 0 ? money(shownCost, false) : 'No cost'}</b>
+                            {lp !== null && <small>last buy{avgCost != null && Math.abs(lp - avgCost) > 0.004 ? ` · avg ${money(avgCost, false)}` : ''}</small>}
                           </>;
                         })()}<button type="button" className="link cost-btn" onClick={() => setCostShown({ ...costShown, [p.id]: false })} aria-label={`Hide cost of ${p.name}`}>Hide</button></span>
                       : <span className="cost-peek"><button type="button" className="link cost-btn" onClick={() => setCostShown({ ...costShown, [p.id]: true })} aria-label={`Show cost of ${p.name}`}>Show</button></span>)}</td>}
@@ -544,9 +549,9 @@ export default function POS() {
         <div className={`sms-toggle ${smsReady && sendSms ? 'on' : ''} ${smsReady ? '' : 'off'}`}>
           <div className="sms-text">
             <b>SMS to customer</b>
-            <small>{!gatewayOn ? 'SMS gateway is off — turn it on in Settings → SMS gateway' : !customer ? 'Select a customer to send the invoice by SMS' : !phone ? 'This customer has no phone number' : sendSms ? `Invoice SMS will go to ${phone}` : 'No SMS will be sent for this sale'}</small>
+            <small>{!gatewayOn ? 'SMS gateway is off — turn it on in Settings → SMS gateway' : !saleSmsOn ? 'Sale invoice SMS is off in Settings → SMS settings' : !customer ? 'Select a customer to send the invoice by SMS' : !phone ? 'This customer has no phone number' : sendSms ? `Invoice SMS will go to ${phone}` : 'No SMS will be sent for this sale'}</small>
           </div>
-          <button type="button" role="switch" aria-checked={smsReady && sendSms} aria-label="Send SMS to customer" className="switch" disabled={!smsReady} onClick={() => setSendSms(!sendSms)}><span /></button>
+          <button type="button" role="switch" aria-checked={smsReady && sendSms} aria-label="Send SMS to customer" className="switch" disabled={!smsReady} onClick={() => setSmsOverride(!sendSms)}><span /></button>
         </div>
         {vatChoose && <label className="check vat-tick"><input type="checkbox" checked={vatInv} onChange={(e) => setVatInv(e.target.checked)} /> {vatCfg.label} invoice <small className="muted">(shows {vatCfg.label} {vatCfg.rate}% included)</small></label>}
         <div className="row">

@@ -62,6 +62,7 @@ var SCHEMA = {
  * ------------------------------------------------------------------------- */
 var PERMS = {
   'pos':          'POS — create sales, quick-add customers',
+  'pos.cost':     'POS — Show product cost',
   'sales.all':    'View sales made by other staff',
   'sales.return': 'Sales return & exchange',
   'purchase':     'Purchases & purchase returns',
@@ -520,7 +521,7 @@ function setupDatabase() {
     shop_name: 'My Computer Shop', shop_phone: '', shop_address: '', shop_footer: 'Thank you for your business!',
     currency: 'Tk', invoice_prefix: 'INV-', receipt_width: '80', low_stock_default: '5',
     expense_categories: JSON.stringify(['Electricity', 'Internet', 'Food', 'Transport', 'Rent', 'Salary', 'Maintenance', 'Other']),
-    sms_enabled: 'false', sms_method: 'GET',
+    sms_enabled: 'false', pos_sms_default: 'false', sms_method: 'GET',
     sms_url: 'https://sms.mram.com.bd/smsapi?api_key={api_key}&type={sms_type}&contacts={number}&senderid={sender_id}&msg={message}&label=transactional',
     sms_body: '', sms_body_type: 'form', sms_api_key: '', sms_sender_id: '', sms_number_format: 'intl', sms_headers: '',
     sms_template: 'Dear {name}, thank you for shopping at {shop}. Items: {items}. Invoice {invoice}, Total {total}, Paid {paid}, Due {due}. View: {link}',
@@ -3822,7 +3823,7 @@ function settingsSave_(p, user) {
     'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_pathao_store_id', 'courier_pathao_sandbox', 'courier_redx_token', 'courier_redx_sandbox',
     'sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_customer', 'sms_on_service_done', 'sms_due_template',
     'invoice_link_days', 'quote_link_days', 'sms_repair_done_numbers', 'sms_on_approval', 'sms_approval_template', 'sms_approval_numbers',
-    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode', 'sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template', 'imei_on'];
+    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode', 'pos_sms_default', 'sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template', 'imei_on'];
   var vals = Object.assign({}, p.values || {});
   Object.keys(COURIERS).forEach(function (key) {
     var field = 'courier_rates_' + key;
@@ -3831,6 +3832,7 @@ function settingsSave_(p, user) {
     vals[field] = validateCourierRates_(vals[field]);
     allowed.push(field);
   });
+  if (vals.pos_sms_default !== undefined) vals.pos_sms_default = String(vals.pos_sms_default) === 'true' ? 'true' : 'false';
   if (vals.imei_on !== undefined) {
     // Shop type: only the admin turns the mobile-phone (IMEI) boxes on or off.
     if (user.role !== 'admin') fail_('Only an admin can change the shop type');
@@ -7913,7 +7915,7 @@ function topProducts_(sales, today, showCost) {
   return out;
 }
 /** POS price history for one product: last purchase (cost permission only) and the last 3 selling prices. */
-function productHistory_(p, user) {
+function productHistory_(p, user, forPos) {
   var pr = all_('Products').filter(function (x) { return x.id === p.product_id; })[0]; if (!pr) fail_('Product not found');
   var fixed = branchFixed_(user);
   var out = { product_id: pr.id, stock: fixed ? branchQty_(pr.id, fixed) : pr.stock, last_sales: [] };
@@ -7933,11 +7935,13 @@ function productHistory_(p, user) {
   out.sale_stats = { times: si.length, qty: round_(qty, 4), last: si.length ? line(si[si.length - 1]) : null, second: si.length > 1 ? line(si[si.length - 2]) : null,
     max: max === null ? null : round_(max, 4), min: min === null ? null : round_(min, 4), avg: qty > 0 ? round_(value / qty, 2) : null };
   if (p.customer_id) out.customer_sales = si.filter(function (i) { return actSale[i.sale_id].customer_id === p.customer_id; }).slice(-3).reverse().map(line);
-  if (can_(user, 'cost') || can_(user, 'purchase')) {
+  var canSeePurchaseDetails = can_(user, 'cost') || can_(user, 'purchase');
+  var canSeeCost = can_(user, forPos ? 'pos.cost' : 'cost');
+  if (canSeeCost || (!forPos && canSeePurchaseDetails)) {
     var actPur = indexBy_(all_('Purchases').filter(function (x) { return x.status === 'active' && branchSees_('Purchases', x.id); }));
     var pi = all_('PurchaseItems').filter(function (i) { return i.product_id === pr.id && actPur[i.purchase_id]; });
     var last = pi[pi.length - 1];
-    if (can_(user, 'cost')) {
+    if (canSeeCost) {
       var qtyPurchased = sum_(pi, function (i) { return num_(i.qty); });
       if (!fixed || qtyPurchased > 0) out.avg_cost = fixed ? round_(sum_(pi, function (i) { return purchaseInventoryCost_(i); }) / qtyPurchased, 4) : pr.cost_price;
       if (pi.length) {
@@ -7945,7 +7949,13 @@ function productHistory_(p, user) {
         out.cost_stats = { min: round_(Math.min.apply(null, costs), 4), max: round_(Math.max.apply(null, costs), 4), avg: round_(out.avg_cost, 4), times: pi.length };
       }
     }
-    out.last_purchase = last ? { cost: last.cost, qty: last.qty, date: actPur[last.purchase_id].date, invoice_no: actPur[last.purchase_id].invoice_no, supplier: actPur[last.purchase_id].supplier_name } : null;
+    var purchase = last && actPur[last.purchase_id];
+    out.last_purchase = purchase ? { cost: last.cost, date: purchase.date } : null;
+    if (purchase && canSeePurchaseDetails) {
+      out.last_purchase.qty = last.qty;
+      out.last_purchase.invoice_no = purchase.invoice_no;
+      out.last_purchase.supplier = purchase.supplier_name;
+    }
   }
   return out;
 }
@@ -9624,6 +9634,7 @@ var ROUTES = {
   'preturn.create':   r_('purchase', preturnCreate_, true),
   'preturns.list':    r_('purchase', preturnsList_),
 
+  'pos.product_history': r_('pos', function (p, u) { return productHistory_(p, u, true); }),
   'pos.supplier_warranty': r_('pos', posSupplierWarranty_),
   'sale.create':      r_('pos', function (p, u) { shiftGate_(u); return saleCreate_(p, u); }, true),
   'orders.list':      r_('pos', ordersList_),

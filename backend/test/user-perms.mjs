@@ -68,4 +68,22 @@ q('rolePerms.save',{manager:['pos'],sales:['pos'],technician:['repairs']});
 {const old=['pos','sales.all','sales.return','purchase','products','cost','customers','suppliers','accounts','expenses','warranty','repairs','service','reports','cancel','users','settings'];
  const r=state.tables.Settings.find(x=>(x.key||x[0])==='role_perms');const v=JSON.parse(r.value);v.known=old;r.value=JSON.stringify(v);}
 ok(login('tech1').perms.includes('products.view')&&login('tech1').perms.includes('stock.qty'),'old saved roles still get the new view permissions');
+// POS product costs follow their own permission, including for existing sessions.
+const historyArgs = { product_id: pr.id };
+const noCosts = (h) => h.avg_cost === undefined && h.last_purchase === undefined && h.cost_stats === undefined;
+ok(noCosts(q('pos.product_history', historyArgs, sl.token)), 'POS hides cost by default');
+ok(q('pos.product_history', historyArgs).last_purchase.cost === 1500, 'admin can see POS cost');
+q('rolePerms.save', { manager: ['pos', 'cost', 'purchase'], sales: ['pos', 'pos.cost'], technician: ['repairs', 'pos.cost'] });
+ok(noCosts(q('pos.product_history', historyArgs, m.token)), 'general cost and purchase access do not expose POS costs');
+const posHistory = q('pos.product_history', historyArgs, sl.token);
+ok(posHistory.avg_cost === 1500 && posHistory.last_purchase.cost === 1500 && posHistory.cost_stats.min === 1500, 'role grant exposes last and average POS cost');
+ok(posHistory.last_purchase.invoice_no === undefined && posHistory.last_purchase.supplier === undefined, 'POS-only grant hides purchase document and supplier');
+ok(noCosts(q('product.history', historyArgs, sl.token)), 'POS-only grant does not expose general cost data');
+bad('pos.product_history', historyArgs, /Permission denied/, s.token);
+checks++;
+q('rolePerms.save', { manager: ['pos'], sales: ['pos'], technician: ['repairs'] });
+ok(noCosts(q('pos.product_history', historyArgs, sl.token)), 'revocation applies to the existing staff session');
+q('user.save', { id: sl.user.id, name: 'Sell', username: 'sell', role: 'sales', active: true, perms: ['pos', 'pos.cost'] });
+ok(q('pos.product_history', historyArgs, sl.token).last_purchase.cost === 1500, 'one user can be granted POS cost independently of their role');
+
 console.log('user-perms: '+checks+' checks ok');

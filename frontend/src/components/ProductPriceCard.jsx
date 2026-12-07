@@ -6,21 +6,21 @@ import { api } from '../lib/api';
 import { useStore } from '../lib/store';
 import { money, fdate, qty } from '../lib/format';
 
-const cache = new Map(); // product|customer|branch → { at, data }
+const cache = new Map(); // user, permission, product, customer and branch → { at, data }
 const FRESH = 30000, W = 320;
-function load(id, customerId) {
+function load(id, customerId, userId, canCost) {
   let branch = ''; try { branch = localStorage.getItem('karvio_branch') || ''; } catch { /* storage blocked */ }
-  const key = `${id}|${customerId || ''}|${branch}`, hit = cache.get(key); // per branch: the card shows which branch you are in
+  const key = `${userId}|${canCost}|${id}|${customerId || ''}|${branch}`, hit = cache.get(key); // per branch: the card shows which branch you are in
   if (hit && Date.now() - hit.at < FRESH) return Promise.resolve(hit.data);
-  return api('product.history', { product_id: id, customer_id: customerId || undefined }).then((data) => { cache.set(key, { at: Date.now(), data }); return data; });
+  return api('pos.product_history', { product_id: id, customer_id: customerId || undefined }).then((data) => { cache.set(key, { at: Date.now(), data }); return data; });
 }
 /** A sale was just made: the next hover shows fresh prices. */
 export const clearPriceCards = () => cache.clear();
 
 const tk = (v) => (v === null || v === undefined ? '—' : money(v, false));
 
-function Body({ name, d, customer }) {
-  const st = d.sale_stats || {}, cs = d.cost_stats, bs = d.branch_stock;
+function Body({ name, d, customer, canCost }) {
+  const st = d.sale_stats || {}, cs = canCost && d.cost_stats, bs = d.branch_stock;
   return (
     <div className="ppc">
       <div className="ppc-title" title={name}>{name}</div>
@@ -61,11 +61,13 @@ function Body({ name, d, customer }) {
 /** Wrap a product's name or tile. */
 export default function ProductHover({ product, customerId, children, as: Tag = 'span', className = '' }) {
   const customers = useStore((s) => s.customers);
+  const userId = useStore((s) => s.user?.id);
+  const canCost = useStore((s) => s.can('pos.cost'));
   const ref = useRef(), timer = useRef(), alive = useRef(true);
   const [pos, setPos] = useState(null);
   const [state, setState] = useState(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(timer.current); }; }, []);
-  useEffect(() => { setPos(null); }, [product?.id, customerId]);
+  useEffect(() => { setPos(null); }, [product?.id, customerId, userId, canCost]);
   if (!product) return children;
   const customer = customerId ? customers.find((c) => c.id === customerId) : null;
   const show = () => {
@@ -77,7 +79,7 @@ export default function ProductHover({ product, customerId, children, as: Tag = 
       const below = vh - r.bottom > 300 || r.top < 300;
       setPos(below ? { left, top: r.bottom + 6 } : { left, bottom: vh - r.top + 6 });
       setState((s) => (s?.id === product.id && s.data ? s : { id: product.id, loading: true }));
-      load(product.id, customerId).then((data) => alive.current && setState({ id: product.id, data }), (e) => alive.current && setState({ id: product.id, error: e.message }));
+      load(product.id, customerId, userId, canCost).then((data) => alive.current && setState({ id: product.id, data }), (e) => alive.current && setState({ id: product.id, error: e.message }));
     }, 300);
   };
   const hide = () => { clearTimeout(timer.current); setPos(null); };
@@ -86,7 +88,7 @@ export default function ProductHover({ product, customerId, children, as: Tag = 
       {children}
       {pos && createPortal(
         <div className="ppc-pop" role="tooltip" style={{ ...pos, width: W }}>
-          {state?.data ? <Body name={product.name} d={state.data} customer={customer} /> : state?.error ? <div className="ppc"><div className="ppc-title">{product.name}</div><div className="ppc-empty bad">{state.error}</div></div>
+          {state?.data ? <Body name={product.name} d={state.data} customer={customer} canCost={canCost} /> : state?.error ? <div className="ppc"><div className="ppc-title">{product.name}</div><div className="ppc-empty bad">{state.error}</div></div>
             : <div className="ppc"><div className="ppc-title">{product.name}</div><div className="ppc-empty">Loading prices…</div></div>}
         </div>, document.body)}
     </Tag>

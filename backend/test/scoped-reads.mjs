@@ -128,6 +128,7 @@ await same('claims.list', {});
 await same('repairs.list', {});
 await same('serials.list', {product_id: serialItem.id});
 await same('product.history', {product_id: items[1].id});
+await same('pos.product_history', {product_id: items[1].id});
 await same('history.doc', {type: 'sale', id: sales[0].sale.id});
 await same('database.info', {});
 await same('history', {q: 'SR-1'});

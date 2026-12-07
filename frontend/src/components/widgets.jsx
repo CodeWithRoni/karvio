@@ -7,18 +7,18 @@ import { Modal, Btn, Field, useAction } from './ui';
 import CameraScanButton from './CameraScanButton';
 
 
-/** Suggestion lists show 10 rows; the rest scroll. Keeps the highlighted row in view while using the arrow keys. */
+/** Suggestion lists show the requested number of rows; the rest scroll. Keeps the highlighted row in view while using the arrow keys. */
 const LIST_ROWS = 10, LIST_MAX = 50;
-function useTenRows(ref, list, hi) {
+function useSuggestionRows(ref, list, hi, visibleRows = LIST_ROWS) {
   useLayoutEffect(() => {
     const ul = ref.current; if (!ul) return;
     const li = ul.children;
     ul.style.maxHeight = '';
-    if (li.length > LIST_ROWS) {
-      const last = li[LIST_ROWS - 1], pad = parseFloat(getComputedStyle(ul).paddingBottom) || 0;
+    if (li.length > visibleRows) {
+      const last = li[visibleRows - 1], pad = parseFloat(getComputedStyle(ul).paddingBottom) || 0;
       ul.style.maxHeight = Math.min(last.offsetTop + last.offsetHeight + pad + 2, window.innerHeight * 0.75) + 'px';
     }
-  }, [ref, list]);
+  }, [ref, list, visibleRows]);
   useLayoutEffect(() => {
     const ul = ref.current, li = ul?.children[hi]; if (!li) return;
     if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop - 4;
@@ -30,7 +30,7 @@ function useTenRows(ref, list, hi) {
  * Product search box with barcode support.
  * Typing a barcode / SKU and pressing Enter adds it straight away.
  * ---------------------------------------------------------------- */
-export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = false, noServices = false, autoFocus, placeholder = 'Search product by name, model or brand (F2)', inputRef, hover }) {
+export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = false, noServices = false, autoFocus, placeholder = 'Search product by name, model or brand (F2)', inputRef, hover, visibleRows }) {
   const products = useStore((s) => s.products);
   const brands = useStore((s) => s.brands);
   const brandMap = useMemo(() => Object.fromEntries((brands || []).map((b) => [b.id, b.name])), [brands]);
@@ -49,7 +49,7 @@ export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = fa
   }, [q, products, inStockOnly, noServices, brandMap]);
 
   const listRef = useRef();
-  useTenRows(listRef, list, hi);
+  useSuggestionRows(listRef, list, hi, visibleRows);
   const pick = (p, focus = true) => { onPick(p); setQ(''); setHi(0); if (focus) ref.current?.focus(); };
   // A barcode finds one product. A SKU (model) may be shared: one match is added, several stay in the list to choose from.
   const byCode = (code) => {
@@ -222,7 +222,7 @@ export function CustomerPicker({ value, onChange, onAddNew }) {
   }, [q, customers]);
 
   const listRef = useRef();
-  useTenRows(listRef, open ? list : null, hi);
+  useSuggestionRows(listRef, open ? list : null, hi);
   const pick = (c) => { onChange(c.id); setQ(''); setOpen(false); setHi(0); };
   const onKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, list.length - 1)); }

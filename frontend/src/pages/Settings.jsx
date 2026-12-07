@@ -77,7 +77,7 @@ function useSettingsForm(keys, prepare = (values) => values) {
 }
 
 function ShopSettings() {
-  const { f, setF, bind, save, busy } = useSettingsForm(['shop_name', 'shop_phone', 'shop_tel', 'shop_email', 'shop_web', 'shop_social', 'shop_address', 'currency', 'invoice_prefix', 'low_stock_default', 'shop_logo']);
+  const { f, setF, bind, save, busy } = useSettingsForm(['shop_name', 'shop_phone', 'shop_tel', 'shop_email', 'shop_web', 'shop_social', 'shop_address', 'currency', 'invoice_prefix', 'low_stock_default', 'shop_logo', 'pos_sms_default']);
   return (
     <div className="card form">
       <LogoPicker value={f.shop_logo} onChange={(v) => setF({ ...f, shop_logo: v })} />
@@ -92,6 +92,9 @@ function ShopSettings() {
       <Field label="Invoice prefix" hint="Applies to new invoices."><input {...bind('invoice_prefix')} /></Field>
       <Field label="Default low-stock alert"><input type="number" {...bind('low_stock_default')} /></Field>
 
+      <label className="check wide"><input type="checkbox" role="switch" checked={f.pos_sms_default === "true"} onChange={(e) => setF({ ...f, pos_sms_default: String(e.target.checked) })} />
+        <span><b>Send POS sale SMS by default</b><br /><span className="muted">Starts each new sale with SMS on. The cashier can switch it per sale. Requires an enabled SMS gateway, Sale invoice SMS, and a customer phone number.</span></span>
+      </label>
       <div className="wide row end"><Btn kind="primary" busy={busy} onClick={save}>Save settings</Btn></div>
     </div>
   );

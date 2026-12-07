@@ -33,12 +33,15 @@ test('edit a purchase: same number, new quantity and cost', async ({ page, reque
   const ed = page.getByRole('dialog', { name: `Edit purchase ${pur.purchase.invoice_no}` });
   await ed.getByLabel(`Quantity of ${p.name}`).fill('7');
   await ed.getByLabel(`Unit cost of ${p.name}`).fill('55');
+  await ed.getByLabel('Retail price for ' + p.name).fill('125');
+  await ed.getByLabel('Wholesale price for ' + p.name).fill('105');
   await ed.getByLabel('Admin password').fill('admin123');
   await page.screenshot({ path: test.info().outputPath('purchase-edit.png') });
   await ed.getByRole('button', { name: 'Save changes' }).click();
   await expect(ed).toHaveCount(0);
   const d = await call(request, 'purchase.detail', { id: pur.purchase.invoice_no });
   expect(d.purchase.total).toBe(385);
+  expect((await call(request, 'products.list')).find((row) => row.id === p.id)).toMatchObject({ sale_price: 125, wholesale_price: 105 });
   expect(d.items[0].supplier_warranty_expiry).toBe('2027-11-16');
 });
 
@@ -53,4 +56,77 @@ test('a new stock product needs group, category, brand, model and unit', async (
   await expect(dlg.locator('.field-error').first()).toHaveText('Required');
   await page.screenshot({ path: test.info().outputPath('product-required.png') });
   await expect(dlg).toBeVisible();
+});
+
+test('purchase search shows six results and clearing resets the unsaved entry', async ({ page, request }, info) => {
+  const stamp = Date.now();
+  const searchName = 'Preview cable ' + stamp;
+  const sup = await call(request, 'supplier.save', { name: 'Preview supplier ' + stamp });
+  for (let i = 1; i <= 8; i++) {
+    await call(request, 'product.save', { name: searchName + ' - ' + i, sku: 'MODEL-' + i, sale_price: 120 });
+  }
+  await page.setViewportSize({ width: 1600, height: 970 });
+  await page.goto('/#/purchase-new');
+  const supplier = page.getByRole('combobox', { name: 'Supplier', exact: true });
+  await supplier.selectOption(sup.id);
+  const search = page.getByRole('combobox', { name: 'Search product', exact: true });
+  await search.fill(searchName);
+  const list = page.getByRole('listbox');
+  await expect(list.getByRole('option')).toHaveCount(8);
+  expect(await list.evaluate((el) => {
+    const bottom = el.getBoundingClientRect().bottom;
+    return Array.from(el.children).filter((row) => row.getBoundingClientRect().bottom <= bottom).length;
+  })).toBe(6);
+  await page.screenshot({ path: info.outputPath('purchase-search.png') });
+  for (let i = 0; i < 7; i++) await search.press('ArrowDown');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await search.press('Enter');
+  await expect(page.getByRole('spinbutton', { name: 'Quantity of ' + searchName + ' - 8' })).toHaveValue('1');
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill('Unsaved');
+  await page.getByRole('button', { name: 'Clear purchase', exact: true }).click();
+  await page.screenshot({ path: info.outputPath('purchase-clear.png') });
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear purchase', exact: true }).click();
+  await expect(supplier).toHaveValue('');
+  await expect(page.getByText('No items yet')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('');
+});
+
+test('Shop sets the initial POS SMS switch and cashiers can override it', async ({ page, request }, info) => {
+  const { settings } = await call(request, 'bootstrap');
+  const values = Object.fromEntries(['pos_sms_default', 'sms_enabled', 'sms_on_sale'].map((key) => [key, settings[key] ?? (key === 'sms_on_sale' ? 'true' : 'false')]));
+  const stamp = Date.now();
+  const customer = await call(request, 'customer.save', { name: 'SMS preview ' + stamp, phones: '017' + String(stamp).slice(-8) });
+  try {
+    await call(request, 'settings.save', { values: { sms_enabled: 'true', sms_on_sale: 'true', pos_sms_default: 'false' } });
+    await page.setViewportSize({ width: 1600, height: 970 });
+    const pickCustomer = async () => {
+      await page.getByRole('textbox', { name: 'Customer', exact: true }).fill(customer.name);
+      await page.getByRole('textbox', { name: 'Customer', exact: true }).press('Enter');
+    };
+    await page.goto('/#/pos');
+    await pickCustomer();
+    const sms = page.getByRole('switch', { name: 'Send SMS to customer' });
+    await expect(sms).toBeEnabled();
+    await expect(sms).toHaveAttribute('aria-checked', 'false');
+    await sms.click();
+    await expect(sms).toHaveAttribute('aria-checked', 'true');
+    await sms.click();
+    await page.getByRole('button', { name: 'Remove customer' }).click();
+    // Use a fresh browser context state for the next sale, with no per-sale override.
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('erp_pos_draft:')) localStorage.removeItem(key); });
+    await page.goto('/#/settings');
+    const setting = page.getByRole('switch', { name: /Send POS sale SMS by default/ });
+    await setting.check();
+    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+    await expect.poll(async () => (await call(request, 'bootstrap')).settings.pos_sms_default).toBe('true');
+    await page.screenshot({ path: info.outputPath('shop-sms-default.png') });
+    await page.goto('/#/pos');
+    await pickCustomer();
+    await expect(sms).toHaveAttribute('aria-checked', 'true');
+    await page.screenshot({ path: info.outputPath('pos-sms-default.png') });
+    await sms.click();
+    await expect(sms).toHaveAttribute('aria-checked', 'false');
+  } finally {
+    await call(request, 'settings.save', { values });
+  }
 });

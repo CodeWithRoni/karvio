@@ -102,6 +102,7 @@ function ApprovalPicker({ value, onChange }) {
 const PERM_GROUPS = [
   { title: 'Sales', icon: '🧾', items: [
     ['pos', 'Point of Sale', 'Make sales and invoices; online orders, quotation, courier'],
+    ['pos.cost', 'POS — Show product cost', 'Show purchase cost on the POS screen'],
     ['sales.all', 'See other staff’s sales'],
     ['sales.return', 'Sales return & exchange'],
     ['customers.view', 'Customers — see the list', 'Name, phone, address'],
@@ -309,7 +310,7 @@ function RolePerms() {
       <div className="dt-scroll"><table className="perm">
         <thead><tr><th style={{ textAlign: 'left' }}>Permission</th><th>Manager</th><th>Sales staff</th><th>Technician</th></tr></thead>
         <tbody>{Object.entries(permLabels).map(([k, label]) => (
-          <tr key={k}><td>{label}{(k === 'cancel' || k === 'cost') && <Badge tone="warn">sensitive</Badge>}</td>
+          <tr key={k}><td>{label}{(k === 'cancel' || k === 'cost' || k === 'pos.cost') && <Badge tone="warn">sensitive</Badge>}</td>
             {['manager', 'sales', 'technician'].map((r) => <td key={r} style={{ textAlign: 'center' }}><input type="checkbox" checked={cfg[r].includes(k)} onChange={() => toggle(r, k)} aria-label={`${label} for ${r}`} /></td>)}
           </tr>
         ))}</tbody>
