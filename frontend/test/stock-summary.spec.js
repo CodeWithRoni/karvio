@@ -38,6 +38,7 @@ test('Make Purchase uses the POS product tree and hides warranty fields where in
   await page.setViewportSize({ width: 1500, height: 800 });
   const product = await q(request, 'product.save', { name: 'Purchase tree accessory', category_id: group.id, subcategory_id: category.id, sale_price: 100 });
   await page.goto('/#/purchase-new');
+  await page.getByRole('button', { name: 'Tree view', exact: true }).click();
   const tree = page.getByRole('complementary', { name: 'Product tree' });
   const bounds = await tree.boundingBox();
   expect(bounds.y + bounds.height).toBeCloseTo(800, 0);
