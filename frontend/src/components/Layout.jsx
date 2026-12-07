@@ -168,7 +168,7 @@ export default function Layout() {
           </div>
           <small className="brand-sub">{isOffline() ? 'Offline · saved on this PC' : 'Karvio · Shop management & POS'}</small>
           <BranchPicker />
-          <button type="button" className="cmdk-open" onClick={() => { setOpen(false); window.dispatchEvent(new Event('karvio:search')); }} title="Search everything (Ctrl+K)">
+          <button type="button" className="cmdk-open" onClick={() => { setOpen(false); window.dispatchEvent(new Event('karvio:search')); }} title="Search everything (Ctrl+K)" aria-label="Search everything">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             <span>Search…</span><kbd>Ctrl K</kbd>
           </button>

@@ -791,6 +791,7 @@ test('POS staff gets the configured wholesale price with compact warranty detail
     await staff.addInitScript(({ endpoint, token }) => {
       localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint }));
       localStorage.setItem('erp_token', token);
+      localStorage.setItem('erp_theme', 'light');
     }, { endpoint, token: staffToken });
     await staff.goto('/#/pos');
     const search = staff.getByRole('combobox', { name: 'Search product' });
@@ -799,10 +800,33 @@ test('POS staff gets the configured wholesale price with compact warranty detail
     await expect(staff.getByLabel('Unit price')).toHaveValue('1250');
     await staff.getByRole('tab', { name: 'Wholesale', exact: true }).click();
     await expect(staff.getByLabel('Unit price')).toHaveValue('1080');
-    await expect(staff.locator('.wchip')).toHaveCSS('border-top-width', '0px');
+    await expect(staff.locator('.wchip')).toHaveCSS('border-top-width', '1px');
     await expect(staff.locator('.supw')).toHaveText('Supplier warranty: Lifetime');
-    await expect(staff.locator('.supw')).toHaveCSS('border-top-width', '0px');
-    await staff.screenshot({ path: info.outputPath('staff-pos-wholesale-warranty.png') });
+    await expect(staff.locator('.supw')).toHaveCSS('border-top-width', '1px');
+    const warranty = staff.locator('.wchip');
+    const expectCompactWarranty = async () => {
+      const aligned = await warranty.evaluate((el) => {
+        const parts = [...el.children].map((part) => part.getBoundingClientRect());
+        const centers = parts.map((part) => part.y + part.height / 2);
+        return Math.max(...centers) - Math.min(...centers) < 2 && el.scrollWidth <= el.clientWidth + 1;
+      });
+      expect(aligned).toBe(true);
+    };
+    await expectCompactWarranty();
+    await staff.screenshot({ path: info.outputPath('pos-warranty-restored.png') });
+    await staff.getByRole('button', { name: 'Hide the menu' }).click();
+    const railSearch = staff.getByRole('button', { name: 'Search everything', exact: true });
+    await expect(railSearch.locator('span')).toBeHidden();
+    await expect(railSearch.locator('kbd')).toBeHidden();
+    await expect(railSearch.locator('svg')).toBeInViewport();
+    await staff.screenshot({ path: info.outputPath('pos-sidebar-search.png'), animations: 'disabled' });
+    await railSearch.click();
+    await expect(staff.getByRole('dialog', { name: 'Search everything' })).toBeVisible();
+    await staff.keyboard.press('Escape');
+    await staff.getByRole('button', { name: 'Show the menu' }).click();
+    await expect(railSearch.locator('span')).toBeVisible();
+    await staff.setViewportSize({ width: 390, height: 840 });
+    await expectCompactWarranty();
   } finally {
     await staff.close();
   }
