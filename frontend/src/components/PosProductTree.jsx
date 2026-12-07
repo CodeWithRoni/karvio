@@ -116,9 +116,9 @@ export default function PosProductTree({ id, products, categories, brands, onClo
   return <aside id={id} className="pos-product-tree" aria-label="Product tree">
     <div className="pos-tree-head">
       <strong>Product tree</strong>
-      <Btn size="sm" type="button" className="pos-tree-close" aria-label="Close product tree" onClick={onClose}>
+      {onClose && <Btn size="sm" type="button" className="pos-tree-close" aria-label="Close product tree" onClick={onClose}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m3 3 6 6m0-6L3 9" /></svg>
-      </Btn>
+      </Btn>}
     </div>
     <div className="pos-tree-filters">
       <input type="search" aria-label="Search product tree" placeholder="Search products" value={query} onChange={(event) => {

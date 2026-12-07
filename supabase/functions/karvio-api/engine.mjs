@@ -5513,6 +5513,7 @@ function purchaseDetail_(p) {
     items: items.map(function (i) {
       var o = Object.assign({}, i), pr = prods[i.product_id]; delete o._row;
       o.description = pr ? pr.description || '' : ''; o.sku = pr ? pr.sku || '' : '';
+      o.has_warranty = !!pr && pr.has_warranty === true;
       try { o.supplier_warranty_expiry = JSON.parse(i.valuation || '{}').supplier_warranty_expiry || ''; } catch(e) { o.supplier_warranty_expiry = ''; }
       o.returned_qty = retQty[i.id] || 0; o.returned_value = retValue[i.id] || 0; o.net_total = invoiceLineNet_(i, items, pur);
       // Serials that can still go back to the supplier: in stock and from this purchase (not sold or already returned).
@@ -7809,16 +7810,16 @@ function stockAnalysis_(branch) {
       });
     }
     if (unknown > 0.00001) remaining.push({ id: 'unknown-' + pr.id, product_id: pr.id, qty: unknown, date: '', expiry: '', invoice_no: '', supplier: '' });
-    var row = { product_id: pr.id, name: pr.name, group_id: pr.category_id || '', group: (cats[pr.category_id] || {}).name || 'No group', category_id: pr.subcategory_id || '', category: (cats[pr.subcategory_id] || {}).name || 'No category', brand_id: pr.brand_id || '', brand: (brands[pr.brand_id] || {}).name || 'No brand', unit: pr.unit || 'pcs', active: pr.active, stock: stock, reserved: Math.min(stock, reserved[pr.id] || 0), available: Math.max(round_(stock - (reserved[pr.id] || 0), 4), 0), age3: 0, age6: 0, age12: 0, age_unknown: 0, expiring: 0, expired: 0, warranty_unknown: 0, last_sale: lastSale[pr.id] || '', oldest: '', cost: branch && isSerialProduct_(pr) ? branchSerialCost : stock * pr.cost_price, sale_value: stock * pr.sale_price, lots: remaining };
+    var row = { product_id: pr.id, name: pr.name, group_id: pr.category_id || '', group: (cats[pr.category_id] || {}).name || 'No group', category_id: pr.subcategory_id || '', category: (cats[pr.subcategory_id] || {}).name || 'No category', brand_id: pr.brand_id || '', brand: (brands[pr.brand_id] || {}).name || 'No brand', unit: pr.unit || 'pcs', active: pr.active, stock: stock, reserved: Math.min(stock, reserved[pr.id] || 0), available: Math.max(round_(stock - (reserved[pr.id] || 0), 4), 0), age3: 0, age6: 0, age12: 0, age_unknown: 0, expiring: 0, expired: 0, warranty_unknown: 0, has_warranty: pr.has_warranty === true, last_sale: lastSale[pr.id] || '', oldest: '', cost: branch && isSerialProduct_(pr) ? branchSerialCost : stock * pr.cost_price, sale_value: stock * pr.sale_price, lots: remaining };
     remaining.forEach(function(l) {
       if (!l.date) row.age_unknown += l.qty;
       else { if (!row.oldest || l.date < row.oldest) row.oldest = l.date; if (l.date < cut3) row.age3 += l.qty; if (l.date < cut6) row.age6 += l.qty; if (l.date < cut12) row.age12 += l.qty; }
-      if (!l.expiry) row.warranty_unknown += l.qty; else if (l.expiry < today) row.expired += l.qty; else if (l.expiry <= soon) row.expiring += l.qty;
+      if (!l.expiry) { if (row.has_warranty) row.warranty_unknown += l.qty; } else if (l.expiry < today) row.expired += l.qty; else if (l.expiry <= soon) row.expiring += l.qty;
     });
     ['age3','age6','age12','age_unknown','expiring','expired','warranty_unknown'].forEach(function(k) { row[k] = round_(row[k], 4); });
     // Purchase lines behind the "warranty not set" stock, so the date can be set straight from the report.
     var unset = {}; remaining.forEach(function(l) {
-      if (l.expiry || !l.purchase_id) return;
+      if (!row.has_warranty || l.expiry || !l.purchase_id) return;
       var u = unset[l.id] = unset[l.id] || { item_id: l.id, purchase_id: l.purchase_id, invoice_no: l.invoice_no, supplier: l.supplier, date: l.date, qty: 0 }; u.qty = round_(u.qty + l.qty, 4);
     });
     if (Object.keys(unset).length) row.unset_lots = Object.keys(unset).map(function(k) { return unset[k]; }).sort(function(a, b) { return String(a.date).localeCompare(String(b.date)); });
@@ -7853,7 +7854,7 @@ function stockSummaryReport_(p, user) {
       if (metric === 'expired' && (!l.expiry || l.expiry >= today)) return;
       if (metric === 'warranty_unknown' && l.expiry) return;
       if (metric === 'age_unknown' && l.date) return;
-      matchedLots.push({unit:r.unit,stock:l.qty,reserved:0,available:0,age3:l.date && l.date<stockMonthCutoff_(today,3)?l.qty:0,age6:l.date && l.date<stockMonthCutoff_(today,6)?l.qty:0,age12:l.date && l.date<stockMonthCutoff_(today,12)?l.qty:0,age_unknown:l.date?0:l.qty,expiring:l.expiry && l.expiry>=today && l.expiry<=addDays_(today,30)?l.qty:0,expired:l.expiry && l.expiry<today?l.qty:0,warranty_unknown:l.expiry?0:l.qty});
+      matchedLots.push({unit:r.unit,stock:l.qty,reserved:0,available:0,age3:l.date && l.date<stockMonthCutoff_(today,3)?l.qty:0,age6:l.date && l.date<stockMonthCutoff_(today,6)?l.qty:0,age12:l.date && l.date<stockMonthCutoff_(today,12)?l.qty:0,age_unknown:l.date?0:l.qty,expiring:l.expiry && l.expiry>=today && l.expiry<=addDays_(today,30)?l.qty:0,expired:l.expiry && l.expiry<today?l.qty:0,warranty_unknown:r.has_warranty && !l.expiry ? l.qty : 0});
       detail.push({ name:r.name, group:r.group, category:r.category, brand:r.brand, unit:r.unit, stock:l.qty, invoice_no:l.invoice_no || 'Untracked stock', supplier:l.supplier, date:l.date, expiry:l.expiry, serial:l.serial || '', basis:!l.invoice_no ? 'Unknown source' : l.serial ? 'Serial — exact' : 'FIFO estimate' });
     }); });
     quantities=stockQuantitySummary_(matchedLots).map(function(t) { delete t.available; delete t.reserved; return t; });

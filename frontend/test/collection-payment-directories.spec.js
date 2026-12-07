@@ -130,15 +130,17 @@ test('editing a customer from the directory closes the profile window first', as
 test('stock report: click a product without supplier warranty to open its purchase and set the date', async ({ page, request }) => {
   const stamp = Date.now();
   const sup = await call(request, 'supplier.save', { name: `Warr sup ${stamp}` });
-  const p = await call(request, 'product.save', { name: `Warr item ${stamp}`, sale_price: 150 });
+  const p = await call(request, 'product.save', { name: `Warr item ${stamp}`, sale_price: 150, has_warranty: true, warranty_type: "invoice", warranty_days: 365 });
   const other = await call(request, 'product.save', { name: `Warr other ${stamp}`, sale_price: 90 });
-  const pur = (await call(request, 'purchase.create', { supplier_id: sup.id, date: today, items: [{ product_id: p.id, qty: 5, cost: 100, sale_price: 150 }, { product_id: other.id, qty: 2, cost: 50, sale_price: 90 }], payments: [] })).purchase;
+  const multi = await call(request, 'product.save', { name: `Warr multi ${stamp}`, sale_price: 90, has_warranty: true, warranty_type: 'invoice', warranty_days: 365 });
+  const pur = (await call(request, 'purchase.create', { supplier_id: sup.id, date: today, items: [{ product_id: p.id, qty: 5, cost: 100, sale_price: 150 }, { product_id: other.id, qty: 2, cost: 50, sale_price: 90 }, { product_id: multi.id, qty: 2, cost: 50, sale_price: 90 }], payments: [] })).purchase;
   await page.goto('/#/reports?type=stock_summary&filter=warranty_unknown');
   await page.getByPlaceholder(/Search/).first().fill(p.name);
   await page.locator('tbody tr').filter({ hasText: p.name }).first().click();
   // one purchase behind this stock: the full purchase window opens, with every item of that invoice
   const dlg = page.getByRole('dialog', { name: `Purchase ${pur.invoice_no}` });
   await expect(dlg).toContainText(other.name);
+  await expect(dlg.locator("tr").filter({ hasText: other.name }).getByText(/Supplier warranty/)).toHaveCount(0);
   await dlg.locator('tr').filter({ hasText: p.name }).getByRole('button', { name: 'Set supplier warranty' }).click();
   const w = page.getByRole('dialog', { name: 'Supplier warranty expiry' });
   await w.locator('.dinput input').fill('15/11/2030'); await w.locator('.dinput input').blur();
@@ -148,11 +150,11 @@ test('stock report: click a product without supplier warranty to open its purcha
   await dlg.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('tbody tr').filter({ hasText: p.name })).toHaveCount(0);
   // two purchases behind one product: choose which purchase to open
-  const pur2 = (await call(request, 'purchase.create', { supplier_id: sup.id, date: today, items: [{ product_id: other.id, qty: 3, cost: 50, sale_price: 90 }], payments: [] })).purchase;
+  const pur2 = (await call(request, 'purchase.create', { supplier_id: sup.id, date: today, items: [{ product_id: multi.id, qty: 3, cost: 50, sale_price: 90 }], payments: [] })).purchase;
   await page.reload();
-  await page.getByPlaceholder(/Search/).first().fill(other.name);
-  await page.locator('tbody tr').filter({ hasText: other.name }).first().click();
-  const pick = page.getByRole('dialog', { name: `Supplier warranty not set — ${other.name}` });
+  await page.getByPlaceholder(/Search/).first().fill(multi.name);
+  await page.locator('tbody tr').filter({ hasText: multi.name }).first().click();
+  const pick = page.getByRole('dialog', { name: `Supplier warranty not set — ${multi.name}` });
   await expect(pick).toContainText(pur.invoice_no);
   await pick.getByRole('button', { name: `Open purchase ${pur2.invoice_no}` }).click();
   await expect(page.getByRole('dialog', { name: `Purchase ${pur2.invoice_no}` })).toBeVisible();

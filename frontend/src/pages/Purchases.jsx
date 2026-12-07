@@ -1,5 +1,6 @@
 import { PartyHover } from '../components/PartyCard';
 import { purchasePricing } from '../lib/purchasePricing';
+import PosProductTree from '../components/PosProductTree';
 import CameraScanButton from '../components/CameraScanButton';
 import { purchaseDetails } from '../lib/purchaseDetails';
 import { Pager, DEFAULT_PAGE_SIZE } from '../components/Pager';
@@ -131,7 +132,7 @@ function PurchaseList({ list, f, setF, onOpen }) {
 }
 
 function NewPurchase({ onDone }) {
-  const { suppliers, products, refresh, toast } = useStore();
+  const { suppliers, products, categories, brands, refresh, toast } = useStore();
   // Opened from Purchase Order → Receive goods: the order's supplier and products are filled in; saving marks it Received.
   const po = useLocation().state?.po || null;
   const [supplier, setSupplier] = useState(po?.supplier_id || '');
@@ -284,8 +285,10 @@ function NewPurchase({ onDone }) {
   const blockSearch = () => { setNeedSupplier(true); supplierRef.current?.focus(); };
 
   return (
-    <div className="split">
-      <div className="grid">
+    <div className="split purchase-workspace">
+      <PosProductTree id="purchase-product-tree" products={products.filter((p) => !p.service)} categories={categories} brands={brands}
+        onPick={(product) => supplier ? add(product) : blockSearch()} />
+      <div className="grid purchase-workspace-items">
         {po && (
           <div className="po-receive-bar" role="status">
             <span>Receiving purchase order <b>{po.po_no}</b> from <b>{po.supplier_name}</b> — change quantities and costs to what actually arrived{lines.some((l) => !l.qty) ? ', scan the serial numbers' : ''}. Saving this purchase marks the order Received.</span>
@@ -331,7 +334,7 @@ function NewPurchase({ onDone }) {
                       {phone && <> · <span className="imei-tag">IMEI (mobile)</span></>}
                       {serial && !phone && !open && <> · <span className={l.serials.length ? 'sn-count' : 'sn-count bad'}>{l.serials.length ? `${l.serials.length} serial${l.serials.length === 1 ? '' : 's'} — click to edit` : 'serials missing'}</span></>}
                     </div>
-                    <details className="supplier-warranty-input" onClick={e=>e.stopPropagation()}><summary>Supplier warranty {l.supplier_warranty_expiry ? `· ${supDate(l.supplier_warranty_expiry)}` : '(optional)'}</summary><label>Expiry date<SupplierExpiry label={`Supplier warranty expiry for ${p?.name}`} value={l.supplier_warranty_expiry || ''} onChange={v=>upd(l.product_id,{supplier_warranty_expiry:v})}/></label><small className="muted">Use the supplier's actual expiry. Leave blank if not known.</small></details>
+                    {p?.has_warranty && <details className="supplier-warranty-input" onClick={e=>e.stopPropagation()}><summary>Supplier warranty {l.supplier_warranty_expiry ? `· ${supDate(l.supplier_warranty_expiry)}` : '(optional)'}</summary><label>Expiry date<SupplierExpiry label={`Supplier warranty expiry for ${p?.name}`} value={l.supplier_warranty_expiry || ''} onChange={v=>upd(l.product_id,{supplier_warranty_expiry:v})}/></label><small className="muted">Use the supplier's actual expiry. Leave blank if not known.</small></details>}
                   </td>
                   <td data-label="Qty"><input type="number" min="0" step={isDecimalUnit(p?.unit) ? 'any' : 1} value={l.qty} readOnly={serial} title={phone ? 'Counted from the IMEI rows' : serial ? 'Counted from the serial numbers' : undefined}
                     className={`${serial ? 'readonly-qty' : ''} ${tried && b.qty ? 'invalid' : ''}`} onChange={(e) => upd(l.product_id, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${p?.name}`} /></td>
@@ -386,7 +389,7 @@ function NewPurchase({ onDone }) {
           })}
         </table>{!lines.length && <div className="empty"><b>No items yet</b><div>{supplier ? 'Search above to add products. For serial-tracked items, scan every serial.' : 'Select the supplier first, then add products.'}</div></div>}</div></div>
       </div>
-      <div className="card">
+      <div className="card purchase-workspace-payment">
         <div className="form">
           <Field label={<>Supplier <span className="req">*</span></>} wide error={needSupplier && !supplier ? 'Select the supplier you are buying from' : undefined}>
             <PartyHover kind="supplier" id={supplier} className="block" focus={false}>
@@ -479,7 +482,7 @@ export function PurchaseDetail({ id, onClose, onChanged }) {
               <Fragment key={i.id}>
                 <tr className={serials.length ? 'pd-has-sn' : ''}>
                   <td className="pd-name"><b>{i.name}</b>{i.description && i.description !== i.name && <div className="muted pd-desc">{i.description}</div>}
-                    <div className="pd-warranty"><span className="muted">Supplier warranty: {i.supplier_warranty_expiry ? supDate(i.supplier_warranty_expiry) : 'Not set'}</span>{p.status === 'active' && can('purchase') && !i.supplier_warranty_expiry && <button className="link" onClick={() => setWarranty(i)}>Set supplier warranty</button>}</div>
+                    {(i.has_warranty || i.supplier_warranty_expiry) && <div className="pd-warranty"><span className="muted">Supplier warranty: {i.supplier_warranty_expiry ? supDate(i.supplier_warranty_expiry) : 'Not set'}</span>{p.status === 'active' && can('purchase') && !i.supplier_warranty_expiry && <button className="link" onClick={() => setWarranty(i)}>Set supplier warranty</button>}</div>}
                   </td>
                   <td>{i.unit}</td><td className="r num">{fqty(i.qty, i.unit)}</td><td className="r num">{money(i.cost, false)}</td><td className="r num">{money(i.total, false)}</td>
                 </tr>
@@ -514,7 +517,7 @@ function EditPurchase({ detail, onClose, onDone }) {
   const [supInv, setSupInv] = useState(p.supplier_invoice || '');
   const pm = Object.fromEntries(products.map((x) => [x.id, x]));
   // Phones ("IMEI (mobile)") are edited in the IMEI box: IMEI 1 + IMEI 2 per phone.
-  const [lines, setLines] = useState(() => detail.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, qty: String(i.qty), cost: String(i.cost), serials: String(i.serials || '').replace(/\n/g, ','), serial: !!i.serials, expiry: i.supplier_warranty_expiry || '',
+  const [lines, setLines] = useState(() => detail.items.map((i) => ({ product_id: i.product_id, name: i.name, unit: i.unit, qty: String(i.qty), cost: String(i.cost), serials: String(i.serials || '').replace(/\n/g, ','), serial: !!i.serials, hasWarranty: i.has_warranty ?? pm[i.product_id]?.has_warranty, expiry: i.supplier_warranty_expiry || '',
     ...(isImei(pm[i.product_id]) ? { phones: splitList(String(i.serials || '').replace(/\n/g, ',')).map((a) => ({ a, b: detail.imei2?.[a] || '' })) } : {}) })));
   const [mine] = useState(() => new Set(lines.flatMap((l) => (l.phones || []).flatMap((x) => [x.a, x.b]).filter(Boolean)))); // this purchase's own phones are not "already in the shop"
   const [discount, setDiscount] = useState(String(p.discount || 0));
@@ -526,7 +529,7 @@ function EditPurchase({ detail, onClose, onDone }) {
   const [confirmUI, ask] = useConfirm();
   const add = (pr) => {
     if (lines.some((l) => l.product_id === pr.id)) return setLines(lines.map((l) => (l.product_id === pr.id && !l.serial ? { ...l, qty: String(round2((Number(l.qty) || 0) + 1)) } : l)));
-    setLines([...lines, { product_id: pr.id, name: pr.name, unit: pr.unit, qty: '1', cost: String(pr.cost_price || ''), serials: '', serial: isSerial(pr), expiry: '', ...(isImei(pr) ? { phones: [] } : {}) }]);
+    setLines([...lines, { product_id: pr.id, name: pr.name, unit: pr.unit, qty: '1', cost: String(pr.cost_price || ''), serials: '', serial: isSerial(pr), hasWarranty: pr.has_warranty, expiry: '', ...(isImei(pr) ? { phones: [] } : {}) }]);
   };
   const phoneLines = lines.filter((l) => l.phones);
   const imeiCount = imeiCounts(phoneLines.map((l) => l.phones));
@@ -563,7 +566,7 @@ function EditPurchase({ detail, onClose, onDone }) {
         <table className="dc-hist wide"><thead><tr><th>Product</th><th className="r">Qty</th><th className="r">Unit cost</th><th className="r">Amount</th><th /></tr></thead>
           <tbody>{lines.map((l, i) => (
             <Fragment key={l.product_id + i}><tr><td>{l.name}{l.serial && !l.phones && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
-              <label className="pe-exp"><span className="muted">Supplier warranty</span><SupplierExpiry value={l.expiry} onChange={(v) => set(i, { expiry: v })} label={`Supplier warranty expiry for ${l.name}`} /></label></td>
+              {(l.hasWarranty || l.expiry) && <label className="pe-exp"><span className="muted">Supplier warranty</span><SupplierExpiry value={l.expiry} onChange={(v) => set(i, { expiry: v })} label={`Supplier warranty expiry for ${l.name}`} /></label>}</td>
               <td className="r">{l.serial || l.phones ? count(l) : <input className="sc-in" type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
               <td className="r"><input className="sc-in" type="number" min="0" step="any" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} onWheel={noWheel} aria-label={`Unit cost of ${l.name}`} /></td>
               <td className="r num">{money(count(l) * (Number(l.cost) || 0), false)}</td>

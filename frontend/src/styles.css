@@ -2884,3 +2884,32 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .imei-tag { font-size: 11px; font-weight: 700; color: var(--accent, #a78bfa); }
 .imei-warn { color: var(--bad); font-size: 12.5px; margin: 12px 0 0; }
 .imei-lines { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+
+/* Keep the purchase tree header visible while its catalog scrolls. */
+.purchase-workspace > .pos-product-tree { height: min(44dvh, 340px); }
+.purchase-workspace > .pos-product-tree .pos-tree-list { min-height: 0; overscroll-behavior: contain; }
+.purchase-workspace > .pos-product-tree .pos-tree-head,
+.purchase-workspace > .pos-product-tree .pos-tree-filters { flex: none; }
+@media (min-width: 1100px) {
+  .content:has(> .purchase-workspace) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .purchase-workspace.split {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: clamp(180px, 15vw, 250px) minmax(0, 1.6fr) minmax(285px, 1fr);
+    align-items: start;
+  }
+  .purchase-workspace > .pos-product-tree { height: 100%; }
+  .purchase-workspace-items, .purchase-workspace-payment {
+    min-width: 0;
+    max-height: 100%;
+    overflow: auto;
+  }
+}
+@media (max-width: 1099px) {
+  .purchase-workspace > .pos-product-tree { grid-column: 1 / -1; }
+}

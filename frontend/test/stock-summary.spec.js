@@ -8,7 +8,7 @@ test.beforeAll(async({request})=>{
  await q(request,'account.entry',{kind:'deposit',account_id:cash,amount:100000,note:'Local screenshot fixture'});
  const supplier=await q(request,'supplier.save',{name:'Stock report supplier'});
  for(const [name,days,quantity,expiry] of [['TP-Link Archer C54 Router',400,8,15],['TP-Link Archer C64 Router',220,5,-4],['TP-Link Archer C6 Router',110,12,90],['TP-Link Archer C80 Router',30,20,null]]){
- const p=await q(request,'product.save',{name,category_id:group.id,subcategory_id:category.id,brand_id:brand.id,sale_price:1500});const pur=await q(request,'purchase.create',{supplier_id:supplier.id,date:date(-days),items:[{product_id:p.id,qty:quantity,cost:1000,sale_price:1500,supplier_warranty_expiry:expiry===null?'':date(expiry)}],payments:[{account_id:cash,amount:quantity*1000}]});if(days===400){router=p;old=pur;}if(days===30)await q(request,'sale.create',{items:[{product_id:p.id,qty:2,price:1500}],payments:[{account_id:cash,amount:3000}],send_sms:false});
+ const p=await q(request,'product.save',{name,category_id:group.id,subcategory_id:category.id,brand_id:brand.id,sale_price:1500,has_warranty:true,warranty_type:"invoice",warranty_days:365});const pur=await q(request,'purchase.create',{supplier_id:supplier.id,date:date(-days),items:[{product_id:p.id,qty:quantity,cost:1000,sale_price:1500,supplier_warranty_expiry:expiry===null?'':date(expiry)}],payments:[{account_id:cash,amount:quantity*1000}]});if(days===400){router=p;old=pur;}if(days===30)await q(request,'sale.create',{items:[{product_id:p.id,qty:2,price:1500}],payments:[{account_id:cash,amount:3000}],send_sms:false});
  }
 });
 test.beforeEach(async({page})=>{await page.addInitScript(({token,endpoint})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{token,endpoint});});
@@ -32,4 +32,29 @@ test('new purchases save an explicit supplier expiry',async({page})=>{
 test('stock summary fits a phone and keeps quantity units distinct',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/#/');const s=page.getByRole('region',{name:'Product Summary'});await expect(s).toBeVisible();await s.scrollIntoViewIfNeeded();expect(await s.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);await s.screenshot({path:'../verification/stock-summary/product-summary-mobile.png'});await page.goto('/#/reports?type=stock_summary');await expect(page.getByRole('combobox',{name:'Stock filter',exact:true})).toBeVisible();await page.getByRole('combobox',{name:'View',exact:true}).selectOption('group');// phones show each row as a card: the column name is the label inside the card
  await expect(page.locator('.dt td[data-label="Product group"]').first()).toBeVisible();
+});
+
+test('Make Purchase uses the POS product tree and hides warranty fields where inapplicable', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1500, height: 800 });
+  const product = await q(request, 'product.save', { name: 'Purchase tree accessory', category_id: group.id, subcategory_id: category.id, sale_price: 100 });
+  await page.goto('/#/purchase-new');
+  const tree = page.getByRole('complementary', { name: 'Product tree' });
+  const bounds = await tree.boundingBox();
+  expect(bounds.y + bounds.height).toBeCloseTo(800, 0);
+  await page.getByRole('combobox', { name: 'Supplier', exact: true }).selectOption({ label: 'Stock report supplier' });
+  const search = tree.getByRole('searchbox');
+  await search.fill(product.name);
+  await tree.getByRole('button', { name: 'Add ' + product.name, exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Quantity of ' + product.name, exact: true })).toHaveValue('1');
+  await expect(page.locator('.supplier-warranty-input')).toHaveCount(0);
+  await search.fill(router.name);
+  await tree.getByRole('button', { name: 'Add ' + router.name, exact: true }).click();
+  await expect(page.locator('.supplier-warranty-input')).toHaveCount(1);
+  await page.setViewportSize({ width: 1500, height: 280 });
+  await search.fill('Router');
+  const list = tree.locator('.pos-tree-list');
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(search).toBeInViewport();
 });
