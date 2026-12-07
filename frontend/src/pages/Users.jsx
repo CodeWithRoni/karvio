@@ -103,6 +103,7 @@ const PERM_GROUPS = [
   { title: 'Sales', icon: '🧾', items: [
     ['pos', 'Point of Sale', 'Make sales and invoices; online orders, quotation, courier'],
     ['pos.cost', 'POS — Show product cost', 'Show purchase cost on the POS screen'],
+    ['pos.invoice_search', 'POS — Search invoices', 'Find and view invoices from the POS screen'],
     ['sales.all', 'See other staff’s sales'],
     ['sales.return', 'Sales return & exchange'],
     ['customers.view', 'Customers — see the list', 'Name, phone, address'],

@@ -729,3 +729,44 @@ test('customer invoice link: opens without signing in, downloads a PDF, bad link
   expect(errors).toEqual([]);
   await ctx.close();
 });
+
+test('POS invoice search is opt-in for staff and opens a read-only invoice', async ({ browser, request }) => {
+  const clerk = await call(request, 'user.save', {
+    name: 'Invoice Lookup Staff', username: 'invoice-lookup-staff',
+    password: 'invoice-lookup-password', role: 'sales', active: true
+  });
+  const { token: staffToken } = await call(request, 'login', {
+    username: 'invoice-lookup-staff', password: 'invoice-lookup-password'
+  });
+  const sold = await (await request.post(endpoint, { data: {
+    action: 'sale.create', token: staffToken,
+    payload: { items: [{ product_id: product.id, qty: 1, price: 300 }], payments: [{ account_id: cash.id, amount: 300 }] }
+  } })).json();
+  expect(sold.ok, sold.error).toBe(true);
+  const staff = await browser.newPage();
+  try {
+    await staff.addInitScript(({ endpoint, token }) => {
+      localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint }));
+      localStorage.setItem('erp_token', token);
+    }, { endpoint, token: staffToken });
+    await staff.goto('/#/pos');
+    await expect(staff.getByRole('combobox', { name: 'Search product' })).toBeVisible();
+    const invoice = staff.getByRole('combobox', { name: 'Search invoice' });
+    await expect(invoice).toHaveCount(0);
+    await call(request, 'user.save', {
+      id: clerk.id, name: 'Invoice Lookup Staff', username: 'invoice-lookup-staff',
+      role: 'sales', active: true, perms: ['pos', 'pos.invoice_search', 'sales.return']
+    });
+    await staff.reload();
+    await invoice.fill(sold.data.sale.invoice_no);
+    await staff.getByRole('option', { name: new RegExp(sold.data.sale.invoice_no) }).click();
+    const preview = staff.getByRole('dialog', { name: 'Invoice ' + sold.data.sale.invoice_no });
+    await expect(preview).toContainText(product.name);
+    await expect(preview.getByRole('button', { name: 'Print (default)', exact: true })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Return / exchange' })).toHaveCount(0);
+    await expect(preview.getByRole('button', { name: /edit|cancel invoice/i })).toHaveCount(0);
+    await expect(staff.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
+  } finally {
+    await staff.close();
+  }
+});

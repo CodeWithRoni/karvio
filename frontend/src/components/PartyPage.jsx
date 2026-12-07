@@ -113,6 +113,13 @@ async function exportParties(kind, ids, how) {
   return printParties(kind, docs);
 }
 
+const latinDigits = (text) => text.replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)));
+
+function partyPhoneDigits(value) {
+  return latinDigits(String(value))
+    .replace(/\D/g, '').replace(/^(?:0088|88)(?=01)/, '');
+}
+
 /** Directory: search, 20 per page by default (20 / 50 / 100 / custom), tick parties to export their details and full ledger. */
 function PartyList({ kind, mode, filter, rows, loading, onOpen, onImported }) {
   const c = CFG[kind], money_ = mode === 'money';
@@ -126,8 +133,14 @@ function PartyList({ kind, mode, filter, rows, loading, onOpen, onImported }) {
   const canRemind = money_ && kind === 'customer' && canFn('customers');
   // Reminders go to the ticked customers shown under the current tab, so the button and the window count the same people.
   const remindRows = canRemind ? rows.filter((r) => sel[r.id]) : [];
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = rows.filter((r) => words.every((w) => `${r.name} ${r.phones || ''} ${r.addresses || r.address || ''}`.toLowerCase().includes(w)))
+  const query = latinDigits(q.trim().toLowerCase());
+  const words = query.split(/\s+/).filter(Boolean);
+  const phoneQuery = /^[+\d\s().-]+$/.test(query) ? partyPhoneDigits(query) : '';
+  const shown = rows.filter((r) => {
+    const text = latinDigits([r.name, r.phones, r.address, r.addresses].join(' ').toLowerCase());
+    return words.every((word) => text.includes(word)) ||
+      (phoneQuery && splitList(r.phones || '').some((phone) => partyPhoneDigits(phone).includes(phoneQuery)));
+  })
     .sort((a, b) => a.name.localeCompare(b.name));
   const pages = Math.max(1, Math.ceil(shown.length / PER)), cur = Math.min(page, pages);
   const pageRows = shown.slice((cur - 1) * PER, cur * PER);

@@ -107,7 +107,7 @@ export default function Sales({ mode = 'sales' }) {
   );
 }
 
-function SaleDetail({ id, onClose, onChanged }) {
+export function SaleDetail({ id, onClose, onChanged, readOnly = false }) {
   const can = useStore((s) => s.can);
   const { data, loading, error, reload, setData } = useApi('sale.detail', { id });
   const isAdmin = useStore((st) => st.user?.role === 'admin');
@@ -140,11 +140,11 @@ function SaleDetail({ id, onClose, onChanged }) {
   return (
     <Modal open onClose={onClose} size="lg" title={s ? `Invoice ${s.invoice_no}` : 'Invoice'}
       footer={s && <>
-        {can('cancel') && s.status === 'active' && <Btn kind="danger" onClick={() => setRev(true)}>Cancel invoice</Btn>}
-        {can('cancel') && s.status === 'active' && <Btn kind="primary" onClick={() => setEditing(true)} title="Change items, prices, payments or the customer — the invoice keeps its number">✎ Edit</Btn>}
-        {can('sales.return') && s.status === 'active' && <Btn onClick={() => setRet(true)}>Return / exchange</Btn>}
-        {can('pos') && s.customer_id && <Btn busy={linkBusy} onClick={makeLink} title="A private link to this invoice for the customer (WhatsApp, Messenger…). How long it works: Settings → Invoice → Link validity.">Customer link</Btn>}
-        {can('pos') && <WhatsAppBtn data={data} link={link} onLink={setLink} />}
+        {!readOnly && can('cancel') && s.status === 'active' && <Btn kind="danger" onClick={() => setRev(true)}>Cancel invoice</Btn>}
+        {!readOnly && can('cancel') && s.status === 'active' && <Btn kind="primary" onClick={() => setEditing(true)} title="Change items, prices, payments or the customer — the invoice keeps its number">✎ Edit</Btn>}
+        {!readOnly && can('sales.return') && s.status === 'active' && <Btn onClick={() => setRet(true)}>Return / exchange</Btn>}
+        {!readOnly && can('pos') && s.customer_id && <Btn busy={linkBusy} onClick={makeLink} title="A private link to this invoice for the customer (WhatsApp, Messenger…). How long it works: Settings → Invoice → Link validity.">Customer link</Btn>}
+        {!readOnly && can('pos') && <WhatsAppBtn data={data} link={link} onLink={setLink} />}
         <span className="spacer" />
         <div className="seg">
           <button onClick={() => excelSales([data], `invoice-${s.invoice_no}.xlsx`)}>Excel</button>
@@ -177,7 +177,7 @@ function SaleDetail({ id, onClose, onChanged }) {
             {s.due_now !== undefined && <div><span>Due now</span><b style={{ color: s.due_now > 0 ? 'var(--warn)' : undefined }}>{money(s.due_now)}</b></div>}
             {s.profit !== undefined && <div><span>Profit</span><b>{money(s.profit)}</b></div>}
             {vatChoose && <div><span>{vatCfg.label} invoice</span><b>{data.vat ? <Badge tone="violet">Yes — prints with {vatCfg.label}</Badge> : 'No'}
-              {isAdmin && s.status === 'active' && <> <Btn size="sm" busy={vatBusy} onClick={toggleVat} title="Written in the Activity log">{data.vat ? 'Turn off' : 'Turn on'}</Btn></>}</b></div>}
+              {!readOnly && isAdmin && s.status === 'active' && <> <Btn size="sm" busy={vatBusy} onClick={toggleVat} title="Written in the Activity log">{data.vat ? 'Turn off' : 'Turn on'}</Btn></>}</b></div>}
           </div>
           <div className="dt" style={{ marginTop: 14 }}><div className="dt-scroll"><table>
             <thead><tr><th>Item</th><th>{data.items.some((i) => hasImei2(splitList(i.serials), data.imei2)) ? 'IMEI' : 'Serials'}</th><th>Warranty</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Amount</th><th className="r">Returned</th></tr></thead>

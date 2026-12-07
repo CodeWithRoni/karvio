@@ -159,3 +159,23 @@ test('stock report: click a product without supplier warranty to open its purcha
   await pick.getByRole('button', { name: `Open purchase ${pur2.invoice_no}` }).click();
   await expect(page.getByRole('dialog', { name: `Purchase ${pur2.invoice_no}` })).toBeVisible();
 });
+
+test('Collection and Payment find parties by address and formatted phone number', async ({ page, request }) => {
+  const fixtures = [
+    { kind: 'customer', route: 'collection', name: 'Phone Search Customer', phones: '01712345678', query: '+৮৮০ ১৭১২-৩৪৫৬৭৮', address: 'Bera College Road' },
+    { kind: 'supplier', route: 'payment', name: 'Phone Search Supplier', phones: '01898765432', query: '+880 (1898) 765432', address: 'Shahzadpur Station Road' }
+  ];
+  for (const fixture of fixtures) {
+    const { kind, route, name, phones, query, address } = fixture;
+    await call(request, kind + '.save', { name, phones, address, ...(kind === 'customer' ? { addresses: ['Pabna Main Road', address] } : {}) });
+    await page.goto('/#/' + route);
+    await page.getByRole('tab', { name: 'All', exact: true }).click();
+    const search = page.getByRole('textbox', { name: 'Search ' + kind + 's' });
+    for (const term of [query, address.toLowerCase(), phones.slice(-5)]) {
+      await search.fill(term);
+      await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
+    }
+    await search.fill('no matching party 4567');
+    await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(0);
+  }
+});

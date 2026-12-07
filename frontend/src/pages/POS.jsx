@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import QuickPicks, { rememberRecent } from '../components/QuickPicks';
 import ProductHover, { clearPriceCards } from '../components/ProductPriceCard';
 import InvoiceSearch from '../components/InvoiceSearch';
@@ -20,6 +20,7 @@ import WhatsAppBtn from '../components/WhatsAppBtn';
 
 // Next payment date picker works in the shop's date (server time zone), not this computer's clock.
 const inDays = (n) => shopDay(n);
+const SaleDetail = lazy(() => import('./Sales').then(({ SaleDetail }) => ({ default: SaleDetail })));
 
 export default function POS() {
   const { products, categories, brands, customers, warrantyPeriods, settings, refresh, toast } = useStore();
@@ -44,6 +45,7 @@ export default function POS() {
   // Editing a saved invoice in the POS: { id, invoice_no, date, user_name, customer_id, credit_used, qty: {product: qty}, serials: {product: [..]} }.
   // Complete then saves the changes to that invoice (same number); Clear cart stops editing.
   const [editing, setEditing] = useState(draft?.editing || null);
+  const [invoicePreview, setInvoicePreview] = useState(null);
   const [editSave, setEditSave] = useState(null); // { print } while asking for the admin password
   const [payPrevious, setPayPrevious] = useState(false);
   const [previousPays, setPreviousPays] = useState(() => defaultPay(''));
@@ -272,6 +274,7 @@ export default function POS() {
   };
 
   const canEdit = useStore((st) => st.can('cancel'));
+  const canSearchInvoices = useStore((st) => st.can('pos.invoice_search'));
   // Open a saved invoice in the POS for editing (from the recent invoices under the search box).
   const openInvoice = async (row) => {
     if (editing?.id === row.id) return;
@@ -353,7 +356,8 @@ export default function POS() {
             id="pos-tree-toggle">
             <ProductTreeIcon /> Tree view
           </Btn>
-          {canEdit && <InvoiceSearch current={editing?.invoice_no} onPick={openInvoice} />}
+          {canSearchInvoices && <InvoiceSearch current={editing?.invoice_no} canEdit={canEdit}
+            onPick={canEdit ? openInvoice : (row) => setInvoicePreview(row.id)} />}
           <div className="pos-product-search"><ProductSearch camera hover={priceHover} onPick={(p) => add(p)} onCode={addBySerial} placeholder={narrow ? 'Search product by serial or name' : 'Search product by serial, name, model or brand (F2)'} inputRef={searchRef} autoFocus /></div>
           <Tabs tabs={[['retail', 'Retail'], ['wholesale', 'Wholesale']]} value={tier} onChange={changeTier} />
           <Btn onClick={hold} disabled={!cart.length || !!editing} title={editing ? 'Save or clear the invoice you are editing first' : 'Put this sale aside and serve the next customer (F7)'}>Hold</Btn>
@@ -598,6 +602,9 @@ export default function POS() {
         )}
       </Modal>
 
+      {canSearchInvoices && invoicePreview && <Suspense fallback={null}>
+        <SaleDetail id={invoicePreview} readOnly onClose={() => setInvoicePreview(null)} />
+      </Suspense>}
       {editSave && editing && <EditSaveDialog invoiceNo={editing.invoice_no} busy={busy} onClose={() => setEditSave(null)} onSave={saveEdit} />}
       <QuickCustomer open={quick !== null} initial={quick || ''} onClose={() => setQuick(null)} onCreated={(c) => selectCustomer(c.id)} />
 

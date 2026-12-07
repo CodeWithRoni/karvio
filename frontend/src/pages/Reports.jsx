@@ -51,6 +51,7 @@ export default function Reports() {
   const slow = type === 'slow_stock';
   const [sf, setSf] = useState({ stock_filter:params.get('filter') || 'all', group_id:'', category_id:'', brand_id:'', product_id:'', include_inactive:false });
   const [group, setGroup] = useState('invoice');
+  const [serialView, setSerialView] = useState('');
   const linked = /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') || '') && /^\d{4}-\d{2}-\d{2}$/.test(params.get('to') || '');
   const [range, setRange] = useState(linked ? { from: params.get('from'), to: params.get('to') } : PRESETS[2][2]());
   const [preset, setPreset] = useState(linked ? '' : 'month');
@@ -64,7 +65,9 @@ export default function Reports() {
   const sheet = type === 'balance_sheet';
   const groups = stock ? ['product','group','category','lots'] : GROUPS[type];
   const g = groups ? (groups.includes(group) ? group : groups[0]) : '';
-  const payload = stock ? { type, group:g, ...sf } : { type, ...range, group: g, status: type === 'warranty' ? wst : status, customer_id: type === 'sales' ? party : '', ...(type === 'sales' && vatPick && vatOnly ? { vat_only: true } : {}), supplier_id: type === 'purchases' ? party : '', account_id: type === 'payment_methods' ? party : '', ...(type === 'supplier_prices' ? { group_id: sf.group_id, brand_id: sf.brand_id, product_id: sf.product_id } : {}) };
+  const serialViewAvailable = stock && (g === 'product' || g === 'lots');
+  const showSerials = serialViewAvailable && (serialView ? serialView === 'with' : g === 'lots');
+  const payload = stock ? { type, group:g, ...sf, show_serials: showSerials } : { type, ...range, group: g, status: type === 'warranty' ? wst : status, customer_id: type === 'sales' ? party : '', ...(type === 'sales' && vatPick && vatOnly ? { vat_only: true } : {}), supplier_id: type === 'purchases' ? party : '', account_id: type === 'payment_methods' ? party : '', ...(type === 'supplier_prices' ? { group_id: sf.group_id, brand_id: sf.brand_id, product_id: sf.product_id } : {}) };
   const partyType = !!PARTY[type];
   const rep = useApi(statement ? statement[0] : 'reports', statement ? (sheet ? {} : { from: range.from, to: range.to }) : slow ? { type, days: slowDays } : payload, [], { skip: partyType });
   const r = rep.data;
@@ -95,6 +98,10 @@ export default function Reports() {
         {!stock && !sheet && !slow && <Field label="Period"><Tabs tabs={PRESETS.map(([v, l]) => [v, l])} value={preset} onChange={(v) => { setPreset(v); setRange(PRESETS.find((p) => p[0] === v)[2]()); }} /></Field>}
         {!stock && !sheet && !slow && <Field label="Custom range"><DateRange {...range} onChange={(x) => { setPreset(''); setRange(x); }} /></Field>}
         {stock && <>
+          {serialViewAvailable && <Field label="Serial numbers"><select value={showSerials ? 'with' : 'without'} onChange={(e) => setSerialView(e.target.value)}>
+            <option value="without">Without serials</option>
+            <option value="with">With serials</option>
+          </select></Field>}
           <Field label="Stock filter"><select value={sf.stock_filter} onChange={e=>setSf({...sf,stock_filter:e.target.value})}>{[['all','All stock products'],['in','In stock'],['out','Out of stock'],['age3','Stock over 3 months'],['age6','Stock over 6 months'],['age12','Stock over 1 year'],['idle3','No net sales for 3 months'],['idle6','No net sales for 6 months'],['idle12','No net sales for 1 year'],['expiring','Supplier warranty: next 30 days'],['expired','Supplier warranty expired'],['warranty_unknown','Supplier warranty not set'],['age_unknown','Stock age unknown'],['reserved','Reserved for repair']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
           <Field label="Product group"><Select value={sf.group_id} options={categories.filter(x=>!x.parent_id)} placeholder="All product groups" onChange={v=>setSf({...sf,group_id:v,category_id:'',product_id:''})}/></Field>
           <Field label="Category"><Select value={sf.category_id} options={categories.filter(x=>x.parent_id && (!sf.group_id || x.parent_id===sf.group_id))} placeholder="All categories" onChange={v=>setSf({...sf,category_id:v,product_id:''})}/></Field>
@@ -174,7 +181,7 @@ export default function Reports() {
       {r && <h2 style={{ marginBottom: 10 }}>{r.title}</h2>}
       <div className={stock ? 'stock-summary-report' : ''}><DataTable title={r?.title || 'Report'} loading={rep.loading} rows={r?.rows || []} onRowClick={stock && canSetWarranty ? (row) => (row.unset_lots?.length === 1 ? setPurchase(row.unset_lots[0].purchase_id) : row.unset_lots?.length ? setLots(row) : toast(row.warranty_unknown > 0 ? 'This stock has no purchase record, so there is no purchase to put the date on.' : 'Supplier warranty is already set for this stock.', 'ok')) : undefined} totals={stock ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
         rowClass={(row) => (row.status === 'cancelled' ? 'dim' : row.cheapest ? 'best' : '')}
-        columns={(r?.columns || []).map((c) => ({ ...c, ...((type === 'product_sales' && c.key === 'qty') || (type === 'service_sales' && ['qty', 'returned_qty'].includes(c.key)) ? { total: rows => quantityTotal(rows, c.key) } : type==='daily_summary' && c.key==='items' ? {total:rows=>quantityTotal(rows,'item_quantities')} : {}), ...(stock && c.type==='money' && c.sum ? {total:rows=>Math.round(rows.reduce((n,row)=>n+(Number(row[c.key]) || 0),0)*100)/100} : {}), className: c.key === 'items' || c.key === 'items_text' || c.key === 'issue' ? 'clip' : '' }))} /></div>
+        columns={(r?.columns || []).filter((c) => !stock || showSerials || !['serial', 'serial_numbers'].includes(c.key)).map((c) => ({ ...c, ...((type === 'product_sales' && c.key === 'qty') || (type === 'service_sales' && ['qty', 'returned_qty'].includes(c.key)) ? { total: rows => quantityTotal(rows, c.key) } : type==='daily_summary' && c.key==='items' ? {total:rows=>quantityTotal(rows,'item_quantities')} : {}), ...(stock && c.type==='money' && c.sum ? {total:rows=>Math.round(rows.reduce((n,row)=>n+(Number(row[c.key]) || 0),0)*100)/100} : {}), className: c.key === 'serial_numbers' ? 'stock-serial-numbers' : c.key === 'items' || c.key === 'items_text' || c.key === 'issue' ? 'clip' : '' }))} /></div>
       {stock && canSetWarranty && sf.stock_filter === 'warranty_unknown' && <p className="muted">Click a product to open its purchase and set the supplier warranty date.</p>}
       {lots && !purchase && <WarrantyLots row={lots} onClose={() => setLots(null)} onOpen={setPurchase} />}
       {purchase && <PurchaseDetail id={purchase} onClose={() => { setPurchase(null); setLots(null); }} onChanged={rep.reload} />}

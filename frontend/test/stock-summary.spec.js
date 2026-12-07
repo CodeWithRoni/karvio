@@ -1,4 +1,6 @@
 import {test,expect} from '@playwright/test';
+import fs from 'node:fs/promises';
+import * as XLSX from 'xlsx';
 const endpoint='http://localhost:8787';let token,cash,router,old,group,category;
 async function q(request,action,payload={}){const b=await(await request.post(endpoint,{data:{action,payload,token}})).json();expect(b.ok,b.error).toBe(true);return b.data;}
 test.beforeAll(async({request})=>{
@@ -58,4 +60,58 @@ test('Make Purchase uses the POS product tree and hides warranty fields where in
   await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await expect(search).toBeInViewport();
+});
+
+test('Stock Summary toggles current serial numbers on screen and in Excel', async ({ page, request }) => {
+  const product = await q(request, 'product.save', {
+    name: 'Stock report serial monitor', sale_price: 1200, has_warranty: true,
+    warranty_type: 'serial', warranty_days: 365, category_id: group.id, subcategory_id: category.id
+  });
+  await q(request, 'purchase.create', {
+    items: [{ product_id: product.id, qty: 3, cost: 800, serials: ['STOCK-SOLD', 'STOCK-0002', 'STOCK-0003'] }],
+    payments: [{ account_id: cash, amount: 2400 }]
+  });
+  await q(request, 'sale.create', {
+    items: [{ product_id: product.id, qty: 1, price: 1200, serials: ['STOCK-SOLD'] }],
+    payments: [{ account_id: cash, amount: 1200 }], send_sms: false
+  });
+
+  await page.setViewportSize({ width: 1650, height: 900 });
+  await page.goto('/#/reports?type=stock_summary&filter=in');
+  await page.getByRole('combobox', { name: 'Product', exact: true }).selectOption(product.id);
+  const view = page.getByRole('combobox', { name: 'Serial numbers', exact: true });
+  const serialColumn = page.getByRole('columnheader', { name: 'Serial numbers', exact: true });
+  const row = page.locator('tbody tr').filter({ hasText: product.name });
+  await expect(view).toHaveValue('without');
+  await expect(row).toBeVisible();
+  await expect(serialColumn).toHaveCount(0);
+
+  await view.selectOption('with');
+  await expect(serialColumn).toBeVisible();
+  await expect(row.locator('td[data-label="Serial numbers"]')).toHaveText('STOCK-0002, STOCK-0003');
+  await expect(row.locator('td[data-label="Stock"]')).toHaveText('2');
+
+  async function downloadRows() {
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Excel', exact: true }).click();
+    const workbook = XLSX.read(await fs.readFile(await (await download).path()));
+    return XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
+  }
+  const withSerials = await downloadRows();
+  const serialIndex = withSerials[0].indexOf('Serial numbers');
+  expect(serialIndex).toBeGreaterThanOrEqual(0);
+  expect(withSerials[1][serialIndex]).toBe('STOCK-0002, STOCK-0003');
+
+  await view.selectOption('without');
+  await expect(serialColumn).toHaveCount(0);
+  expect((await downloadRows())[0]).not.toContain('Serial numbers');
+
+  await page.getByRole('combobox', { name: 'View', exact: true }).selectOption('lots');
+  const lotSerial = page.getByRole('columnheader', { name: 'Serial', exact: true });
+  await expect(page.getByRole('columnheader', { name: 'Supplier warranty expiry', exact: true })).toBeVisible();
+  await expect(lotSerial).toHaveCount(0);
+  await view.selectOption('with');
+  await expect(lotSerial).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'STOCK-0002', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'STOCK-SOLD', exact: true })).toHaveCount(0);
 });

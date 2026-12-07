@@ -86,4 +86,17 @@ ok(noCosts(q('pos.product_history', historyArgs, sl.token)), 'revocation applies
 q('user.save', { id: sl.user.id, name: 'Sell', username: 'sell', role: 'sales', active: true, perms: ['pos', 'pos.cost'] });
 ok(q('pos.product_history', historyArgs, sl.token).last_purchase.cost === 1500, 'one user can be granted POS cost independently of their role');
 
+// POS invoice search permission is separate from edit and other staff's invoices.
+const staffSale = q('sale.create', { items: [{ product_id: pr.id, qty: 1, price: 2000 }], payments: [{ account_id: cash, amount: 2000 }] }, sl.token).sale;
+const invoiceSearch = { invoice_search: true, status: 'active' };
+bad('sales.list', invoiceSearch, /POS .*Search invoices/, sl.token); checks++;
+ok(q('sales.list', {}, sl.token).some(row => row.id === staffSale.id), 'regular Sales list keeps existing access');
+q('user.save', { id: sl.user.id, name: 'Sell', username: 'sell', role: 'sales', active: true, perms: null });
+q('rolePerms.save', { manager: ['pos'], sales: ['pos', 'pos.invoice_search'], technician: ['repairs'] });
+ok(q('sales.list', invoiceSearch, sl.token).map(row => row.id).join() === staffSale.id, 'role grant allows search of own invoices only');
+bad('sale.edit', { id: staffSale.id }, /Permission denied/, sl.token); checks++;
+q('user.save', { id: sl.user.id, name: 'Sell', username: 'sell', role: 'sales', active: true, perms: ['pos', 'pos.invoice_search', 'sales.all'] });
+ok(q('sales.list', invoiceSearch, sl.token).length === 2, 'existing sales.all permission allows seeing other staff invoices');
+q('user.save', { id: sl.user.id, name: 'Sell', username: 'sell', role: 'sales', active: true, perms: ['pos'] });
+bad('sales.list', invoiceSearch, /POS .*Search invoices/, sl.token); checks++;
 console.log('user-perms: '+checks+' checks ok');

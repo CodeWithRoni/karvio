@@ -60,6 +60,7 @@ var SCHEMA = {
 var PERMS = {
   'pos':          'POS — create sales, quick-add customers',
   'pos.cost':     'POS — Show product cost',
+  'pos.invoice_search': 'POS — Search invoices',
   'sales.all':    'View sales made by other staff',
   'sales.return': 'Sales return & exchange',
   'purchase':     'Purchases & purchase returns',
@@ -5725,6 +5726,7 @@ function saleDetail_(p, user) {
 }
 
 function salesList_(p, user) {
+  if (p.invoice_search) need_(user, 'pos.invoice_search');
   var q = String(p.q || '').toLowerCase(), items = {}, matches = {};
   var invoiceQuery = p.invoice_search ? String(p.q || '').trim().toLowerCase().slice(0, 120) : '';
   var words = invoiceQuery ? invoiceQuery.split(/\s+/) : [], digits = invoiceQuery.replace(/\D/g, '');
@@ -7826,7 +7828,7 @@ function stockAnalysis_(branch) {
     if (Object.keys(unset).length) row.unset_lots = Object.keys(unset).map(function(k) { return unset[k]; }).sort(function(a, b) { return String(a.date).localeCompare(String(b.date)); });
     rows.push(row);
   });
-  return cached[scope] = { today: today, rows: rows };
+  return cached[scope] = { today: today, rows: rows, serials: serials };
 }
 function stockQuantitySummary_(rows) {
   var totals = {};
@@ -7846,6 +7848,8 @@ function stockSummaryReport_(p, user) {
     fail_('Unknown stock filter');
   });
   var quantities = stockQuantitySummary_(rows), view = p.group || 'product';
+  var withProductSerials = view === 'product' && p.show_serials === true;
+  var withLotSerials = p.show_serials !== false;
   var columns = [col_('name', view === 'group' ? 'Product group' : view === 'category' ? 'Category' : 'Product'), col_('group','Group'),col_('category','Category'),col_('brand','Brand'),col_('unit','Unit'),col_('stock','Stock','num'),col_('reserved','Reserved','num'),col_('available','Available','num'),col_('age3','Over 3 months','num'),col_('age6','Over 6 months','num'),col_('age12','Over 1 year','num'),col_('expiring','Warranty ≤30 days','num'),col_('expired','Warranty expired','num'),col_('warranty_unknown','Warranty not set','num'),col_('age_unknown','Age unknown','num'),col_('last_sale','Last net sale','date')];
   if (view === 'lots') {
     var detail = [], matchedLots = [];
@@ -7856,17 +7860,29 @@ function stockSummaryReport_(p, user) {
       if (metric === 'warranty_unknown' && l.expiry) return;
       if (metric === 'age_unknown' && l.date) return;
       matchedLots.push({unit:r.unit,stock:l.qty,reserved:0,available:0,age3:l.date && l.date<stockMonthCutoff_(today,3)?l.qty:0,age6:l.date && l.date<stockMonthCutoff_(today,6)?l.qty:0,age12:l.date && l.date<stockMonthCutoff_(today,12)?l.qty:0,age_unknown:l.date?0:l.qty,expiring:l.expiry && l.expiry>=today && l.expiry<=addDays_(today,30)?l.qty:0,expired:l.expiry && l.expiry<today?l.qty:0,warranty_unknown:r.has_warranty && !l.expiry ? l.qty : 0});
-      detail.push({ name:r.name, group:r.group, category:r.category, brand:r.brand, unit:r.unit, stock:l.qty, invoice_no:l.invoice_no || 'Untracked stock', supplier:l.supplier, date:l.date, expiry:l.expiry, serial:l.serial || '', basis:!l.invoice_no ? 'Unknown source' : l.serial ? 'Serial — exact' : 'FIFO estimate' });
+      var row = { name:r.name, group:r.group, category:r.category, brand:r.brand, unit:r.unit, stock:l.qty, invoice_no:l.invoice_no || 'Untracked stock', supplier:l.supplier, date:l.date, expiry:l.expiry, basis:!l.invoice_no ? 'Unknown source' : l.serial ? 'Serial — exact' : 'FIFO estimate' };
+      if (withLotSerials) row.serial = l.serial || '';
+      detail.push(row);
     }); });
     quantities=stockQuantitySummary_(matchedLots).map(function(t) { delete t.available; delete t.reserved; return t; });
-    columns = [col_('name','Product'),col_('group','Group'),col_('category','Category'),col_('unit','Unit'),col_('stock','Remaining qty','num'),col_('invoice_no','Purchase'),col_('supplier','Supplier'),col_('date','Received','date'),col_('expiry','Supplier warranty expiry','date'),col_('serial','Serial'),col_('basis','Age / warranty basis')]; rows = detail;
+    columns = [col_('name','Product'),col_('group','Group'),col_('category','Category'),col_('unit','Unit'),col_('stock','Remaining qty','num'),col_('invoice_no','Purchase'),col_('supplier','Supplier'),col_('date','Received','date'),col_('expiry','Supplier warranty expiry','date')];
+    if (withLotSerials) columns.push(col_('serial', 'Serial'));
+    columns.push(col_('basis', 'Age / warranty basis'));
+    rows = detail;
   } else {
     if (view === 'group' || view === 'category') {
       var groups = {};
       rows.forEach(function(r) { var key = (view === 'group' ? r.group_id : r.group_id + '|' + r.category_id) + '|' + r.unit, g = groups[key]; if (!g) g = groups[key] = { name: view === 'group' ? r.group : r.category, group:r.group, category:view === 'category' ? r.category : '', unit:r.unit }; ['stock','reserved','available','age3','age6','age12','age_unknown','expiring','expired','warranty_unknown','cost','sale_value'].forEach(function(k) { g[k] = (k === 'cost' || k === 'sale_value') ? (g[k] || 0) + r[k] : round_((g[k] || 0) + r[k], 4); }); });
       rows = Object.keys(groups).map(function(k) { return groups[k]; }); columns = columns.filter(function(c) { return ['brand','last_sale'].indexOf(c.key) < 0; });
     }
-    rows = rows.map(function(r) { var out = Object.assign({},r); delete out.lots; return out; });
+    if (withProductSerials) columns.splice(8, 0, col_('serial_numbers', 'Serial numbers'));
+    rows = rows.map(function (r) {
+      var out = Object.assign({}, r);
+      delete out.lots;
+      if (withProductSerials) out.serial_numbers = (analysis.serials[r.product_id] || []).slice(0, Math.floor(r.stock))
+        .map(function (s) { return s.serial; }).filter(Boolean).join(', ');
+      return out;
+    });
     if (can_(user,'cost')) columns.push(col_('cost','Stock cost','money',1)); columns.push(col_('sale_value','Stock retail value','money',1));
   }
   columns.forEach(function(c) { if (c.key==='cost' || c.key==='sale_value') c.precision=8; });

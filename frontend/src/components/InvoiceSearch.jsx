@@ -1,12 +1,12 @@
 // POS: a separate invoice search box left of the product search. Clicking it lists recent invoices (newest first);
-// typing an invoice number (or customer name / phone) narrows the list; picking one opens it in the POS for editing.
+// Typing an invoice number (or customer name / phone) narrows the list.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { money, fdate } from '../lib/format';
 
 const SHOW = 300;
 
-export default function InvoiceSearch({ onPick, current }) {
+export default function InvoiceSearch({ onPick, current, canEdit }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
@@ -38,10 +38,10 @@ export default function InvoiceSearch({ onPick, current }) {
       <span className="inv-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2h9l5 5v15H6z" /><path d="M14 2v6h6M9 13h8M9 17h5" /></svg></span>
       <input ref={ref} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onMouseDown={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={onKey} autoComplete="off"
-        placeholder={current ? `✎ ${current}` : 'Search invoice'} aria-label="Search invoice" role="combobox" aria-expanded={open} title={current ? `Editing ${current}. Search to open another invoice` : 'Find an invoice by number or customer to edit it here'} />
+        placeholder={current ? `✎ ${current}` : 'Search invoice'} aria-label="Search invoice" role="combobox" aria-expanded={open} title={current ? `Editing ${current}. Search to open another invoice` : 'Find an invoice by number or customer'} />
       {open && (
         <div className="ri" role="dialog" aria-label="Invoices">
-          <div className="ri-head"><b>{q ? `${list.length} matching invoice${list.length === 1 ? '' : 's'}` : 'Recent invoices'}</b><small>Pick one to edit it here</small></div>
+          <div className="ri-head"><b>{q ? `${list.length} matching invoice${list.length === 1 ? '' : 's'}` : 'Recent invoices'}</b><small>{canEdit ? 'Pick one to edit it here' : 'Pick one to view it'}</small></div>
           {(state?.loading || state?.query !== q) ? <div className="ri-msg">Loading invoices…</div> : state?.error ? <div className="ri-msg bad">{state.error}</div> : !list.length ? <div className="ri-msg">{q ? `No invoice matches “${q}”` : 'No invoices yet.'}</div> : (
             <ul ref={listRef} className="ri-list" role="listbox" aria-label="Invoices">
               {list.map((r, i) => (
