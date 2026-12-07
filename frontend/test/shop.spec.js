@@ -770,3 +770,40 @@ test('POS invoice search is opt-in for staff and opens a read-only invoice', asy
     await staff.close();
   }
 });
+
+test('POS staff gets the configured wholesale price with compact warranty details', async ({ browser, request }, info) => {
+  const item = await call(request, 'product.save', {
+    name: 'ADATA Pendrive 64GB UR340 preview', sku: 'WHOLESALE-POS-PREVIEW', sale_price: 1250,
+    wholesale_price: 1080, has_warranty: true, warranty_type: 'invoice', warranty_days: 36500
+  });
+  await call(request, 'purchase.create', {
+    items: [{ product_id: item.id, qty: 5, cost: 850, supplier_warranty_expiry: '9999-12-31' }],
+    payments: [{ account_id: cash.id, amount: 4250 }]
+  });
+  await call(request, 'user.save', { name: 'Wholesale POS Staff', username: 'wholesale-pos-staff', password: 'wholesale-pos-password', role: 'sales', active: true });
+  const { token: staffToken } = await call(request, 'login', { username: 'wholesale-pos-staff', password: 'wholesale-pos-password' });
+  const boot = await (await request.post(endpoint, { data: { action: 'bootstrap', token: staffToken } })).json();
+  const product = boot.data.products.find((p) => p.id === item.id);
+  expect(product.wholesale_price).toBe(1080);
+  expect(product.cost_price).toBeUndefined();
+  const staff = await browser.newPage({ viewport: { width: 1366, height: 765 } });
+  try {
+    await staff.addInitScript(({ endpoint, token }) => {
+      localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint }));
+      localStorage.setItem('erp_token', token);
+    }, { endpoint, token: staffToken });
+    await staff.goto('/#/pos');
+    const search = staff.getByRole('combobox', { name: 'Search product' });
+    await search.fill(item.sku);
+    await search.press('Enter');
+    await expect(staff.getByLabel('Unit price')).toHaveValue('1250');
+    await staff.getByRole('tab', { name: 'Wholesale', exact: true }).click();
+    await expect(staff.getByLabel('Unit price')).toHaveValue('1080');
+    await expect(staff.locator('.wchip')).toHaveCSS('border-top-width', '0px');
+    await expect(staff.locator('.supw')).toHaveText('Supplier warranty: Lifetime');
+    await expect(staff.locator('.supw')).toHaveCSS('border-top-width', '0px');
+    await staff.screenshot({ path: info.outputPath('staff-pos-wholesale-warranty.png') });
+  } finally {
+    await staff.close();
+  }
+});

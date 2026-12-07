@@ -860,7 +860,7 @@ function audit_(user, action, detail) {
   try { insert_('AuditLog', { ts: now_(), user: user ? user.name : '', action: action, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }); } catch (e) {}
 }
 
-function stripCost_(obj, user) {
+function stripCost_(obj, user, showWholesale) {
   if (can_(user, 'cost')) return obj;
   // always work on copies — rows come from the shared per-request cache
   var strip = function (o) {
@@ -868,7 +868,7 @@ function stripCost_(obj, user) {
     if (Array.isArray(o)) return o.map(strip);
     var c = {};
     Object.keys(o).forEach(function (k) {
-      if (['cost', 'profit', 'cost_price', 'wholesale_price', 'inventory_cost', 'after_cost', 'valuation'].indexOf(k) >= 0) return;
+      if (['cost', 'profit', 'cost_price', 'inventory_cost', 'after_cost', 'valuation'].indexOf(k) >= 0 || (k === 'wholesale_price' && !showWholesale)) return;
       var v = o[k];
       if (k === 'replacement' && typeof v === 'string') {
         try { v = JSON.stringify(strip(JSON.parse(v))); } catch (e) { v = ''; }
@@ -1141,7 +1141,7 @@ function productsList_(user) {
     c.in_stock = !!has; c.stock = has; c.available = has; c.stock_hidden = true;
     delete c.stock_total; delete c.stock_here; delete c.reserved; delete c.purchase_valuation; delete c.inventory_cost;
   });
-  return stripCost_(list, user);
+  return stripCost_(list, user, can_(user, 'pos'));
 }
 /** Adding a stock product from the product form (it sends full_name_check): the full name needs group, category, brand, model and unit. */
 var PRODUCT_NEEDS = [['category_id', 'Product group'], ['subcategory_id', 'Category'], ['brand_id', 'Brand'], ['sku', 'SKU / model'], ['unit', 'Selling unit']];
