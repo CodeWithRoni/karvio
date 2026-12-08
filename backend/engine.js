@@ -5273,6 +5273,25 @@ function laterInventoryChange_(productId, refType, refId, serial) {
   });
 }
 
+function purchaseSerialKey_(productId, serial) {
+  return productId + '|' + String(serial).trim().toLowerCase();
+}
+
+function purchaseSerialCheck_(productId, serial) {
+  var existing = serialCaseMatch_(productId, serial);
+  if (existing && existing.status !== 'returned_supplier')
+    return { serial: serial, error: 'Serial already exists in Karvio for this product: ' + serial };
+  var other = serialOnOtherProduct_(productId, serial);
+  if (other) return { serial: serial, error: 'Serial ' + serial + ' already belongs to ' + other + '. A serial number can belong to only one product' };
+  return { serial: existing ? existing.serial : serial, error: '' };
+}
+
+function purchaseCheckSerials_(p) {
+  return splitSerials_(p.serials).map(function (serial) {
+    return purchaseSerialCheck_(p.product_id, serial);
+  });
+}
+
 function purchaseCreate_(p, user, keep) {
   keep = keep || {}; // an edit keeps the purchase number, entry user and time
   var pmap = indexBy_(all_('Products')), items = p.items || [];
@@ -5299,14 +5318,16 @@ function purchaseCreate_(p, user, keep) {
       if (qty % 1 !== 0) fail_('Quantity for ' + pr.name + ' must be a whole number');
       sers = splitSerials_(it.serials);
       if (sers.length !== qty) fail_('Enter exactly ' + qty + ' serial number(s) for ' + pr.name + ' (got ' + sers.length + ')');
+      sers = sers.map(function (serial) {
+        var checked = purchaseSerialCheck_(pr.id, serial);
+        if (checked.error) fail_(checked.error);
+        return checked.serial;
+      });
       sers.forEach(function (s) {
-        var k = pr.id + '|' + s;
-        var existing = serialCaseMatch_(pr.id, s), folded = k.toLowerCase();
-        if (existing && (existing.status !== 'returned_supplier' || existing.serial !== s)) fail_('Serial already exists: ' + s);
+        var folded = purchaseSerialKey_(pr.id, s);
         if (seen[folded]) fail_('Duplicate serial in list: ' + s);
         seen[folded] = 1;
-        var other = serialOnOtherProduct_(pr.id, s), anyKey = 'any|' + s.toLowerCase();
-        if (other) fail_('Serial ' + s + ' already belongs to ' + other + '. A serial number can belong to only one product');
+        var anyKey = 'any|' + s.toLowerCase();
         if (seen[anyKey] && seen[anyKey] !== pr.id) fail_('Serial ' + s + ' is entered for two different products in this purchase');
         seen[anyKey] = pr.id;
       });
@@ -9636,6 +9657,7 @@ var ROUTES = {
   'account.entry':    r_('accounts', accountEntry_, true),
   'account.ledger':   r_('accounts', accountLedger_),
 
+  'purchase.check_serials': r_('purchase', purchaseCheckSerials_),
   'purchase.create':  r_('purchase', purchaseCreate_, true),
   'purchase.detail':  r_('purchase', purchaseDetail_),
   'purchase.warranty': r_('purchase', purchaseWarranty_, true),

@@ -37,7 +37,7 @@ export default function POS() {
   const [cart, setCart] = useState(draft?.cart || []);
   const [customerId, setCustomerId] = useState(draft?.customerId || '');
   const [discount, setDiscount] = useState(draft?.discount || '');
-  const [pays, setPaysRaw] = useState(defaultPay());
+  const [paysRaw, setPaysRaw] = useState(() => defaultPay());
   // Walk-in (cash) sale: payment follows the bill total. Customer sale: starts at 0 so anything not collected becomes due.
   const [payTouched, setPayTouched] = useState(!!draft?.customerId);
   const setPays = (v) => { setPayTouched(true); setPaysRaw(v); };
@@ -166,16 +166,14 @@ export default function POS() {
   const total = round2(subtotal - disc);
   const advance = customer && customer.balance < 0 ? -customer.balance : 0;
   const credit = editing ? (customerId && customerId === editing.customer_id ? Math.min(editing.credit_used, total) : 0) : useCredit ? Math.min(advance, total) : 0;
+  // Compute automatic payment with the total so due and change use the same render.
+  const autoAmount = round2(total - credit);
+  const pays = payTouched || !paysRaw.length ? paysRaw : [{ ...paysRaw[0], amount: autoAmount > 0 ? autoAmount : '' }];
   const paid = round2(cleanPays(pays).reduce((a, p) => a + p.amount, 0) + credit);
   const due = round2(total - paid);
   const replacesCustomerInvoice = editing && customerId === editing.customer_id;
   const previousDue = Math.max(round2((Number(customer?.balance) || 0) - (replacesCustomerInvoice ? editing.due_now : 0)), 0);
   const change = paid > total ? round2(paid - total) : 0;
-
-  // Until the cashier edits the payment, it follows the bill total (one cash line).
-  useEffect(() => {
-    if (!payTouched) setPaysRaw((p) => (p.length ? [{ ...p[0], amount: total - credit > 0 ? round2(total - credit) : '' }] : p));
-  }, [total, credit, payTouched]);
 
   useEffect(() => {
     if (!customer || customer.balance <= 0.004 || !canPayPrevious) { setPayPrevious(false); setPreviousPays(defaultPay('')); }

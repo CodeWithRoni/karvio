@@ -19,9 +19,15 @@ const stock=p=>q('products.list').find(x=>x.id===p.id).stock;
 // B01: one supplier return permits one repurchase, never multiple live serials.
 let p=product('Serial',{has_warranty:true,warranty_type:'serial',warranty_days:365});let purchase=buy(p,1,{serials:'SN-ABC'});
 q('preturn.create',{purchase_id:purchase.purchase.id,items:[{purchase_item_id:purchase.items[0].id,qty:1,serials:'SN-ABC'}],refund:{account_id:cash}});
-buy(p,1,{serials:'SN-ABC'});
+assert.deepEqual(q('purchase.check_serials',{product_id:p.id,serials:['sn-abc']}),[{serial:'SN-ABC',error:''}]);
+const boughtAgain=buy(p,1,{serials:'sn-abc'});
+assert.equal(boughtAgain.items[0].serials,'SN-ABC');
 for(const serials of ['SN-ABC','sn-abc'])denied('purchase.create',{items:[{product_id:p.id,qty:1,cost:100,serials}],payments:[{account_id:cash,amount:100}]});
 assert.equal(stock(p),1);assert.equal(q('serials.list',{product_id:p.id,status:'in_stock'}).length,1);
+const cancelled = buy(p,1,{serials:'SN-CANCEL'});
+q('reverse',{type:'purchase',id:cancelled.purchase.id,password:'regression-owner-password',reason:'Cancelled serial receipt'});
+assert.equal(q('purchase.check_serials',{product_id:p.id,serials:['SN-CANCEL']})[0].error,'');
+buy(p,1,{serials:'SN-CANCEL'});
 // B02: reversing a spent receipt reopens the actual invoice; public view agrees.
 reset();let c=q('customer.save',{name:'Credit customer'});p=product('Service',{service:true,sale_price:500});
 let payment=q('customer.payment',{customer_id:c.id,account_id:cash,amount:500});

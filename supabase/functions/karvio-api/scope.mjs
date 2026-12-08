@@ -277,6 +277,7 @@ export const TABLE_HINTS = {
   'products.import': ['AuditLog', 'Brands', 'Categories', 'Products', 'Units'],
   'products.import.check': ['Brands', 'Categories', 'Products', 'Units'],
   'profit.report': ['CustomerLedger', 'Expenses', 'ItemEvents', 'SaleItems', 'Sales', 'SalesReturnItems', 'SalesReturns', 'SupplierLedger', 'WarrantyClaims'],
+  'purchase.check_serials': ['Products', 'SerialItems'],
   'purchase.edit': ['AccountTxns', 'Accounts', 'AuditLog', 'ItemEvents', 'Products', 'PurchaseItems', 'PurchaseReturnItems', 'PurchaseReturns', 'Purchases', 'Repairs', 'Sales', 'SerialItems', 'SupplierLedger', 'Suppliers', 'Units'],
   'purchases.list': ['PurchaseItems', 'PurchaseReturns', 'Purchases', 'SupplierLedger', 'Suppliers'],
   'quote.delete': ['AuditLog'],

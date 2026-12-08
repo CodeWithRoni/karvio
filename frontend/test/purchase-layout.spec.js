@@ -32,6 +32,10 @@ test('purchase item list scrolls under a fixed search and shows newest numbered 
       has_warranty: index === 11, warranty_type: index === 11 ? 'serial' : ''
     }));
   }
+  const priorPurchase = await q(request, 'purchase.create', {
+    supplier_id: supplier.id,
+    items: [{ product_id: products.at(-1).id, qty: 1, cost: 850, serials: ['HK-ALREADY-SAVED'] }]
+  });
   await page.setViewportSize({ width: 1520, height: 760 });
   await page.addInitScript(({ endpoint, token }) => {
     localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint }));
@@ -64,6 +68,20 @@ test('purchase item list scrolls under a fixed search and shows newest numbered 
   await expect(names.first()).toHaveText(products.at(-1).name);
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
   const serial = page.getByRole('textbox', { name: 'Add serial for ' + products.at(-1).name });
+  await serial.fill('hk-already-saved');
+  await serial.press('Enter');
+  await expect(page.getByText(/Serial already exists in Karvio for this product/)).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: 'Quantity of ' + products.at(-1).name })).toHaveValue('0');
+  await q(request, 'preturn.create', {
+    purchase_id: priorPurchase.purchase.id,
+    items: [{ purchase_item_id: priorPurchase.items[0].id, qty: 1, serials: ['HK-ALREADY-SAVED'] }],
+    refund: { mode: 'adjust' }
+  });
+  await serial.fill('hk-already-saved');
+  await serial.press('Enter');
+  const removeReturnedSerial = page.getByRole('button', { name: 'Remove serial HK-ALREADY-SAVED' });
+  await expect(removeReturnedSerial).toBeVisible();
+  await removeReturnedSerial.click();
   for (const code of ['HK-2026-001', 'HK-2026-002']) {
     await serial.fill(code);
     await serial.press('Enter');

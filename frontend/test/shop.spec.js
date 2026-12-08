@@ -831,3 +831,30 @@ test('POS staff gets the configured wholesale price with compact warranty detail
     await staff.close();
   }
 });
+
+test('POS auto-payment follows price changes without showing transient due or change', async ({ page }) => {
+  await page.goto('/#/pos');
+  const search = page.getByRole('combobox', { name: 'Search product' });
+  await search.fill(product.barcode);
+  await search.press('Enter');
+  const price = page.getByLabel('Unit price', { exact: true });
+  const cashAmount = page.locator('.pay-card').getByLabel('Amount', { exact: true });
+  await expect(cashAmount).toHaveValue('300');
+  await page.locator('.pay-card').evaluate((panel) => {
+    window.posPaymentFlashes = [];
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (/Short by|Change to return/.test(node.textContent)) window.posPaymentFlashes.push(node.textContent);
+      }
+    }).observe(panel, { childList: true, subtree: true });
+  });
+  for (const value of ['299', '300', '301']) {
+    await price.fill(value);
+    await expect(cashAmount).toHaveValue(value);
+  }
+  expect(await page.evaluate(() => window.posPaymentFlashes)).toEqual([]);
+  await cashAmount.fill('290');
+  await price.fill('302');
+  await expect(cashAmount).toHaveValue('290');
+  await expect(page.locator('.pay-card')).toContainText('Short by');
+});

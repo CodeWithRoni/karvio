@@ -167,6 +167,7 @@ function PurchaseEntry({ onDone, onClear, po }) {
   const saving = useRef(false);
   const supplierRef = useRef();
   const itemsScrollRef = useRef();
+  const pendingSerials = useRef(new Set());
   const pmap = Object.fromEntries(products.map((p) => [p.id, p]));
   const isSerial = (p) => !!p && !p.service && p.has_warranty && p.warranty_type === 'serial';
   const sup = suppliers.find((x) => x.id === supplier);
@@ -215,16 +216,31 @@ function PurchaseEntry({ onDone, onClear, po }) {
 
   // Serials: one per Enter (barcode scanners send Enter after each code). Pasting a list adds them all.
   const allSerials = new Set(lines.flatMap((l) => l.serials.map((x) => x.toLowerCase())));
-  const addSerials = (id, text) => {
+  const addSerials = async (id, text) => {
     const list = String(text).split(/[\n,;\t]+/).map((x) => x.trim()).filter(Boolean);
     if (!list.length) return true;
-    const fresh = [], seen = new Set(allSerials);
+    const fresh = [], seen = new Set([...allSerials, ...pendingSerials.current]);
     for (const x of list) {
       if (seen.has(x.toLowerCase())) { toast(`Serial ${x} is already in this purchase`, 'err'); continue; }
       seen.add(x.toLowerCase()); fresh.push(x);
     }
-    if (fresh.length) setLines((ls) => ls.map((l) => (l.product_id === id ? { ...l, serials: [...l.serials, ...fresh], qty: l.serials.length + fresh.length } : l)));
-    return fresh.length === list.length;
+    if (!fresh.length) return;
+    fresh.forEach((serial) => pendingSerials.current.add(serial.toLowerCase()));
+    try {
+      const checked = await api('purchase.check_serials', { product_id: id, serials: fresh });
+      const accepted = checked.filter((row) => !row.error).map((row) => row.serial);
+      const conflicts = checked.filter((row) => row.error);
+      if (conflicts.length) toast(conflicts.map((row) => row.error).join(' '), 'err');
+      if (accepted.length) setLines((ls) => ls.map((l) => {
+        if (l.product_id !== id) return l;
+        const serials = [...l.serials, ...accepted];
+        return { ...l, serials, qty: serials.length };
+      }));
+    } catch (error) {
+      toast('Could not check serial numbers. Please scan again. ' + error.message, 'err');
+    } finally {
+      fresh.forEach((serial) => pendingSerials.current.delete(serial.toLowerCase()));
+    }
   };
   // Phones ("IMEI (mobile)"): the IMEI box keeps { a: IMEI 1, b: IMEI 2 } per phone; IMEI 1 is the serial number.
   const setPhones = (id, phones) => upd(id, { phones, serials: phones.map((x) => x.a.trim()).filter(Boolean), qty: phones.length });
@@ -259,6 +275,7 @@ function PurchaseEntry({ onDone, onClear, po }) {
 
   const save = async () => {
     if (saving.current) return;
+    if (pendingSerials.current.size) return toast('Wait for the serial numbers to finish checking.', 'err');
     setTried(true);
     if (!supplier) { setNeedSupplier(true); supplierRef.current?.focus(); return toast('Select a supplier first', 'err'); }
     if (firstBad) {
@@ -406,7 +423,9 @@ function PurchaseEntry({ onDone, onClear, po }) {
                             if (e.key === 'Enter' || e.key === 'Tab') {
                               if (!e.currentTarget.value.trim()) return;
                               e.preventDefault();
-                              if (addSerials(l.product_id, e.currentTarget.value)) e.currentTarget.value = ''; else e.currentTarget.select();
+                              const serial = e.currentTarget.value;
+                              e.currentTarget.value = '';
+                              addSerials(l.product_id, serial);
                             } else if (e.key === 'Backspace' && !e.currentTarget.value && l.serials.length) dropSerial(l.product_id, l.serials[l.serials.length - 1]);
                           }}
                           onPaste={(e) => { const t = e.clipboardData.getData('text'); if (/[\n,;\t]/.test(t)) { e.preventDefault(); addSerials(l.product_id, t); } }} />
