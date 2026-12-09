@@ -322,7 +322,7 @@ function Setup({ d, setData }) {
     <div className="hr-setup">
       <div className="card">
         <div className="card-head"><h2>Rules</h2></div>
-        <div className="hr-setrow"><div><b>Weekly holiday</b><small>Not counted as a working day</small></div>
+        <div className="hr-setrow hr-weekly"><div><b>Weekly holiday</b><small>Not counted as a working day</small></div>
           <div className="hr-days">{WD.map((w, i) => <button type="button" key={w} className={f.off.includes(i) ? 'on' : ''} aria-pressed={f.off.includes(i)} title={WEEK[i]} onClick={() => setF({ ...f, off: f.off.includes(i) ? f.off.filter((x) => x !== i) : [...f.off, i].sort() })}>{w}</button>)}</div></div>
         {sw('cut_absent', 'Cut salary for absent days', 'Salary ÷ working days × absent days. Off: attendance is only a record.')}
         {sw('cut_half', 'Cut half a day for a half day', 'Works while the switch above is on.', !f.cut_absent)}
@@ -330,12 +330,12 @@ function Setup({ d, setData }) {
       </div>
       <div className="card">
         <div className="card-head"><h2>Staff</h2><span className="muted">The salary comes from <Link to="/expenses" className="link">Expenses → Monthly expenses</Link></span></div>
-        <table className="hr-list"><thead><tr><th>Name</th><th className="r">Monthly salary</th><th>Joined</th><th>Left</th></tr></thead>
+        <div className="hr-staff-scroll"><table className="hr-list"><thead><tr><th>Name</th><th className="r">Monthly salary</th><th>Joined</th><th>Left</th></tr></thead>
           <tbody>{d.rows.map((r) => (
             <tr key={r.id}><td><b>{r.name}</b><small className="muted">{ROLE[r.role] || r.role}</small></td>
               <td className="r">{r.line ? money(r.salary) : <Badge tone="warn">Not set</Badge>}</td>
               <td><DateInput value={f.staff[r.id]?.joined || ''} onChange={(e) => setF({ ...f, staff: { ...f.staff, [r.id]: { ...f.staff[r.id], joined: e.target.value } } })} /></td>
-              <td><DateInput value={f.staff[r.id]?.left || ''} onChange={(e) => setF({ ...f, staff: { ...f.staff, [r.id]: { ...f.staff[r.id], left: e.target.value } } })} /></td></tr>))}</tbody></table>
+              <td><DateInput value={f.staff[r.id]?.left || ''} onChange={(e) => setF({ ...f, staff: { ...f.staff, [r.id]: { ...f.staff[r.id], left: e.target.value } } })} /></td></tr>))}</tbody></table></div>
         <p className="field-hint">Days before joining or after leaving are left out of the salary, not counted as absent. Leave empty when not needed.</p>
       </div>
       <div className="hr-setup-foot"><Btn kind="primary" busy={busy} onClick={save}>Save</Btn></div>

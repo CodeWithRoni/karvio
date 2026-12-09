@@ -1,3 +1,4 @@
+import ReportSelect from '../components/ReportSelect';
 // Reports hub — Staff leaderboard: everyone who sold in the period, best staff highlighted; pick one person for
 // everything about their sales (invoices, profit, products, customers, payment methods, day by day).
 import { useEffect, useState } from 'react';
@@ -39,10 +40,10 @@ export function StaffReport({ picker }) {
       <div className="filters pr-filters">
         {picker}
         <Period value={period} onChange={setPeriod} />
-        {all && <Field label="Staff"><select value={staff} onChange={(e) => pick(e.target.value)} aria-label="Staff">
+        {all && <Field label="Staff"><ReportSelect value={staff} onChange={(e) => pick(e.target.value)} aria-label="Staff">
           <option value="">All staff — leaderboard</option>
           {[...names, ...(staff && !names.some((n) => n.id === staff) ? [{ id: staff, name: d?.staff || 'Selected' }] : [])].map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
-        </select></Field>}
+        </ReportSelect></Field>}
       </div>
       <ErrorBox error={rep.error} onRetry={rep.reload} />
       {board && b && <Board b={b} rows={r.rows} cost={cost} onPick={pick} />}

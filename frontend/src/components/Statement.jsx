@@ -23,7 +23,7 @@ export default function Statement({ s, shopName }) {
           <button onClick={() => printTable(title, xcols, flat)}>Print</button>
         </div>
       </div>
-      <table className="st-table">
+      <div className="st-scroll"><table className="st-table">
         <thead><tr><th />{cols.map((c) => <th key={c.key} className="r">{c.label}</th>)}</tr></thead>
         <tbody>
           {s.lines.map((l, i) => l.kind === 'section'
@@ -35,7 +35,7 @@ export default function Statement({ s, shopName }) {
               </tr>
             ))}
         </tbody>
-      </table>
+      </table></div>
       {m && <p className="muted st-note">Gross margin {m.current?.gross ?? 0}% · net margin {m.current?.net ?? 0}%{m.previous ? ` (previous: ${m.previous.gross}% · ${m.previous.net}%)` : ''}. Figures come from the same sales, returns, stock and expenses as the other reports.</p>}
       {s.note && <p className="muted st-note">{s.note}</p>}
     </section>

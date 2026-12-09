@@ -1,3 +1,5 @@
+import ReportSelect from '../components/ReportSelect';
+import { ReportDirectory, SalesOverview, StockOverview, useReportPreferences } from '../components/ReportHub';
 import { quantityTotal } from '../lib/quantityTotals';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -6,13 +8,14 @@ import { vatSettings } from '../lib/vat';
 import { monthStart, today, addDays, money, qty, fdate } from '../lib/format';
 import { api } from '../lib/api';
 import { PurchaseDetail } from './Purchases';
+import { SaleDetail } from './Sales';
 import { MoneyReport, AgingReport, IndividualReport } from './PartyReports';
 import { StaffReport } from './StaffReport';
 import { CommissionReport } from '../components/CommissionReport';
 import { OnlineOrdersReport, CourierReport } from '../components/OrderReports';
 import DataTable from '../components/DataTable';
 import Statement from '../components/Statement';
-import { useApi, PageHead, Field, Select, DateRange, ErrorBox, Tabs, Badge, Modal, Btn } from '../components/ui';
+import { useApi, PageHead, Field, DateRange, ErrorBox, Tabs, Badge, Modal, Btn } from '../components/ui';
 
 const REPORTS = [
   ['sales', 'Sales'], ['service_sales', 'Service'], ['purchases', 'Purchases'], ['sales_returns', 'Sales returns'], ['purchase_returns', 'Purchase returns'],
@@ -42,9 +45,14 @@ export default function Reports() {
   const PARTY = Object.fromEntries(partyList);
   const list = canStatements ? [...REPORTS, ...partyList, ['slow_stock', 'Slow-moving stock'], ['supplier_prices', 'Supplier prices'], ['supplier_rebates', 'Supplier rebates'], ['below_cost', 'Sales below cost'], ...Object.entries(STATEMENTS).map(([k, v]) => [k, v[1]])] : [...REPORTS, ...partyList];
   const start = params.get('type');
+  const [directory, setDirectory] = useState(!start);
+  const [preferences, setPreferences] = useReportPreferences();
+  const favorites = preferences.favorites || [];
+  const [dueOnly, setDueOnly] = useState(false);
   const [type, setType] = useState(list.some(([key]) => key === start) ? start : 'sales');
   const [lots, setLots] = useState(null);
   const [purchase, setPurchase] = useState(null);
+  const [saleId, setSaleId] = useState(null);
   const toast = useStore((x) => x.toast);
   const canSetWarranty = useStore((x) => x.can)('purchase');
   const [slowDays, setSlowDays] = useState(60);
@@ -71,11 +79,44 @@ export default function Reports() {
   const partyType = !!PARTY[type];
   const rep = useApi(statement ? statement[0] : 'reports', statement ? (sheet ? {} : { from: range.from, to: range.to }) : slow ? { type, days: slowDays } : payload, [], { skip: partyType });
   const r = rep.data;
-  const picker = <Field label="Report"><select value={type} onChange={(e) => { setType(e.target.value); setParty(''); }}>{list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>;
+  const openInvoice = type === 'sales' && g === 'invoice' && can('pos') && !rep.loading && !rep.error;
+  let openReportRow;
+  if (openInvoice) {
+    openReportRow = (row) => { if (row.id) setSaleId(row.id); };
+  } else if (stock && canSetWarranty) {
+    openReportRow = (row) => {
+      if (row.unset_lots?.length === 1) setPurchase(row.unset_lots[0].purchase_id);
+      else if (row.unset_lots?.length) setLots(row);
+      else toast(row.warranty_unknown > 0 ? 'This stock has no purchase record, so there is no purchase to put the date on.' : 'Supplier warranty is already set for this stock.', 'ok');
+    };
+  }
+  const openReport = (next) => {
+    setType(next); setParty(''); setDueOnly(false); setDirectory(false);
+  };
+  const toggleFavorite = (id) => setPreferences({ ...preferences, favorites: favorites.includes(id) ? favorites.filter((x) => x !== id) : [...favorites, id] });
+  const canSaveView = ['sales', 'service_sales', 'stock_summary'].includes(type);
+  const saved = preferences.views?.[type];
+  const saveView = () => {
+    setPreferences({ ...preferences, views: { ...preferences.views, [type]: { group, range, preset, status, party, sf, serialView, vatOnly } } });
+    toast('View saved on this device', 'ok');
+  };
+  const restoreView = () => {
+    setGroup(saved.group); setRange(saved.range); setPreset(saved.preset); setStatus(saved.status);
+    setParty(saved.party); setSf(saved.sf); setSerialView(saved.serialView); setVatOnly(saved.vatOnly); setDueOnly(false);
+  };
+  const header = <>
+    <PageHead title="Reports hub" sub="Search reports, pin favorites and export the results.">
+      <Btn aria-expanded={directory} onClick={() => setDirectory((open) => !open)}>{directory ? 'Hide reports list' : 'Browse reports'}</Btn>
+      {canSaveView && <Btn onClick={saveView}>Save view</Btn>}
+      {canSaveView && saved && <Btn onClick={restoreView}>Restore saved view</Btn>}
+    </PageHead>
+    {directory && <ReportDirectory reports={list} favorites={favorites} onFavorite={toggleFavorite} onOpen={openReport} />}
+  </>;
+  const picker = <Field label="Report"><ReportSelect value={type} onChange={(e) => openReport(e.target.value)}>{list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</ReportSelect></Field>;
   if (partyType) {
     return (
       <>
-        <PageHead title="Reports hub" sub="Pick a report and a period. Every report exports to Excel, PDF or the printer." />
+        {header}
         {type === 'due_collections' && <MoneyReport key="c" kind="customer" picker={picker} />}
         {type === 'supplier_payments' && <MoneyReport key="s" kind="supplier" picker={picker} />}
         {type === 'aging' && <AgingReport picker={picker} />}
@@ -90,42 +131,49 @@ export default function Reports() {
 
   return (
     <>
-      <PageHead title="Reports hub" sub="Pick a report and a period. Every report exports to Excel, PDF or the printer." />
+      {header}
       <div className="filters">
         {picker}
-        {groups && !statement && <Field label="View"><select value={g} onChange={(e) => setGroup(e.target.value)}>{groups.map((x) => <option key={x} value={x}>{GLABEL[x] || ({product:'By product',group:'By product group',category:'By category',lots:'Purchase lots & warranty'})[x]}</option>)}</select></Field>}
+        {groups && !statement && <Field label="View"><ReportSelect value={g} onChange={(e) => { setGroup(e.target.value); setDueOnly(false); }}>{groups.map((x) => <option key={x} value={x}>{GLABEL[x] || ({product:'By product',group:'By product group',category:'By category',lots:'Purchase lots & warranty'})[x]}</option>)}</ReportSelect></Field>}
         {slow && <div className="field"><span className="field-label">Not sold in the last</span><Tabs tabs={[30, 60, 90, 180, 365].map((n) => [n, `${n} days`])} value={slowDays} onChange={setSlowDays} /></div>}
         {!stock && !sheet && !slow && <Field label="Period"><Tabs tabs={PRESETS.map(([v, l]) => [v, l])} value={preset} onChange={(v) => { setPreset(v); setRange(PRESETS.find((p) => p[0] === v)[2]()); }} /></Field>}
         {!stock && !sheet && !slow && <Field label="Custom range"><DateRange {...range} onChange={(x) => { setPreset(''); setRange(x); }} /></Field>}
         {stock && <>
-          {serialViewAvailable && <Field label="Serial numbers"><select value={showSerials ? 'with' : 'without'} onChange={(e) => setSerialView(e.target.value)}>
+          {serialViewAvailable && <Field label="Serial numbers"><ReportSelect value={showSerials ? 'with' : 'without'} onChange={(e) => setSerialView(e.target.value)}>
             <option value="without">Without serials</option>
             <option value="with">With serials</option>
-          </select></Field>}
-          <Field label="Stock filter"><select value={sf.stock_filter} onChange={e=>setSf({...sf,stock_filter:e.target.value})}>{[['all','All stock products'],['in','In stock'],['out','Out of stock'],['age3','Stock over 3 months'],['age6','Stock over 6 months'],['age12','Stock over 1 year'],['idle3','No net sales for 3 months'],['idle6','No net sales for 6 months'],['idle12','No net sales for 1 year'],['expiring','Supplier warranty: next 30 days'],['expired','Supplier warranty expired'],['warranty_unknown','Supplier warranty not set'],['age_unknown','Stock age unknown'],['reserved','Reserved for repair']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
-          <Field label="Product group"><Select value={sf.group_id} options={categories.filter(x=>!x.parent_id)} placeholder="All product groups" onChange={v=>setSf({...sf,group_id:v,category_id:'',product_id:''})}/></Field>
-          <Field label="Category"><Select value={sf.category_id} options={categories.filter(x=>x.parent_id && (!sf.group_id || x.parent_id===sf.group_id))} placeholder="All categories" onChange={v=>setSf({...sf,category_id:v,product_id:''})}/></Field>
-          <Field label="Brand"><Select value={sf.brand_id} options={brands} placeholder="All brands" onChange={v=>setSf({...sf,brand_id:v,product_id:''})}/></Field>
-          <Field label="Product"><Select value={sf.product_id} options={products.filter(x=>!x.service && (!sf.group_id || x.category_id===sf.group_id) && (!sf.category_id || x.subcategory_id===sf.category_id) && (!sf.brand_id || x.brand_id===sf.brand_id))} placeholder="All products" onChange={v=>setSf({...sf,product_id:v})}/></Field>
+          </ReportSelect></Field>}
+          <Field label="Stock filter"><ReportSelect value={sf.stock_filter} onChange={e=>setSf({...sf,stock_filter:e.target.value})}>{[['all','All stock products'],['in','In stock'],['out','Out of stock'],['age3','Stock over 3 months'],['age6','Stock over 6 months'],['age12','Stock over 1 year'],['idle3','No net sales for 3 months'],['idle6','No net sales for 6 months'],['idle12','No net sales for 1 year'],['expiring','Supplier warranty: next 30 days'],['expired','Supplier warranty expired'],['warranty_unknown','Supplier warranty not set'],['age_unknown','Stock age unknown'],['reserved','Reserved for repair']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</ReportSelect></Field>
+          <Field label="Product group"><ReportSelect value={sf.group_id} options={categories.filter(x=>!x.parent_id)} placeholder="All product groups" onChange={v=>setSf({...sf,group_id:v,category_id:'',product_id:''})}/></Field>
+          <Field label="Category"><ReportSelect value={sf.category_id} options={categories.filter(x=>x.parent_id && (!sf.group_id || x.parent_id===sf.group_id))} placeholder="All categories" onChange={v=>setSf({...sf,category_id:v,product_id:''})}/></Field>
+          <Field label="Brand"><ReportSelect value={sf.brand_id} options={brands} placeholder="All brands" onChange={v=>setSf({...sf,brand_id:v,product_id:''})}/></Field>
+          <Field label="Product"><ReportSelect value={sf.product_id} options={products.filter(x=>!x.service && (!sf.group_id || x.category_id===sf.group_id) && (!sf.category_id || x.subcategory_id===sf.category_id) && (!sf.brand_id || x.brand_id===sf.brand_id))} placeholder="All products" onChange={v=>setSf({...sf,product_id:v})}/></Field>
           <label className="check"><input type="checkbox" checked={sf.include_inactive} onChange={e=>setSf({...sf,include_inactive:e.target.checked})}/> Include inactive</label>
         </>}
         {type === 'supplier_prices' && <>
-          <Field label="Product group"><Select value={sf.group_id} options={categories.filter((x) => !x.parent_id)} placeholder="All product groups" onChange={(v) => setSf({ ...sf, group_id: v, product_id: '' })} /></Field>
-          <Field label="Brand"><Select value={sf.brand_id} options={brands} placeholder="All brands" onChange={(v) => setSf({ ...sf, brand_id: v, product_id: '' })} /></Field>
-          <Field label="Product"><Select value={sf.product_id} options={products.filter((x) => !x.service && (!sf.group_id || x.category_id === sf.group_id) && (!sf.brand_id || x.brand_id === sf.brand_id))} placeholder="All products" onChange={(v) => setSf({ ...sf, product_id: v })} /></Field>
+          <Field label="Product group"><ReportSelect value={sf.group_id} options={categories.filter((x) => !x.parent_id)} placeholder="All product groups" onChange={(v) => setSf({ ...sf, group_id: v, product_id: '' })} /></Field>
+          <Field label="Brand"><ReportSelect value={sf.brand_id} options={brands} placeholder="All brands" onChange={(v) => setSf({ ...sf, brand_id: v, product_id: '' })} /></Field>
+          <Field label="Product"><ReportSelect value={sf.product_id} options={products.filter((x) => !x.service && (!sf.group_id || x.category_id === sf.group_id) && (!sf.brand_id || x.brand_id === sf.brand_id))} placeholder="All products" onChange={(v) => setSf({ ...sf, product_id: v })} /></Field>
         </>}
-        {type === 'sales' && <Field label="Customer"><Select value={party} onChange={setParty} options={customers} placeholder="All customers" /></Field>}
+        {type === 'sales' && <Field label="Customer"><ReportSelect value={party} onChange={setParty} options={customers} placeholder="All customers" /></Field>}
         {type === 'sales' && vatPick && <label className="check"><input type="checkbox" checked={vatOnly} onChange={(e) => setVatOnly(e.target.checked)} /> {vatPick.label} invoices only</label>}
-        {type === 'purchases' && <Field label="Supplier"><Select value={party} onChange={setParty} options={suppliers} placeholder="All suppliers" /></Field>}
-        {type === 'payment_methods' && <Field label="Account"><Select value={party} onChange={setParty} options={accounts} placeholder="All accounts" /></Field>}
+        {type === 'purchases' && <Field label="Supplier"><ReportSelect value={party} onChange={setParty} options={suppliers} placeholder="All suppliers" /></Field>}
+        {type === 'payment_methods' && <Field label="Account"><ReportSelect value={party} onChange={setParty} options={accounts} placeholder="All accounts" /></Field>}
         {['sales', 'purchases', 'sales_returns', 'purchase_returns', 'expenses'].includes(type) && (
-          <Field label="Status"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="active">Active only</option><option value="cancelled">Cancelled only</option><option value="all">All</option></select></Field>
+          <Field label="Status"><ReportSelect value={status} onChange={(e) => setStatus(e.target.value)}><option value="active">Active only</option><option value="cancelled">Cancelled only</option><option value="all">All</option></ReportSelect></Field>
         )}
-        {type === 'warranty' && <Field label="Claim status"><select value={wst} onChange={(e) => setWst(e.target.value)}>
+        {type === 'warranty' && <Field label="Claim status"><ReportSelect value={wst} onChange={(e) => setWst(e.target.value)}>
           <option value="all">All</option><option value="open">Open (not delivered)</option>{['Pending', 'Sent to Vendor', 'Repaired', 'Replaced', 'Delivered', 'Rejected'].map((s) => <option key={s}>{s}</option>)}
-        </select></Field>}
+        </ReportSelect></Field>}
       </div>
       <ErrorBox error={rep.error} onRetry={rep.reload} />
+      {type === 'sales' && r?.totals && <div hidden={rep.loading || !!rep.error}>
+        <SalesOverview report={r} payload={payload} canCost={canStatements} invoiceView={g === 'invoice'} dueOnly={dueOnly}
+          onDue={() => setDueOnly((x) => !x)} onService={() => openReport('service_sales')} refresh={rep.reload} />
+      </div>}
+      {stock && r?.quantities && !rep.loading && !rep.error && <StockOverview report={r} canCost={canStatements}
+        onStockFilter={() => { setGroup('product'); setSf({ ...sf, stock_filter: 'idle3' }); }}
+        onWarranty={() => { setGroup('lots'); setSerialView('with'); setSf({ ...sf, stock_filter: 'expiring' }); }} />}
       {stock && r?.quantities && <div className="stock-report-summary">{r.quantities.map(x=><div className="card" key={x.unit}><b>{x.unit}</b><span>{r.quantity_scope==='lots'?'Filtered lot quantity':'Stock'} {qty(x.stock)}{r.quantity_scope!=='lots' && <> · Available {qty(x.available)} · Reserved {qty(x.reserved)}</>}</span><span>Over 3 / 6 / 12 months: {qty(x.age3)} / {qty(x.age6)} / {qty(x.age12)}</span><span>Warranty ending {qty(x.expiring)} · Expired {qty(x.expired)} · Not set {qty(x.warranty_unknown)}</span></div>)}</div>}
       {stock && r?.note && <p className="muted summary-note">{r.note}</p>}
       {stock && <p className="muted summary-note">Scroll the table sideways for all age, warranty and value columns. Quantities are shown separately by unit; age groups overlap.</p>}
@@ -179,11 +227,12 @@ export default function Reports() {
       )}
       {statement ? (r?.lines ? <Statement s={r} shopName={settings.shop_name || 'Karvio'} /> : rep.loading ? <div className="card"><span className="sr-only">Loading…</span><div className="loading-lines"><span className="bone" style={{ height: 14, width: '40%' }} /><span className="bone" style={{ height: 12 }} /><span className="bone" style={{ height: 12, width: '80%' }} /></div></div> : null) : <>
       {r && <h2 style={{ marginBottom: 10 }}>{r.title}</h2>}
-      <div className={stock ? 'stock-summary-report' : ''}><DataTable title={r?.title || 'Report'} loading={rep.loading} rows={r?.rows || []} onRowClick={stock && canSetWarranty ? (row) => (row.unset_lots?.length === 1 ? setPurchase(row.unset_lots[0].purchase_id) : row.unset_lots?.length ? setLots(row) : toast(row.warranty_unknown > 0 ? 'This stock has no purchase record, so there is no purchase to put the date on.' : 'Supplier warranty is already set for this stock.', 'ok')) : undefined} totals={stock ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
+      <div className={stock ? 'stock-summary-report' : ''}><DataTable title={r?.title || 'Report'} loading={rep.loading} rows={type === 'sales' && g === 'invoice' && dueOnly ? (r?.rows || []).filter((row) => row.due_now > 0) : r?.rows || []} onRowClick={openReportRow} totals={stock || (type === 'sales' && g === 'invoice' && dueOnly) ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
         rowClass={(row) => (row.status === 'cancelled' ? 'dim' : row.cheapest ? 'best' : '')}
         columns={(r?.columns || []).filter((c) => !stock || showSerials || !['serial', 'serial_numbers'].includes(c.key)).map((c) => ({ ...c, ...((type === 'product_sales' && c.key === 'qty') || (type === 'service_sales' && ['qty', 'returned_qty'].includes(c.key)) ? { total: rows => quantityTotal(rows, c.key) } : type==='daily_summary' && c.key==='items' ? {total:rows=>quantityTotal(rows,'item_quantities')} : {}), ...(stock && c.type==='money' && c.sum ? {total:rows=>Math.round(rows.reduce((n,row)=>n+(Number(row[c.key]) || 0),0)*100)/100} : {}), className: c.key === 'serial_numbers' ? 'stock-serial-numbers' : c.key === 'items' || c.key === 'items_text' || c.key === 'issue' ? 'clip' : '' }))} /></div>
       {stock && canSetWarranty && sf.stock_filter === 'warranty_unknown' && <p className="muted">Click a product to open its purchase and set the supplier warranty date.</p>}
       {lots && !purchase && <WarrantyLots row={lots} onClose={() => setLots(null)} onOpen={setPurchase} />}
+      {saleId && <SaleDetail id={saleId} onClose={() => setSaleId(null)} onChanged={rep.reload} />}
       {purchase && <PurchaseDetail id={purchase} onClose={() => { setPurchase(null); setLots(null); }} onChanged={rep.reload} />}
       {r?.totals && type === 'sales' && g === 'invoice' && status === 'all' && <p className="muted">Totals count active invoices only; cancelled ones are shown struck through.</p>}
       </>}

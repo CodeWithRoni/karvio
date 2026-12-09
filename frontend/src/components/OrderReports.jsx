@@ -1,3 +1,4 @@
+import ReportSelect from './ReportSelect';
 // Reports hub → Online orders and Courier report. One request (report.orders) brings every order and courier booking
 // with the date of each step; the advanced filters, cards, charts and tabs all work on it in the browser.
 import { useMemo, useState } from 'react';
@@ -88,11 +89,11 @@ function ProductPick({ value, onChange }) {
   const { products, categories } = useStore();
   const groups = categories.filter((c) => !c.parent_id).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Product or group">
+    <ReportSelect value={value} onChange={(e) => onChange(e.target.value)} aria-label="Product or group">
       <option value="">All products</option>
       <optgroup label="Product group">{groups.map((g) => <option key={g.id} value={`g:${g.id}`}>{g.name}</option>)}</optgroup>
       <optgroup label="Product">{products.filter((p) => !p.service).sort((a, b) => String(a.name).localeCompare(String(b.name))).map((p) => <option key={p.id} value={`p:${p.id}`}>{p.name}</option>)}</optgroup>
-    </select>
+    </ReportSelect>
   );
 }
 const hasProduct = (r, v) => !v || (r.items || []).some((i) => (v.startsWith('g:') ? i.group_id === v.slice(2) : i.product_id === v.slice(2)));
@@ -181,12 +182,12 @@ export function OnlineOrdersReport({ picker }) {
     <>
       <div className="filters pr-filters">{picker}<Period value={period} onChange={setPeriod} /></div>
       <AdvPanel count={countOn(f, ORDER_DEF)} onClear={() => setF(ORDER_DEF)}>
-        <Field label="Date by"><select value={f.by} onChange={set('by')}>{ORDER_DATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-        <Field label="Source"><select value={f.source} onChange={set('source')}><option value="">All sources</option>{(d?.sources || []).map((s) => <option key={s}>{s}</option>)}</select></Field>
-        <Field label="Courier"><select value={f.courier} onChange={set('courier')}><option value="">All couriers</option>{(d?.couriers || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="none">Not booked yet</option></select></Field>
-        <Field label="Taken by (staff)"><select value={f.staff} onChange={set('staff')}><option value="">All staff</option>{(d?.staff || []).map((s) => <option key={s}>{s}</option>)}</select></Field>
+        <Field label="Date by"><ReportSelect value={f.by} onChange={set('by')}>{ORDER_DATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</ReportSelect></Field>
+        <Field label="Source"><ReportSelect value={f.source} onChange={set('source')}><option value="">All sources</option>{(d?.sources || []).map((s) => <option key={s}>{s}</option>)}</ReportSelect></Field>
+        <Field label="Courier"><ReportSelect value={f.courier} onChange={set('courier')}><option value="">All couriers</option>{(d?.couriers || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="none">Not booked yet</option></ReportSelect></Field>
+        <Field label="Taken by (staff)"><ReportSelect value={f.staff} onChange={set('staff')}><option value="">All staff</option>{(d?.staff || []).map((s) => <option key={s}>{s}</option>)}</ReportSelect></Field>
         <Field label="Status" className="or-wide"><Chips label="Status" options={Object.entries(STATUS).map(([k, [l]]) => [k, l])} value={f.statuses} onChange={set('statuses')} /></Field>
-        <Field label="Payment"><select value={f.payment} onChange={set('payment')}><option value="">Any</option><option value="advance">Advance taken</option><option value="full_cod">No advance (full COD)</option><option value="with_courier">COD still with courier</option><option value="settled">COD received</option></select></Field>
+        <Field label="Payment"><ReportSelect value={f.payment} onChange={set('payment')}><option value="">Any</option><option value="advance">Advance taken</option><option value="full_cod">No advance (full COD)</option><option value="with_courier">COD still with courier</option><option value="settled">COD received</option></ReportSelect></Field>
         <Field label="Area / district"><input value={f.area} onChange={set('area')} placeholder="e.g. Mirpur, Chattogram" /></Field>
         <Field label="Customer"><input value={f.customer} onChange={set('customer')} placeholder="Name or phone" /></Field>
         <Field label="Product / group"><ProductPick value={f.product} onChange={set('product')} /></Field>
@@ -302,15 +303,15 @@ export function CourierReport({ picker }) {
     <>
       <div className="filters pr-filters">{picker}<Period value={period} onChange={setPeriod} /></div>
       <AdvPanel count={countOn(f, COURIER_DEF)} onClear={() => setF(COURIER_DEF)}>
-        <Field label="Date by"><select value={f.by} onChange={set('by')}>{COURIER_DATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Date by"><ReportSelect value={f.by} onChange={set('by')}>{COURIER_DATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</ReportSelect></Field>
         <Field label="Courier" className="or-wide"><Chips label="Courier" options={(d?.couriers || []).map((c) => [c.id, c.id === 'other' ? 'Other / manual' : c.name])} value={f.couriers} onChange={set('couriers')} /></Field>
-        <Field label="Booking"><select value={f.booking} onChange={set('booking')}><option value="">Online orders + manual</option><option value="online">Online orders only</option><option value="manual">Manual bookings only</option></select></Field>
+        <Field label="Booking"><ReportSelect value={f.booking} onChange={set('booking')}><option value="">Online orders + manual</option><option value="online">Online orders only</option><option value="manual">Manual bookings only</option></ReportSelect></Field>
         <Field label="Status" className="or-wide"><Chips label="Status" options={Object.entries(PSTATUS).map(([k, [l]]) => [k, l])} value={f.statuses} onChange={set('statuses')} /></Field>
-        <Field label="COD money"><select value={f.cod} onChange={set('cod')}><option value="">Any</option><option value="with">Still with courier</option><option value="received">Received in full</option><option value="partly">Partly received</option><option value="none">No COD</option></select></Field>
-        <Field label="Booked by"><select value={f.staff} onChange={set('staff')}><option value="">Anyone</option>{(d?.staff || []).map((s) => <option key={s}>{s}</option>)}</select></Field>
-        <Field label="Charge paid"><select value={f.charge} onChange={set('charge')}><option value="">Any</option><option value="cod">Taken from the COD</option><option value="shop">Paid by the shop</option><option value="unpaid">Not paid yet</option></select></Field>
+        <Field label="COD money"><ReportSelect value={f.cod} onChange={set('cod')}><option value="">Any</option><option value="with">Still with courier</option><option value="received">Received in full</option><option value="partly">Partly received</option><option value="none">No COD</option></ReportSelect></Field>
+        <Field label="Booked by"><ReportSelect value={f.staff} onChange={set('staff')}><option value="">Anyone</option>{(d?.staff || []).map((s) => <option key={s}>{s}</option>)}</ReportSelect></Field>
+        <Field label="Charge paid"><ReportSelect value={f.charge} onChange={set('charge')}><option value="">Any</option><option value="cod">Taken from the COD</option><option value="shop">Paid by the shop</option><option value="unpaid">Not paid yet</option></ReportSelect></Field>
         <Field label="Area / district"><input value={f.area} onChange={set('area')} placeholder="e.g. Dhaka, Sylhet" /></Field>
-        <Field label="Late parcels"><select value={f.late} onChange={set('late')}><option value="">Any</option><option value="d3">Not delivered after 3 days</option><option value="d5">Not delivered after 5 days</option><option value="s7">Delivered, money not in after 7 days</option></select></Field>
+        <Field label="Late parcels"><ReportSelect value={f.late} onChange={set('late')}><option value="">Any</option><option value="d3">Not delivered after 3 days</option><option value="d5">Not delivered after 5 days</option><option value="s7">Delivered, money not in after 7 days</option></ReportSelect></Field>
         <Field label="COD amount"><div className="or-range"><input type="number" min="0" value={f.min} onChange={set('min')} placeholder="Min" aria-label="Minimum COD" /><span>–</span><input type="number" min="0" value={f.max} onChange={set('max')} placeholder="Max" aria-label="Maximum COD" /></div></Field>
         <Field label="Tracking / order / customer" className="or-wide"><input value={f.q} onChange={set('q')} placeholder="Tracking, OO-, MC-, name or phone" /></Field>
       </AdvPanel>

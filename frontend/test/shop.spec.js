@@ -858,3 +858,19 @@ test('POS auto-payment follows price changes without showing transient due or ch
   await expect(cashAmount).toHaveValue('290');
   await expect(page.locator('.pay-card')).toContainText('Short by');
 });
+
+test('POS invoice and product search resize without crushing the product search', async ({ page }) => {
+  await page.goto('/#/pos');
+  const invoice = page.getByRole('combobox', { name: 'Search invoice', exact: true });
+  const productSearch = page.getByRole('combobox', { name: 'Search product', exact: true });
+  await expect(invoice).toBeVisible();
+  for (const width of [1920, 1366, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const invoiceBox = await invoice.boundingBox();
+    const productBox = await productSearch.boundingBox();
+    expect(productBox.width).toBeGreaterThanOrEqual(240);
+    expect(productBox.width).toBeGreaterThanOrEqual(invoiceBox.width - 1);
+    expect(productBox.height).toBeCloseTo(invoiceBox.height, 0);
+    expect(productBox.x + productBox.width).toBeLessThanOrEqual(width);
+  }
+});

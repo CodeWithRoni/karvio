@@ -61,7 +61,7 @@ export default function BranchStock() {
           </button>
           <div className="card bs-card all"><span>All branches</span><b className="num">{unitTotal('total')}</b><small>{d.cost ? `${money(d.totals.value)} at cost` : 'in the shop'}</small></div>
         </div>
-        <div className="filters">
+        <div className="filters catalog-filters">
           <Field label="Product group"><select value={f.group} onChange={(e) => setF({ ...f, group: e.target.value })}><option value="">All groups</option>{opts('group').map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Category"><select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">All categories</option>{opts('category').map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Brand"><select value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })}><option value="">All brands</option>{opts('brand').map((x) => <option key={x}>{x}</option>)}</select></Field>

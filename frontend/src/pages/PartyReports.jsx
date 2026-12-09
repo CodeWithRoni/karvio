@@ -1,3 +1,4 @@
+import ReportSelect from '../components/ReportSelect';
 // Reports hub — party reports: Due collection, Supplier payments, Aging and the Individual report.
 // Each has its own filters; the "Report" picker of the hub is passed in so it stays first in the filter row.
 import { useEffect, useMemo, useState } from 'react';
@@ -7,7 +8,7 @@ import { monthStart, today, addDays, money, fdate } from '../lib/format';
 import DataTable from '../components/DataTable';
 import DocViewer from '../components/DocViewer';
 import { PartyCardBody, loadPartyCard } from '../components/PartyCard';
-import { useApi, Field, Select, DateRange, ErrorBox, Tabs, Empty } from '../components/ui';
+import { useApi, Field, DateRange, ErrorBox, Tabs, Empty } from '../components/ui';
 import { salesDetails } from '../lib/salesDetails';
 import { purchaseDetails } from '../lib/purchaseDetails';
 import { excelSales, pdfSales, printSales, printSalesReturns, pdfSalesReturns } from '../lib/salesDocs';
@@ -59,15 +60,15 @@ export function MoneyReport({ kind, picker }) {
     <>
       <div className="filters pr-filters">
         {picker}
-        <Field label="View"><select value={f.group} onChange={(e) => set({ group: e.target.value })}>{MONEY_VIEWS(cust).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+        <Field label="View"><ReportSelect value={f.group} onChange={(e) => set({ group: e.target.value })}>{MONEY_VIEWS(cust).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</ReportSelect></Field>
         <Period value={period} onChange={setPeriod} />
-        <Field label={cust ? 'Customer' : 'Supplier'}><Select value={f.party_id} onChange={(v) => set({ party_id: v })} options={cust ? customers : suppliers} placeholder={cust ? 'All customers' : 'All suppliers'} /></Field>
-        <Field label="Account"><Select value={f.account_id} onChange={(v) => set({ account_id: v })} options={accounts} placeholder="All accounts" /></Field>
-        <Field label={cust ? 'Collected by' : 'Paid by'}><select value={f.staff} onChange={(e) => set({ staff: e.target.value })}><option value="">All staff</option>{[...new Set([...staffList, f.staff].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></Field>
-        <Field label="Type"><select value={f.direction} onChange={(e) => set({ direction: e.target.value })}>
+        <Field label={cust ? 'Customer' : 'Supplier'}><ReportSelect value={f.party_id} onChange={(v) => set({ party_id: v })} options={cust ? customers : suppliers} placeholder={cust ? 'All customers' : 'All suppliers'} /></Field>
+        <Field label="Account"><ReportSelect value={f.account_id} onChange={(v) => set({ account_id: v })} options={accounts} placeholder="All accounts" /></Field>
+        <Field label={cust ? 'Collected by' : 'Paid by'}><ReportSelect value={f.staff} onChange={(e) => set({ staff: e.target.value })}><option value="">All staff</option>{[...new Set([...staffList, f.staff].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</ReportSelect></Field>
+        <Field label="Type"><ReportSelect value={f.direction} onChange={(e) => set({ direction: e.target.value })}>
           <option value="main">{cust ? 'Collections' : 'Payments'}</option><option value="refund">{cust ? 'Advance refunds' : 'Refunds received'}</option><option value="all">Both</option>
-        </select></Field>
-        <Field label="Source"><select value={f.source} onChange={(e) => set({ source: e.target.value })}>{sources.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+        </ReportSelect></Field>
+        <Field label="Source"><ReportSelect value={f.source} onChange={(e) => set({ source: e.target.value })}>{sources.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</ReportSelect></Field>
       </div>
       <ErrorBox error={rep.error} onRetry={rep.reload} />
       {k && <Kpis items={[
@@ -103,8 +104,8 @@ export function AgingReport({ picker }) {
       <div className="filters pr-filters">
         {picker}
         {can('customers') && can('suppliers') && <Field label="Dues of"><Tabs tabs={[['customer', 'Customers'], ['supplier', 'Suppliers']]} value={party} onChange={(v) => { setParty(v); set({ party_id: '' }); }} /></Field>}
-        <Field label="View"><select value={f.group} onChange={(e) => set({ group: e.target.value })}><option value="invoice">Invoice-wise</option><option value="party">{cust ? 'By customer' : 'By supplier'}</option></select></Field>
-        <Field label={cust ? 'Customer' : 'Supplier'}><Select value={f.party_id} onChange={(v) => set({ party_id: v })} options={cust ? customers : suppliers} placeholder={cust ? 'All customers' : 'All suppliers'} /></Field>
+        <Field label="View"><ReportSelect value={f.group} onChange={(e) => set({ group: e.target.value })}><option value="invoice">Invoice-wise</option><option value="party">{cust ? 'By customer' : 'By supplier'}</option></ReportSelect></Field>
+        <Field label={cust ? 'Customer' : 'Supplier'}><ReportSelect value={f.party_id} onChange={(v) => set({ party_id: v })} options={cust ? customers : suppliers} placeholder={cust ? 'All customers' : 'All suppliers'} /></Field>
         <Field label="Age"><Tabs tabs={AGE_FILTERS} value={f.bucket} onChange={(v) => set({ bucket: v })} /></Field>
       </div>
       <ErrorBox error={rep.error} onRetry={rep.reload} />
@@ -201,9 +202,9 @@ export function IndividualReport({ picker }) {
       <div className="filters pr-filters">
         {picker}
         {can('customers') && can('suppliers') && <Field label="Report for"><Tabs tabs={[['customer', 'Customer'], ['supplier', 'Supplier']]} value={party} onChange={(v) => { setParty(v); setId(''); setKind(v === 'customer' ? 'sales' : 'purchases'); }} /></Field>}
-        <Field label={cust ? 'Customer' : 'Supplier'}><Select value={id} onChange={setId} options={list} placeholder={cust ? 'Choose a customer…' : 'Choose a supplier…'} aria-label={cust ? 'Customer' : 'Supplier'} /></Field>
+        <Field label={cust ? 'Customer' : 'Supplier'}><ReportSelect value={id} onChange={setId} options={list} placeholder={cust ? 'Choose a customer…' : 'Choose a supplier…'} aria-label={cust ? 'Customer' : 'Supplier'} /></Field>
         {kind !== 'aging' && <Period value={period} onChange={setPeriod} />}
-        {['sales', 'purchases', 'returns'].includes(kind) && <Field label="Status"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="active">Active only</option><option value="cancelled">Cancelled only</option><option value="all">All</option></select></Field>}
+        {['sales', 'purchases', 'returns'].includes(kind) && <Field label="Status"><ReportSelect value={status} onChange={(e) => setStatus(e.target.value)}><option value="active">Active only</option><option value="cancelled">Cancelled only</option><option value="all">All</option></ReportSelect></Field>}
       </div>
       <Field label="Report"><Tabs tabs={KINDS[party]} value={kind} onChange={setKind} /></Field>
       {!id ? <div className="card"><Empty title={`Choose a ${cust ? 'customer' : 'supplier'}`}>Their sales or purchases, returns, payments, ledger, products and dues appear here, for any period you pick.</Empty></div> : <>

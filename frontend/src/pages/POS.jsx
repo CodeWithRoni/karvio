@@ -347,7 +347,7 @@ export default function POS() {
     <div className="pos">
       {shiftModal}
       <div className="pos-left">
-        <div className="row">
+        <div className="row pos-toolbar">
           {sh?.shift && <Link to="/shifts" className="sh-pos-badge" title="Shift & day close"><Badge tone="ok">Shift open · {sh.shift.user} · since {fdatetime(sh.shift.opened_at)}</Badge></Link>}
           <Btn type="button" className="pos-tree-toggle" aria-expanded={treeOpen}
             aria-controls="pos-product-tree" onClick={() => setTreeOpen((open) => !open)}
@@ -357,9 +357,11 @@ export default function POS() {
           {canSearchInvoices && <InvoiceSearch current={editing?.invoice_no} canEdit={canEdit}
             onPick={canEdit ? openInvoice : (row) => setInvoicePreview(row.id)} />}
           <div className="pos-product-search"><ProductSearch camera hover={priceHover} onPick={(p) => add(p)} onCode={addBySerial} placeholder={narrow ? 'Search product by serial or name' : 'Search product by serial, name, model or brand (F2)'} inputRef={searchRef} autoFocus /></div>
-          <Tabs tabs={[['retail', 'Retail'], ['wholesale', 'Wholesale']]} value={tier} onChange={changeTier} />
-          <Btn onClick={hold} disabled={!cart.length || !!editing} title={editing ? 'Save or clear the invoice you are editing first' : 'Put this sale aside and serve the next customer (F7)'}>Hold</Btn>
-          <Btn onClick={() => setShowHolds(true)} disabled={!holds.length || !!editing} className={holds.length ? 'held-on' : ''} title="Sales on hold">Held{holds.length ? ` · ${holds.length}` : ''}</Btn>
+          <div className="row pos-toolbar-actions">
+            <Tabs tabs={[['retail', 'Retail'], ['wholesale', 'Wholesale']]} value={tier} onChange={changeTier} />
+            <Btn onClick={hold} disabled={!cart.length || !!editing} title={editing ? 'Save or clear the invoice you are editing first' : 'Put this sale aside and serve the next customer (F7)'}>Hold</Btn>
+            <Btn onClick={() => setShowHolds(true)} disabled={!holds.length || !!editing} className={holds.length ? 'held-on' : ''} title="Sales on hold">Held{holds.length ? ` · ${holds.length}` : ''}</Btn>
+          </div>
         </div>
         {showHolds && (
           <Modal open size="md" title="Sales on hold" onClose={() => setShowHolds(false)} footer={<Btn onClick={() => setShowHolds(false)}>Close</Btn>}>

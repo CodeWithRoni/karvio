@@ -85,13 +85,13 @@ export default function Prices() {
         <Btn kind="primary" busy={busy} disabled={!changes.length} onClick={save}>Save changes{changes.length ? ` (${changes.length})` : ''}</Btn>
       </PageHead>
 
-      <div className="filters">
+      <div className="filters catalog-filters">
         <Field label="Product group"><Select value={f.cat} onChange={(v) => setF({ ...f, cat: v, sub: '' })} options={tops} placeholder="All groups" /></Field>
         <Field label="Category"><Select value={f.sub} onChange={(v) => setF({ ...f, sub: v })} options={subs.map((c) => ({ ...c, name: f.cat ? c.name : `${catMap[c.parent_id]} / ${c.name}` }))} placeholder="All categories" /></Field>
         <Field label="Brand"><Select value={f.brand} onChange={(v) => setF({ ...f, brand: v })} options={brands} placeholder="All brands" /></Field>
         <Field label="Search product"><input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Name, model or barcode" style={{ minWidth: 220 }} /></Field>
-        <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.unpriced} onChange={(e) => setF({ ...f, unpriced: e.target.checked })} /> Only without retail price</label>
-        <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.services} onChange={(e) => setF({ ...f, services: e.target.checked })} /> Include services</label>
+        <label className="check"><input type="checkbox" checked={f.unpriced} onChange={(e) => setF({ ...f, unpriced: e.target.checked })} /> Only without retail price</label>
+        <label className="check"><input type="checkbox" checked={f.services} onChange={(e) => setF({ ...f, services: e.target.checked })} /> Include services</label>
       </div>
 
       {showCost && (
@@ -115,7 +115,7 @@ export default function Prices() {
           const m = showCost && Number.isFinite(p.cost_price) && Number(sale) > 0 ? Math.round(((sale - p.cost_price) / sale) * 100) : null;
           return (
             <tr key={p.id} className={dirty ? 'dirty' : ''}>
-              <td><b>{p.name}</b>{p.sku && <div className="muted" style={{ fontSize: 12 }}>{p.sku}</div>}</td>
+              <td><div className="catalog-product"><b>{p.name}</b>{p.sku && <div className="catalog-code muted">{p.sku}</div>}</div></td>
               <td>{catMap[p.category_id] || '—'}<div className="muted" style={{ fontSize: 12 }}>{catMap[p.subcategory_id] || ''}</div></td>
               <td>{brandMap[p.brand_id] || '—'}</td>
               <td className="r num">{p.service ? <Badge tone="info">Service</Badge> : fqty(p.stock, p.unit)}</td>

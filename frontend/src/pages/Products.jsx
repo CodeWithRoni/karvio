@@ -51,7 +51,7 @@ export default function Stock() {
   // Without "See stock quantities" the server sends only in stock / out of stock: no numbers, totals or quantity filters here.
   const qtyOn = can({ any: ['stock.qty', 'products', 'purchase', 'reports'] });
   const cols0 = [
-    { key: 'name', label: 'Product', render: (r) => <><b>{r.name}</b>{!r.active && <> <Badge>inactive</Badge></>}<div className="muted" style={{ fontSize: 12 }}>{[r.sku, r.barcode].filter(Boolean).join(' / ')}</div></> , value: (r) => r.name },
+    { key: 'name', label: 'Product', render: (r) => <div className="catalog-product"><b>{r.name}</b>{!r.active && <> <Badge>inactive</Badge></>}{(r.sku || r.barcode) && <div className="catalog-code muted">{[r.sku, r.barcode].filter(Boolean).join(' / ')}</div>}</div> , value: (r) => r.name },
     { key: 'group', label: 'Product group' },
     { key: 'category', label: 'Category' },
     { key: 'brand', label: 'Brand' },
@@ -84,13 +84,13 @@ export default function Stock() {
       {dialog === 'prices' && <PriceList onClose={() => setDialog('')} />}
 
       <>
-          <div className="filters">
+          <div className="filters catalog-filters">
             <Field label="Product group"><Select value={f.cat} onChange={(v) => setF({ ...f, cat: v, sub: '' })} options={az(tops)} placeholder="All groups" data-search /></Field>
             <Field label="Category"><Select value={f.sub} onChange={(v) => setF({ ...f, sub: v })} options={az(subs.map((c) => ({ ...c, name: f.cat ? c.name : `${catMap[c.parent_id]} / ${c.name}` })))} placeholder="All categories" data-search /></Field>
             <Field label="Brand"><Select value={f.brand} onChange={(v) => setF({ ...f, brand: v })} options={az(brands)} placeholder="All brands" data-search /></Field>
             {qtyOn && <><Field label="Exact stock qty"><input type="number" step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} onWheel={noWheel} placeholder="e.g. 0" style={{ width: 120, minWidth: 0 }} /></Field>
-            <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.low} onChange={(e) => setF({ ...f, low: e.target.checked })} /> Low stock only</label></>}
-            <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={f.inactive} onChange={(e) => setF({ ...f, inactive: e.target.checked })} /> Show inactive</label>
+            <label className="check"><input type="checkbox" checked={f.low} onChange={(e) => setF({ ...f, low: e.target.checked })} /> Low stock only</label></>}
+            <label className="check"><input type="checkbox" checked={f.inactive} onChange={(e) => setF({ ...f, inactive: e.target.checked })} /> Show inactive</label>
             <ClearFiltersButton onClick={() => setF({ cat: '', sub: '', brand: '', qty: '', low: false, inactive: false })} />
           </div>
           <DataTable title="Stock report" rows={rows} columns={cols} sumFilter={(r) => !r.service} onRowClick={can('products') ? (r) => setEdit(r) : undefined}

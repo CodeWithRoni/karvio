@@ -1,3 +1,4 @@
+import ReportSelect from './ReportSelect';
 // Reports hub → Staff commission: one month, every seller's commission, target and bonus.
 // Admin sets the rules here (Commission settings): % on sales or on profit, % per product group, monthly targets, bonus.
 import { useEffect, useState } from 'react';
@@ -19,7 +20,7 @@ export function CommissionReport({ picker }) {
   const tot = r?.totals || {};
   return (
     <>
-      <div className="filters pr-filters">
+      <div className="filters pr-filters cm-filters">
         {picker}
         <Field label="Month">
           <div className="row cm-month">
@@ -81,10 +82,10 @@ function CommissionSettings({ onClose, onSaved }) {
       {f && <div className="cm-set">
         <div className="form">
           <Field label="Commission on">
-            <select value={f.basis} onChange={(e) => setF({ ...f, basis: e.target.value })}>
+            <ReportSelect value={f.basis} onChange={(e) => setF({ ...f, basis: e.target.value })}>
               <option value="sales">Sales value (after discount)</option>
               <option value="profit">Profit (sales − cost)</option>
-            </select>
+            </ReportSelect>
           </Field>
           <Field label="Default commission (%)" hint="For every product group without its own %"><input type="number" min="0" max="100" step="0.01" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} placeholder="e.g. 1" /></Field>
           <Field label="Bonus when the monthly target is met" hint="An amount, added once"><input type="number" min="0" value={f.bonus} onChange={(e) => setF({ ...f, bonus: e.target.value })} placeholder="e.g. 500" /></Field>

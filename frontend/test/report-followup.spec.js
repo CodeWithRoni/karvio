@@ -33,7 +33,7 @@ test('Sales filters by product classification and Reports Hub shows service prof
 
   await page.goto('/#/reports');
   const report = page.getByRole('combobox', { name: 'Report', exact: true });
-  await expect(report.locator('option').nth(1)).toHaveText('Service');
+  await expect(report.locator('option[value=service_sales]')).toHaveText('Service');
   await report.selectOption('service_sales');
   await expect(page.getByText('Total service profit', { exact: true })).toBeVisible();
   await page.getByPlaceholder('Search this table').fill(service.name);
