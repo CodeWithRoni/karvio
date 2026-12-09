@@ -7588,8 +7588,8 @@ function collectionReminders_(sales, today, withCustomers) {
  */
 var PAY_FOR_PREFIX = 'for:';
 function payForSale_(ref) { var m = /^for:([^|]+)\|/.exec(String(ref || '')); return m ? m[1] : ''; }
-function saleOpenDues_() {
-  if (!_txn && _mem.__openDues) return _mem.__openDues;
+function saleOpenDues_(collections) {
+  if (!collections && !_txn && _mem.__openDues) return _mem.__openDues;
   var out = {}, active = {}, returnSale = {}, state = {}, custs = indexBy_(all_('Customers'));
   all_('Sales').forEach(function (s) {
     if (s.status !== 'active') { out[s.id] = 0; return; }
@@ -7602,10 +7602,16 @@ function saleOpenDues_() {
     var opening = num_((custs[cid] || {}).opening_balance);
     return state[cid] = { pool: Math.max(-opening, 0), open: opening > 0 ? [{ id: '', left: round_(opening) }] : [] };
   };
-  var settle = function (x) {
+  // Track only money from a collection applied to an invoice already outstanding.
+  // A leftover collection becomes advance and may already be included in a later sale's paid amount.
+  var recordCollection = function (id, amount) {
+    if (collections && id && amount > 0) collections[id] = round_((collections[id] || 0) + amount);
+  };
+  var settle = function (x, collection) {
     x.open.forEach(function (o) {
       if (x.pool <= 0.0001 || o.left <= 0) return;
       var take = Math.min(o.left, x.pool); o.left = round_(o.left - take); x.pool = round_(x.pool - take);
+      if (collection) recordCollection(o.id, take);
     });
   };
   all_('CustomerLedger').filter(function (l) { return !l.voided; }).sort(function (a, b) { return a._row - b._row; }).forEach(function (l) {
@@ -7622,10 +7628,13 @@ function saleOpenDues_() {
       var forSale = l.type === 'payment' ? payForSale_(l.ref_id) : '';
       if (l.type === 'sreturn' || l.type === 'adjust' || forSale) {
         var own = x.open.filter(function (o) { return o.id && o.id === (forSale || (l.type === 'adjust' ? l.ref_id : returnSale[l.ref_id])); })[0];
-        if (own) { var take = Math.min(own.left, amt); own.left = round_(own.left - take); amt = round_(amt - take); }
+        if (own) {
+          var take = Math.min(own.left, amt); own.left = round_(own.left - take); amt = round_(amt - take);
+          if (l.type === 'payment') recordCollection(own.id, take);
+        }
       }
       x.pool = round_(x.pool + amt);
-      settle(x);
+      settle(x, l.type === 'payment');
     } else if (amt < 0) { // money paid out to the customer: first from their advance, otherwise new debt
       var fromPool = Math.min(x.pool, -amt);
       x.pool = round_(x.pool - fromPool);
@@ -9362,11 +9371,18 @@ function reportsRaw_(p, user) {
     var sl = all_('Sales').filter(function (s) { return (!vatIds || vatIds[s.id]) && ownSale(s) && inRange_(s.date, from, to) && okStatus(s.status) && (!p.customer_id || s.customer_id === p.customer_id) && (!p.user_id || s.user_id === p.user_id); });
     if (group === 'invoice') {
       var items = {}; all_('SaleItems').forEach(function (i) { (items[i.sale_id] = items[i.sale_id] || []).push(i.name + ' x' + i.qty); });
-      var cols = [col_('date', 'Date', 'date'), col_('invoice_no', 'Invoice'), col_('customer_name', 'Customer'), col_('items', 'Items'), col_('subtotal', 'Subtotal', 'money', 1), col_('discount', 'Discount', 'money', 1), col_('total', 'Total', 'money', 1), col_('paid', 'Paid', 'money', 1), col_('due', 'Due at sale', 'money', 1), col_('due_now', 'Due now', 'money', 1)];
+      var cols = [col_('date', 'Date', 'date'), col_('invoice_no', 'Invoice'), col_('customer_name', 'Customer'), col_('items', 'Items'), col_('subtotal', 'Subtotal', 'money', 1), col_('discount', 'Discount', 'money', 1), col_('total', 'Total', 'money', 1), col_('paid', 'Paid at Sale', 'money', 1), col_('collected_later', 'Collected Later', 'money', 1), col_('total_received', 'Total Received', 'money', 1), col_('due', 'Due at sale', 'money', 1), col_('due_now', 'Due now', 'money', 1)];
       if (cost) cols.push(col_('profit', 'Profit', 'money', 1));
       cols.push(col_('user_name', 'Staff'), col_('status', 'Status'));
-      var dn = saleOpenDues_();
-      var rows = sl.sort(function (a, b) { return a._row - b._row; }).map(function (s) { var o = Object.assign({}, s); o.items = (items[s.id] || []).join(', '); o.due_now = dn[s.id] || 0; return o; });
+      var collections = {}, dn = saleOpenDues_(collections);
+      var rows = sl.sort(function (a, b) { return a._row - b._row; }).map(function (s) {
+        var o = Object.assign({}, s);
+        o.items = (items[s.id] || []).join(', ');
+        o.due_now = dn[s.id] || 0;
+        o.collected_later = collections[s.id] || 0;
+        o.total_received = round_(num_(s.paid) + o.collected_later);
+        return o;
+      });
       var rep = finishReport_('Sales Report — Invoice-wise' + period, cols, rows);
       if (status !== 'cancelled' && rep.totals) { var act = rows.filter(function (r) { return r.status === 'active'; }); Object.keys(rep.totals).forEach(function (k) { rep.totals[k] = round_(sum_(act, function (r) { return r[k]; })); }); }
       return rep;

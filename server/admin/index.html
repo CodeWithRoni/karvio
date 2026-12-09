@@ -173,6 +173,7 @@ dialog h2{font-size:17px}
 }
 @media (max-width:520px){.g4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stat .val{font-size:20px}.card{padding:14px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -551,7 +552,13 @@ async function pageShop(sub, seq) {
     ${stat(t('sales_month'), bad ? '—' : u.sales_month, bad ? '' : tk(u.sales_month_total))}
     ${stat(t('last_signin'), bad ? '—' : u.last_seen ? ago(u.last_seen) : t('never'), u.last_sale ? `${t('last_sale')}: ${day(String(u.last_sale).slice(0, 10))}` : '')}
   </div>
-  <div class="grid g21 mt" style="align-items:start">
+  <nav class="btns mt" aria-label="Shop details">
+    <button type="button" data-shop-view="overview" aria-pressed="true" class="primary">Overview</button>
+    <button type="button" data-shop-view="sales" aria-pressed="false">Sales History</button>
+    <button type="button" data-shop-backups>Backup History</button>
+  </nav>
+  <section id="shop-sales" class="mt" hidden></section>
+  <div id="shop-summary" class="grid g21 mt" style="align-items:start">
     <div class="card"><h2>${t('pay_history')}</h2>
       ${d.payments.length ? `<div class="tablewrap"><table><thead><tr><th>${t('date')}</th><th class="r">${t('amount')}</th><th>${t('method')}</th><th class="hide-sm">${t('period')}</th><th class="r">${t('receipt')}</th></tr></thead><tbody>
         ${d.payments.map(p => `<tr><td class="nowrap">${day(p.paid_on)}</td><td class="r nowrap"><b>${tk(p.amount)}</b></td><td>${esc(p.method)}${p.note ? `<div class="small muted">${esc(p.note)}</div>` : ''}</td><td class="hide-sm small nowrap">${p.months ? `${day(p.from_date)} → ${day(p.to_date)}` : '—'}</td><td class="r"><a class="iconlink" href="/admin/receipt/${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="${esc(t('receipt'))}" aria-label="${esc(t('receipt'))}">${ic('file')}</a></td></tr>`).join('')}
@@ -572,6 +579,8 @@ async function pageShop(sub, seq) {
       <div class="card danger-zone"><h2 class="c-bad">${t('danger')}</h2><p class="small muted" style="margin:0 0 12px">${t('danger_txt')}</p><button type="button" class="danger" data-delete>${ic('trash')}${t('delete_shop')}</button></div>
     </div>
   </div>`)) return;
+  bindShopSales(sub, s.name, seq);
+  $('[data-shop-backups]').onclick = e => busy(e.currentTarget, async () => backupDialog(sub, s.name)).catch(fail);
   $('[data-pay]').onclick = () => payDialog(sub);
   $('[data-pause]') && ($('[data-pause]').onclick = () => pauseDialog(sub, true));
   $('[data-resume]') && ($('[data-resume]').onclick = () => pauseDialog(sub, false));
@@ -582,6 +591,81 @@ async function pageShop(sub, seq) {
   $('[data-dbdl]') && ($('[data-dbdl]').onclick = e => busy(e.currentTarget, async () => backupDialog(sub, s.name)).catch(fail));
   $('[data-dbsize]') && ($('[data-dbsize]').onclick = e => busy(e.currentTarget, async () => dbSizeDialog(sub, s.name)).catch(fail));
   $('[data-note]').onclick = e => busy(e.currentTarget, async () => { await api('shop.note', {subdomain: sub, note: $('#note').value}); toast(t('t_saved')); }).catch(fail);
+}
+
+function bindShopSales(sub, name, seq) {
+  const section = $('#shop-sales'), summary = $('#shop-summary');
+  const tabs = [...document.querySelectorAll('[data-shop-view]')];
+  const today = dhakaDate(new Date().toISOString());
+  const filters = {from: today.slice(0, 8) + '01', to: today, branch: '', query: '', page: 1};
+  let revision = 0;
+  section.innerHTML = `<div class="head"><div><h2>Sales History</h2>
+    <p class="muted">Source: ${esc(name)} shop database · Read-only</p></div></div>
+    <form class="card actions" id="shop-sales-filters">
+      <label>From <input type="date" name="from" required value="${filters.from}"></label>
+      <label>To <input type="date" name="to" required value="${filters.to}"></label>
+      <label>Branch <select name="branch"><option value="">All branches</option></select></label>
+      <label>Invoice <input type="search" name="query" maxlength="100" placeholder="Search invoice"></label>
+      <button type="submit" class="primary">Apply filters</button>
+    </form><div id="shop-sales-results" class="mt" aria-live="polite"></div>`;
+  const form = section.querySelector('form'), results = section.querySelector('#shop-sales-results');
+  const show = async () => {
+    const request = ++revision;
+    results.textContent = 'Loading sales…';
+    try {
+      const data = await api('shop.sales_history', {subdomain: sub, ...filters});
+      if (seq !== renderSeq || revision !== request) return;
+      form.elements.branch.innerHTML = '<option value="">All branches</option>' + data.branches.map(b =>
+        `<option value="${esc(b.id)}" ${b.id === filters.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+      const metrics = [['Invoices',data.count],['Invoice Sales',tk(data.totals.sales)],['Total Received',tk(data.totals.received)],['Outstanding',tk(data.totals.due)]];
+      results.innerHTML = `<div class="grid g4">${metrics.map(([key,value]) =>
+        `<div class="card stat"><div class="lbl">${key}</div><div class="val">${value}</div></div>`).join('')}</div>
+        <div class="card mt"><div class="tablewrap"><table><thead><tr>
+          <th>Date</th><th>Invoice</th><th>Customer</th><th>Branch</th><th class="r">Invoice Total</th>
+          <th class="r">Paid at Sale</th><th class="r">Collected Later</th><th class="r">Due Now</th>
+        </tr></thead><tbody>${data.rows.map((s,i) => `<tr><td>${day(s.date)}</td>
+          <td><button type="button" data-invoice="${i}">${esc(s.invoice_no)}</button></td><td>${esc(s.customer)}</td>
+          <td>${esc(s.branch)}</td><td class="r">${tk(s.total)}</td><td class="r">${tk(s.paid)}</td>
+          <td class="r">${tk(s.collected)}</td><td class="r">${tk(s.due)}</td></tr>`).join('') ||
+          '<tr><td colspan="8" class="empty">No matching invoices</td></tr>'}</tbody></table></div>
+        <div class="btns mt"><button type="button" data-prev ${data.page <= 1 ? 'disabled' : ''}>Previous</button>
+          <span>Page ${data.page} of ${data.pages}</span><button type="button" data-next ${data.page >= data.pages ? 'disabled' : ''}>Next</button></div></div>`;
+      results.querySelector('[data-prev]').onclick = () => { filters.page = data.page - 1; show(); };
+      results.querySelector('[data-next]').onclick = () => { filters.page = data.page + 1; show(); };
+      results.querySelectorAll('[data-invoice]').forEach(btn => {
+        btn.onclick = () => showShopInvoice(data.rows[Number(btn.dataset.invoice)]);
+      });
+    } catch (error) {
+      if (seq === renderSeq && request === revision) results.textContent = error.message;
+    }
+  };
+  form.onsubmit = e => {
+    e.preventDefault();
+    Object.assign(filters, Object.fromEntries(new FormData(form)), {page: 1});
+    show();
+  };
+  tabs.forEach(tab => {
+    tab.onclick = () => {
+      const sales = tab.dataset.shopView === 'sales';
+      for (const other of tabs) {
+        other.classList.toggle('primary', other === tab);
+        other.setAttribute('aria-pressed', String(other === tab));
+      }
+      section.hidden = !sales;
+      summary.hidden = sales;
+      if (sales) show();
+    };
+  });
+}
+function showShopInvoice(sale) {
+  dialog(`<h2 id="dlgTitle">Invoice ${esc(sale.invoice_no)}</h2>
+    <dl class="kv"><dt>Date</dt><dd>${day(sale.date)}</dd><dt>Customer</dt><dd>${esc(sale.customer)}</dd>
+    <dt>Branch</dt><dd>${esc(sale.branch)}</dd><dt>Staff</dt><dd>${esc(sale.staff || '—')}</dd>
+    <dt>Invoice Total</dt><dd>${tk(sale.total)}</dd><dt>Paid at Sale</dt><dd>${tk(sale.paid)}</dd>
+    <dt>Collected Later</dt><dd>${tk(sale.collected)}</dd><dt>Due Now</dt><dd>${tk(sale.due)}</dd></dl>
+    <div class="tablewrap"><table><thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Total</th></tr></thead><tbody>
+    ${sale.items.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.qty)} ${esc(i.unit)}</td><td>${tk(i.price)}</td><td>${tk(i.total)}</td></tr>`).join('')}
+    </tbody></table></div><div class="btns mt"><button value="cancel" formnovalidate>Close</button></div>`, async () => {});
 }
 
 /* ---------- Payments ---------- */

@@ -110,7 +110,11 @@ export function SalesOverview({ report, payload, canCost, invoiceView, dueOnly, 
       <Metric label={active ? 'Invoice sales' : 'Cancelled invoice total'} value={money(totals.total || 0)}>
         {change !== null && <small>{Number(change) > 0 ? '+' : ''}{change}% vs previous period</small>}
       </Metric>
-      <Metric label="Paid at sale" value={money(totals.paid || 0)} />
+      {invoiceView && active && totals.total_received != null
+        ? <Metric label="Total Received" value={money(totals.total_received)}>
+            <small>Paid at sale {money(totals.paid || 0)} · Collected later {money(totals.collected_later || 0)}</small>
+          </Metric>
+        : <Metric label="Paid at sale" value={money(totals.paid || 0)} />}
       <Metric label="Outstanding due" value={money(totals.due_now || 0)}>
         {invoiceView && <Btn size="sm" aria-pressed={dueOnly} onClick={onDue}>{dueOnly ? 'Show all invoices' : 'View due invoices'}</Btn>}
       </Metric>

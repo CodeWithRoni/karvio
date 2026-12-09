@@ -205,6 +205,7 @@ export function createRuntime(snapshot, {deltaOnly=false,internal=false,linkBase
     // callers must already possess a complete private database snapshot. Writes
     // to this ephemeral runtime are discarded; live database is never mutated.
     exportBackup(){return engine.exportBackup();},
+    invoiceReceipts(){return engine.invoiceReceipts();},
     execute(request){return finish(JSON.parse(engine.doPost({postData:{contents:JSON.stringify(request)}}).getContent()));},
     initialize(payload){try{return finish({ok:true,data:engine.initialize(payload)});}catch(e){return finish({ok:false,error:e.message});}}
   };
