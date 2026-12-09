@@ -13,9 +13,13 @@ const catKey = (c) => String(c || '').trim().replace(/\s+/g, ' ').toLowerCase();
 /** Salary-type categories get a staff member (same rule as the server). */
 export const isSalaryCat = (c) => /salary|salaries|wage|বেতন/i.test(String(c || ''));
 
+export function expenseCategories(settings) {
+  try { return JSON.parse(settings.expense_categories); } catch { return ['Other']; }
+}
+
 export default function Expenses() {
   const { accounts, settings, can } = useStore();
-  const cats = (() => { try { return JSON.parse(settings.expense_categories); } catch { return ['Other']; } })();
+  const cats = expenseCategories(settings);
   const cash = accounts.find((a) => a.type === 'cash') || accounts[0];
   const [f, setF] = useState({ date: today(), category: cats[0] || '', amount: '', account_id: cash?.id || '', note: '', staff_id: '' });
   const salary = isSalaryCat(f.category);
@@ -143,7 +147,7 @@ export default function Expenses() {
 }
 
 /** Edit popup: category and note change freely; amount, account or date move money, so they need an admin password. */
-function ExpenseEdit({ expense: e, cats, onClose, onSaved }) {
+export function ExpenseEdit({ expense: e, cats, onClose, onSaved }) {
   const { accounts, user } = useStore();
   const [f, setF] = useState({ date: e.date, category: e.category, amount: String(e.amount), account_id: e.account_id, note: e.note || '' });
   const [password, setPassword] = useState('');

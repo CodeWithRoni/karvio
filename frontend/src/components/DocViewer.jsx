@@ -57,11 +57,11 @@ export default function DocViewer({ doc, onClose }) {
   const posPaper = doc.type === 'sale' && paperSetting !== 'a4';
   const srcDoc = state.html ? `<!doctype html><html><head><meta charset="utf-8"><style>${printFonts}</style></head><body>${state.html}<style>${desk(state.paper)}</style></body></html>` : '';
   return (
-    <Modal open title={`${DOC_TITLE[doc.type] || 'Document'} ${doc.no || ''}`} onClose={onClose} size="doc"
+    <Modal open title={`${(doc.title || DOC_TITLE[doc.type]) || 'Document'} ${doc.no || ''}`} onClose={onClose} size="doc"
       footer={<><Btn onClick={onClose}>Close</Btn>{posPaper && <Btn disabled={!state.detail} onClick={() => printInvoice(state.detail)}>Print (POS paper)</Btn>}<Btn kind="primary" disabled={!state.html} onClick={() => printHtml(state.html, fitBizEnd)}>Print A4</Btn></>}>
       {state.loading && <Loading label="Opening" />}
       <ErrorBox error={state.error} />
-      {state.html && <iframe ref={frame} className="doc-frame" title={`${DOC_TITLE[doc.type]} ${doc.no || ''}`} srcDoc={srcDoc} sandbox="allow-same-origin" onLoad={onLoad} />}
+      {state.html && <iframe ref={frame} className="doc-frame" title={`${(doc.title || DOC_TITLE[doc.type])} ${doc.no || ''}`} srcDoc={srcDoc} sandbox="allow-same-origin" onLoad={onLoad} />}
     </Modal>
   );
 }

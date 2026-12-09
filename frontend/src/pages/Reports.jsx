@@ -14,11 +14,13 @@ import { StaffReport } from './StaffReport';
 import { CommissionReport } from '../components/CommissionReport';
 import { OnlineOrdersReport, CourierReport } from '../components/OrderReports';
 import DataTable from '../components/DataTable';
+import DocViewer, { DOC_PERM } from '../components/DocViewer';
+import { ExpenseEdit, expenseCategories } from './Expenses';
 import Statement from '../components/Statement';
 import { useApi, PageHead, Field, DateRange, ErrorBox, Tabs, Badge, Modal, Btn } from '../components/ui';
 
 const REPORTS = [
-  ['sales', 'Sales'], ['service_sales', 'Service'], ['purchases', 'Purchases'], ['sales_returns', 'Sales returns'], ['purchase_returns', 'Purchase returns'],
+  ['sales', 'Sales'], ['service_sales', 'Service'], ['purchases', 'Purchases'], ['sales_returns', 'Sales returns'], ['purchase_returns', 'Purchase returns'], ['sales_exchanges', 'Sales exchanges'],
   ['daily_summary', 'Daily counts'], ['payment_methods', 'Payment methods'], ['product_sales', 'Product-wise sales'],
   ['expenses', 'Expenses'], ['warranty', 'Warranty status'], ['stock_summary', 'Stock summary']
 ];
@@ -53,6 +55,8 @@ export default function Reports() {
   const [lots, setLots] = useState(null);
   const [purchase, setPurchase] = useState(null);
   const [saleId, setSaleId] = useState(null);
+  const [returnDoc, setReturnDoc] = useState(null);
+  const [expense, setExpense] = useState(null);
   const toast = useStore((x) => x.toast);
   const canSetWarranty = useStore((x) => x.can)('purchase');
   const [slowDays, setSlowDays] = useState(60);
@@ -75,14 +79,28 @@ export default function Reports() {
   const g = groups ? (groups.includes(group) ? group : groups[0]) : '';
   const serialViewAvailable = stock && (g === 'product' || g === 'lots');
   const showSerials = serialViewAvailable && (serialView ? serialView === 'with' : g === 'lots');
-  const payload = stock ? { type, group:g, ...sf, show_serials: showSerials } : { type, ...range, group: g, status: type === 'warranty' ? wst : status, customer_id: type === 'sales' ? party : '', ...(type === 'sales' && vatPick && vatOnly ? { vat_only: true } : {}), supplier_id: type === 'purchases' ? party : '', account_id: type === 'payment_methods' ? party : '', ...(type === 'supplier_prices' ? { group_id: sf.group_id, brand_id: sf.brand_id, product_id: sf.product_id } : {}) };
+  const salesReturns = type === 'sales_returns' || type === 'sales_exchanges';
+  const payload = stock ? { type, group:g, ...sf, show_serials: showSerials } : { type: salesReturns ? 'sales_returns' : type, ...range, group: g, status: type === 'warranty' ? wst : status, customer_id: type === 'sales' ? party : '', ...(type === 'sales' && vatPick && vatOnly ? { vat_only: true } : {}), supplier_id: type === 'purchases' ? party : '', account_id: type === 'payment_methods' ? party : '', ...(type === 'supplier_prices' ? { group_id: sf.group_id, brand_id: sf.brand_id, product_id: sf.product_id } : {}) };
   const partyType = !!PARTY[type];
   const rep = useApi(statement ? statement[0] : 'reports', statement ? (sheet ? {} : { from: range.from, to: range.to }) : slow ? { type, days: slowDays } : payload, [], { skip: partyType });
   const r = rep.data;
+  const title = type === 'sales_exchanges' ? r?.title.replace(/^Sales Returns/, 'Sales Exchanges') : r?.title;
+  const rows = salesReturns
+    ? (r?.rows || []).filter((row) => (row.type === 'exchange') === (type === 'sales_exchanges'))
+    : r?.rows || [];
+  const returnType = salesReturns ? 'sreturn' : type === 'purchase_returns' ? 'preturn' : '';
   const openInvoice = type === 'sales' && g === 'invoice' && can('pos') && !rep.loading && !rep.error;
   let openReportRow;
   if (openInvoice) {
     openReportRow = (row) => { if (row.id) setSaleId(row.id); };
+  } else if (!rep.loading && !rep.error && type === 'purchases' && g === 'invoice' && can('purchase')) {
+    openReportRow = (row) => { if (row.id) setPurchase(row.id); };
+  } else if (!rep.loading && !rep.error && returnType && can(DOC_PERM[returnType])) {
+    openReportRow = (row) => {
+      if (row.id) setReturnDoc({ type: returnType, id: row.id, no: row.return_no, title: row.type === 'exchange' ? 'Sales exchange' : undefined });
+    };
+  } else if (!rep.loading && !rep.error && type === 'expenses' && g === 'list') {
+    openReportRow = (row) => { if (row.id) setExpense(row); };
   } else if (stock && canSetWarranty) {
     openReportRow = (row) => {
       if (row.unset_lots?.length === 1) setPurchase(row.unset_lots[0].purchase_id);
@@ -159,7 +177,7 @@ export default function Reports() {
         {type === 'sales' && vatPick && <label className="check"><input type="checkbox" checked={vatOnly} onChange={(e) => setVatOnly(e.target.checked)} /> {vatPick.label} invoices only</label>}
         {type === 'purchases' && <Field label="Supplier"><ReportSelect value={party} onChange={setParty} options={suppliers} placeholder="All suppliers" /></Field>}
         {type === 'payment_methods' && <Field label="Account"><ReportSelect value={party} onChange={setParty} options={accounts} placeholder="All accounts" /></Field>}
-        {['sales', 'purchases', 'sales_returns', 'purchase_returns', 'expenses'].includes(type) && (
+        {['sales', 'purchases', 'sales_returns', 'sales_exchanges', 'purchase_returns', 'expenses'].includes(type) && (
           <Field label="Status"><ReportSelect value={status} onChange={(e) => setStatus(e.target.value)}><option value="active">Active only</option><option value="cancelled">Cancelled only</option><option value="all">All</option></ReportSelect></Field>
         )}
         {type === 'warranty' && <Field label="Claim status"><ReportSelect value={wst} onChange={(e) => setWst(e.target.value)}>
@@ -226,12 +244,25 @@ export default function Reports() {
         </div>
       )}
       {statement ? (r?.lines ? <Statement s={r} shopName={settings.shop_name || 'Karvio'} /> : rep.loading ? <div className="card"><span className="sr-only">Loading…</span><div className="loading-lines"><span className="bone" style={{ height: 14, width: '40%' }} /><span className="bone" style={{ height: 12 }} /><span className="bone" style={{ height: 12, width: '80%' }} /></div></div> : null) : <>
-      {r && <h2 style={{ marginBottom: 10 }}>{r.title}</h2>}
-      <div className={stock ? 'stock-summary-report' : ''}><DataTable title={r?.title || 'Report'} loading={rep.loading} rows={type === 'sales' && g === 'invoice' && dueOnly ? (r?.rows || []).filter((row) => row.due_now > 0) : r?.rows || []} onRowClick={openReportRow} totals={stock || (type === 'sales' && g === 'invoice' && dueOnly) ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
+      {r && <h2 style={{ marginBottom: 10 }}>{title}</h2>}
+      <div className={stock ? 'stock-summary-report' : ''}><DataTable title={title || 'Report'} loading={rep.loading} rows={type === 'sales' && g === 'invoice' && dueOnly ? rows.filter((row) => row.due_now > 0) : rows} onRowClick={openReportRow} totals={stock || salesReturns || (type === 'sales' && g === 'invoice' && dueOnly) ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
         rowClass={(row) => (row.status === 'cancelled' ? 'dim' : row.cheapest ? 'best' : '')}
         columns={(r?.columns || []).filter((c) => !stock || showSerials || !['serial', 'serial_numbers'].includes(c.key)).map((c) => ({ ...c, ...((type === 'product_sales' && c.key === 'qty') || (type === 'service_sales' && ['qty', 'returned_qty'].includes(c.key)) ? { total: rows => quantityTotal(rows, c.key) } : type==='daily_summary' && c.key==='items' ? {total:rows=>quantityTotal(rows,'item_quantities')} : {}), ...(stock && c.type==='money' && c.sum ? {total:rows=>Math.round(rows.reduce((n,row)=>n+(Number(row[c.key]) || 0),0)*100)/100} : {}), className: c.key === 'serial_numbers' ? 'stock-serial-numbers' : c.key === 'items' || c.key === 'items_text' || c.key === 'issue' ? 'clip' : '' }))} /></div>
       {stock && canSetWarranty && sf.stock_filter === 'warranty_unknown' && <p className="muted">Click a product to open its purchase and set the supplier warranty date.</p>}
       {lots && !purchase && <WarrantyLots row={lots} onClose={() => setLots(null)} onOpen={setPurchase} />}
+      {returnDoc && <DocViewer doc={returnDoc} onClose={() => setReturnDoc(null)} />}
+      {expense && (expense.status === 'active' && can('expenses')
+        ? <ExpenseEdit expense={expense} cats={expenseCategories(settings)} onClose={() => setExpense(null)} onSaved={() => { setExpense(null); rep.reload(); }} />
+        : <Modal open title={`Expense — ${expense.category}`} onClose={() => setExpense(null)} footer={<Btn onClick={() => setExpense(null)}>Close</Btn>}>
+            <dl className="form">
+              <div><dt>Date</dt><dd>{fdate(expense.date)}</dd></div>
+              <div><dt>Amount</dt><dd>{money(expense.amount)}</dd></div>
+              <div><dt>Paid from</dt><dd>{expense.account_name || '—'}</dd></div>
+              <div><dt>Recorded by</dt><dd>{expense.user || '—'}</dd></div>
+              <div><dt>Status</dt><dd>{expense.status}</dd></div>
+              <div><dt>Note</dt><dd>{expense.note || '—'}</dd></div>
+            </dl>
+          </Modal>)}
       {saleId && <SaleDetail id={saleId} onClose={() => setSaleId(null)} onChanged={rep.reload} />}
       {purchase && <PurchaseDetail id={purchase} onClose={() => { setPurchase(null); setLots(null); }} onChanged={rep.reload} />}
       {r?.totals && type === 'sales' && g === 'invoice' && status === 'all' && <p className="muted">Totals count active invoices only; cancelled ones are shown struck through.</p>}

@@ -8,12 +8,12 @@ import { monthStart, today, addDays, money, fdate } from '../lib/format';
 import DataTable from '../components/DataTable';
 import DocViewer from '../components/DocViewer';
 import { PartyCardBody, loadPartyCard } from '../components/PartyCard';
-import { useApi, Field, DateRange, ErrorBox, Tabs, Empty } from '../components/ui';
+import { useApi, Field, DateRange, ErrorBox, Tabs, Empty, Modal, Btn } from '../components/ui';
 import { salesDetails } from '../lib/salesDetails';
 import { purchaseDetails } from '../lib/purchaseDetails';
 import { excelSales, pdfSales, printSales, printSalesReturns, pdfSalesReturns } from '../lib/salesDocs';
 import { excelPurchases, pdfPurchases, printPurchases, printPurchaseReturns, pdfPurchaseReturns } from '../lib/purchaseDocs';
-import { printStatement } from '../lib/receipt';
+import { printStatement, printMoneyReceipt } from '../lib/receipt';
 import { tagOf } from '../lib/ledgerDocs';
 
 export const PERIODS = [
@@ -46,6 +46,7 @@ const MONEY_VIEWS = (cust) => [['list', 'Every entry'], ['daily', 'Daily'], ['mo
 
 export function MoneyReport({ kind, picker }) {
   const cust = kind === 'customer';
+  const [collection, setCollection] = useState(null);
   const { customers, suppliers, accounts } = useStore();
   const [period, setPeriod] = usePeriod();
   const [f, setF] = useState({ group: 'list', party_id: '', account_id: '', staff: '', direction: 'main', source: 'all' });
@@ -79,7 +80,23 @@ export function MoneyReport({ kind, picker }) {
       ]} />}
       {r && <h2 className="pr-title">{r.title}</h2>}
       <DataTable title={r?.title || 'Report'} loading={rep.loading} rows={r?.rows || []} columns={r?.columns || []} totals={r?.totals}
+        onRowClick={cust && f.group === 'list' && !rep.loading && !rep.error ? (row) => { if (row.kind === 'ledger') setCollection(row); } : undefined}
         empty={<Empty title={cust ? 'No collections' : 'No payments'}>Nothing matches these filters in this period.</Empty>} />
+      {collection && <Modal open title={`${collection.type} ${collection.ref_no || ''}`} onClose={() => setCollection(null)}
+        footer={<><Btn onClick={() => setCollection(null)}>Close</Btn>{collection.amount > 0 && <Btn onClick={() => printMoneyReceipt({
+          receipt_no: collection.ref_no, date: collection.date, customer: collection.party,
+          account: collection.account, amount: collection.amount, note: collection.note
+        })}>Print receipt</Btn>}</>}>
+        <dl className="form">
+          <div><dt>Customer</dt><dd>{collection.party}</dd></div>
+          <div><dt>Date</dt><dd>{fdate(collection.date)}</dd></div>
+          <div><dt>Amount</dt><dd>{money(collection.amount || collection.refund)}</dd></div>
+          <div><dt>Account</dt><dd>{collection.account || '—'}</dd></div>
+          <div><dt>Recorded by</dt><dd>{collection.by || '—'}</dd></div>
+          <div><dt>Source</dt><dd>{collection.source}</dd></div>
+          {collection.note && <div className="wide"><dt>Note</dt><dd>{collection.note}</dd></div>}
+        </dl>
+      </Modal>}
     </>
   );
 }
