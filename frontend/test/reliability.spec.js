@@ -40,11 +40,11 @@ test('sorting an invoice report survives a change to daily and expense columns',
   await page.getByRole('button', { name: 'Invoice', exact: true }).click();
   const field = (name) => page.locator('.field').filter({ has: page.locator('.field-label').filter({ hasText: new RegExp(`^${name}$`) }) }).locator('select');
   await field('View').selectOption('daily');
-  await expect(page.locator('h2')).toContainText('Sales');
+  await expect(page.getByRole('heading', { name: /^Sales Report — daily\b/i })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Date', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Date', exact: true }).click();
   await field('Report').selectOption('expenses');
-  await expect(page.locator('h2')).toContainText('Expenses');
+  await expect(page.getByRole('heading', { name: /^Expenses\b/i })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Category', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
