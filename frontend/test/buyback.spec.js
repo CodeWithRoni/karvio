@@ -80,7 +80,13 @@ test('outside phone: product, IMEI 2 and a new seller with NID', async ({ page, 
   await page.getByLabel('IMEI 2').fill(I[5]);
   await page.getByLabel('Buy price').fill('110');
   await page.getByLabel('Retail price (Used)').fill('135');
-  await page.getByRole('button', { name: '+ New seller' }).click();
+  // Add new customer → the new seller form; "Choose an existing customer" goes back to the search.
+  await page.getByTitle('Add new customer').click();
+  await expect(page.getByLabel('Seller name')).toBeVisible();
+  await page.getByRole('button', { name: 'Choose an existing customer' }).click();
+  await expect(page.getByLabel('Seller name')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ New seller' })).toHaveCount(0);
+  await page.getByTitle('Add new customer').click();
   await page.getByLabel('Seller name').fill(`${TAG} Sohel`);
   await page.getByLabel('Seller mobile').fill('019' + R + '9');
   await page.getByLabel('Seller address').fill('Uttara, Dhaka');

@@ -19,7 +19,7 @@ const tk = (v) => money(v);
 export default function BuyBack() {
   const [tab, setTab] = useState('new');
   return (
-    <section className="page">
+    <section className="page bb-page">
       <PageHead title="Buy back" sub="Buy a used phone or serial item from a customer: it goes into stock as (Used) at the price you pay. The old sale stays as it was." />
       <Tabs value={tab} onChange={setTab} tabs={[['new', 'New buy back'], ['list', 'Buy back list']]} />
       {tab === 'new' ? <NewBuyBack /> : <BuyBackList />}
@@ -157,12 +157,17 @@ function NewBuyBack() {
         )}
       </div>
       <div className="card bb-side">
-        <div className="bb-lab">Seller (customer)</div>
+        <div className="bb-lab-row">
+          <div className="bb-lab">{f.newSeller ? 'New seller' : 'Seller (customer)'}</div>
+          {f.newSeller && (
+            <button type="button" className="bb-back-btn" onClick={() => set({ newSeller: false, name: '', phone: '' })}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+              Choose an existing customer
+            </button>
+          )}
+        </div>
         {!f.newSeller ? (
-          <>
-            <CustomerPicker value={f.customer_id} onChange={(id) => set({ customer_id: id })} onAddNew={() => set({ newSeller: true, customer_id: '' })} />
-            <button type="button" className="link bb-small" onClick={() => set({ newSeller: true, customer_id: '' })}>+ New seller</button>
-          </>
+          <CustomerPicker value={f.customer_id} onChange={(id) => set({ customer_id: id })} onAddNew={(q = '') => { const t = String(q || '').trim(), num = /^[+\d\s-]{6,}$/.test(t); set({ newSeller: true, customer_id: '', name: num ? '' : t, phone: num ? t : '' }); }} />
         ) : (
           <div className="bb-g2">
             <Field label="Name *"><input value={f.name} onChange={(e) => set({ name: e.target.value })} aria-label="Seller name" /></Field>
@@ -173,7 +178,6 @@ function NewBuyBack() {
           <Field label="Address"><input value={f.address} onChange={(e) => set({ address: e.target.value })} placeholder={seller?.addresses ? 'On the customer card' : 'Optional'} aria-label="Seller address" /></Field>
           <Field label="NID number"><input value={f.nid} onChange={(e) => set({ nid: e.target.value })} placeholder="Optional" aria-label="Seller NID" /></Field>
         </div>
-        {f.newSeller && <button type="button" className="link bb-small" onClick={() => set({ newSeller: false })}>Choose an existing customer</button>}
         <div className="bb-tot"><span>Buy price (what the shop pays)</span><b>{pay > 0 ? tk(pay) : '—'}</b><span>Customer's due before this</span><b>{balance > 0 ? tk(balance) : balance < 0 ? `Advance ${tk(-balance)}` : '—'}</b></div>
         <div className="bb-lab">How the customer gets the money</div>
         {opts.map(([v, t, s]) => (
