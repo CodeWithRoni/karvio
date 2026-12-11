@@ -3106,7 +3106,7 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .set-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; align-items: start; }
 .set-body { min-width: 0; display: grid; gap: 18px; align-content: start; }
 .set-body > * { margin-top: 0; margin-bottom: 0; }
-.set-nav { position: sticky; top: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px; display: grid; gap: 2px; }
+.set-nav { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px; display: grid; gap: 2px; }
 .set-group { display: grid; gap: 2px; }
 .set-group + .set-group { margin-top: 6px; }
 .set-group-label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 800; padding: 10px 10px 4px; }
@@ -3174,3 +3174,9 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .setup-steps li.next a { border-color: var(--aqua); }
 .setup-steps li.next b { border-color: var(--aqua); color: var(--aqua); }
 @media (max-width: 900px) { .setup-steps { grid-template-columns: 1fr 1fr; } }
+
+/* Settings: the cards fit the space beside the left menu (not the whole window), and line up with the menu's top */
+.set-body { container-type: inline-size; }
+.set-body .smsf-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+@container (max-width: 700px) { .set-body .smsf-grid { grid-template-columns: 1fr; grid-auto-rows: auto; } }
+.set-body > .sms-warn:first-child, .set-body > .smsf-grid:first-child { margin-top: 0; }
