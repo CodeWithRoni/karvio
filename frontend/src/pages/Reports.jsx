@@ -1,6 +1,8 @@
 import ReportSelect from '../components/ReportSelect';
 import { ReportDirectory, SalesOverview, StockOverview, useReportPreferences } from '../components/ReportHub';
 import { quantityTotal } from '../lib/quantityTotals';
+// Stock summary: quantity columns get a Total by unit ("189 pcs · 12.5 kg"); different units are never added together.
+const STOCK_QTY = ['stock', 'reserved', 'available', 'age3', 'age6', 'age12', 'expiring', 'expired', 'warranty_unknown', 'age_unknown'];
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
@@ -247,7 +249,7 @@ export default function Reports() {
       {r && <h2 style={{ marginBottom: 10 }}>{title}</h2>}
       <div className={stock ? 'stock-summary-report' : ''}><DataTable title={title || 'Report'} loading={rep.loading} rows={type === 'sales' && g === 'invoice' && dueOnly ? rows.filter((row) => row.due_now > 0) : rows} onRowClick={openReportRow} totals={stock || salesReturns || (type === 'sales' && g === 'invoice' && dueOnly) ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
         rowClass={(row) => (row.status === 'cancelled' ? 'dim' : row.cheapest ? 'best' : '')}
-        columns={(r?.columns || []).filter((c) => !stock || showSerials || !['serial', 'serial_numbers'].includes(c.key)).map((c) => ({ ...c, ...((type === 'product_sales' && c.key === 'qty') || (type === 'service_sales' && ['qty', 'returned_qty'].includes(c.key)) ? { total: rows => quantityTotal(rows, c.key) } : type==='daily_summary' && c.key==='items' ? {total:rows=>quantityTotal(rows,'item_quantities')} : {}), ...(stock && c.type==='money' && c.sum ? {total:rows=>Math.round(rows.reduce((n,row)=>n+(Number(row[c.key]) || 0),0)*100)/100} : {}), className: c.key === 'serial_numbers' ? 'stock-serial-numbers' : c.key === 'items' || c.key === 'items_text' || c.key === 'issue' ? 'clip' : '' }))} /></div>
+        columns={(r?.columns || []).filter((c) => !stock || showSerials || !['serial', 'serial_numbers'].includes(c.key)).map((c) => ({ ...c, ...(stock && STOCK_QTY.includes(c.key) ? { sum: true, total: (rows) => quantityTotal(rows, c.key) } : {}), ...((type === 'product_sales' && c.key === 'qty') || (type === 'service_sales' && ['qty', 'returned_qty'].includes(c.key)) ? { total: rows => quantityTotal(rows, c.key) } : type==='daily_summary' && c.key==='items' ? {total:rows=>quantityTotal(rows,'item_quantities')} : {}), ...(stock && c.type==='money' && c.sum ? {total:rows=>Math.round(rows.reduce((n,row)=>n+(Number(row[c.key]) || 0),0)*100)/100} : {}), className: c.key === 'serial_numbers' ? 'stock-serial-numbers' : c.key === 'items' || c.key === 'items_text' || c.key === 'issue' ? 'clip' : '' }))} /></div>
       {stock && canSetWarranty && sf.stock_filter === 'warranty_unknown' && <p className="muted">Click a product to open its purchase and set the supplier warranty date.</p>}
       {lots && !purchase && <WarrantyLots row={lots} onClose={() => setLots(null)} onOpen={setPurchase} />}
       {returnDoc && <DocViewer doc={returnDoc} onClose={() => setReturnDoc(null)} />}

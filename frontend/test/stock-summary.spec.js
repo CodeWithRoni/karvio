@@ -115,3 +115,15 @@ test('Stock Summary toggles current serial numbers on screen and in Excel', asyn
   await expect(page.getByRole('cell', { name: 'STOCK-0002', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'STOCK-SOLD', exact: true })).toHaveCount(0);
 });
+test('Stock Summary: the Total row adds stock per unit',async({page})=>{
+ await page.setViewportSize({width:1600,height:1000});
+ await page.goto('/#/reports?type=stock_summary');
+ await page.getByPlaceholder('Search this table').fill('TP-Link Archer C');
+ const cells=page.locator('.dt tbody td[data-label="Stock"]');
+ await expect(cells).toHaveCount(4);
+ const sum=(await cells.allTextContents()).reduce((a,t)=>a+Number(t.replace(/[^\d.]/g,'')),0);
+ expect(sum).toBeGreaterThan(0);
+ const total=page.locator('.dt tfoot');
+ await expect(total.locator('td[data-label="Stock"]')).toHaveText(`${sum} pcs`);
+ await expect(total.locator('td[data-label="Available"]')).toHaveText(/\d+ pcs/);
+});
