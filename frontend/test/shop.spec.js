@@ -367,7 +367,7 @@ test('side menu cards and links appear in order', async ({ page }) => {
   expect((await cards.locator('.nav-group').allInnerTexts()).map((t) => t.trim().toLowerCase())).toEqual(['home', 'sales', 'courier', 'purchase', 'stock', 'service & warranty', 'party ledger', 'money & reports', 'approval', 'admin']);
   const links = async (title) => (await page.locator('.nav-card', { has: page.locator('.nav-group', { hasText: new RegExp(`^${title}$`, 'i') }) }).getByRole('link').allInnerTexts()).map((t) => t.split('\n')[0].trim());
   expect(await links('Home')).toEqual(['Dashboard', 'Advanced Search']);
-  expect(await links('Sales')).toEqual(['Point Of Sale', 'Sales', 'Sales Return', 'Sales Exchange', 'Online Orders', 'Quotation', 'Customers', 'Collection']);
+  expect(await links('Sales')).toEqual(['Point Of Sale', 'Sales', 'Sales Return', 'Sales Exchange', 'Buy Back', 'Online Orders', 'Quotation', 'Customers', 'Collection']);
   expect(await links('Courier')).toEqual(['Courier Information', 'Delivery Challan', 'Delivery Report']);
   expect(await links('Purchase')).toEqual(['Purchase', 'Purchase Return', 'Make Purchase', 'Purchase Order', 'Suppliers', 'Payment']);
   expect(await links('Stock')).toEqual(['Product', 'Product Setup', 'Price Manager', 'Barcode Labels', 'Stock Count']);

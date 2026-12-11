@@ -44,6 +44,7 @@ export const NAV = [
   { to: '/sales', label: 'Sales', perm: 'pos', key: '3' },
   { to: '/sales-returns', label: 'Sales Return', perm: 'sales.return' },
   { to: '/sales-exchanges', label: 'Sales Exchange', perm: 'sales.return' },
+  { to: '/buy-back', label: 'Buy Back', perm: 'buy_back' },
   { to: '/online-orders', label: 'Online Orders', perm: 'pos' },
   { to: '/quotation', label: 'Quotation', perm: 'pos' },
   { to: '/customers', label: 'Customers', key: '4', perm: { any: ['customers.view', 'customers', 'collect'] } },

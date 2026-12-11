@@ -90,7 +90,8 @@ var PERMS = {
   'dash.money':   'Dashboard — sales amounts, chart and history',
   'dash.top':     'Dashboard — top selling products',
   'dash.lowstock': 'Dashboard — low stock list',
-  'staff_salary': 'Staff & salary — attendance, advances and the salary sheet'
+  'staff_salary': 'Staff & salary — attendance, advances and the salary sheet',
+  'buy_back':     'Buy back — buy used phones and serial items from customers'
 };
 var DEFAULT_ROLE_PERMS = {
   manager: ['pos','sales.all','sales.return','purchase','products','cost','customers','suppliers','accounts','expenses','warranty','repairs','service','reports',
@@ -951,10 +952,17 @@ function evBatch_(user, list) {
   var ts = now_();
   insertMany_('ItemEvents', list.map(function (e) { return Object.assign({ ts: ts, user: user.name }, e); }));
 }
+/** A serial row that is history only: sent back to the supplier, or bought back (the unit lives on as a new row). */
+function serialGone_(s) { return s.status === 'returned_supplier' || s.status === 'bought_back'; }
 function serialIndex_() {
   if (_mem.__serialIdx) return _mem.__serialIdx;
   var m = {};
-  all_('SerialItems').forEach(function (s) { if (s.status !== 'cancelled') m[s.product_id + '|' + s.serial] = s; });
+  all_('SerialItems').forEach(function (s) {
+    if (s.status === 'cancelled') return;
+    // An old supplier return or buy back never hides a later live copy of the same serial.
+    var k = s.product_id + '|' + s.serial, cur = m[k];
+    if (!cur || serialGone_(cur) || !serialGone_(s)) m[k] = s;
+  });
   _mem.__serialIdx = m;
   return m;
 }
@@ -3125,7 +3133,7 @@ function branchReport_(p, user) {
 var APPROVAL_SHEET = '__KarvioApprovals', APPROVAL_MAX = 20000;
 var APPROVAL_KINDS = { purchase: 'Purchase', payment: 'Supplier payment', collection: 'Collection', expense: 'Expense', transfer: 'Branch transfer' };
 var APPROVAL_ROUTE = { 'purchase.create': 'purchase', 'supplier.payment': 'payment', 'customer.payment': 'collection', 'expense.create': 'expense', 'courier.manual.paid': 'expense', 'branch.transfer.send': 'transfer',
-  'hr.pay': 'expense', 'hr.pay.all': 'expense' }; // salary, advances and commission are expenses too
+  'hr.pay': 'expense', 'hr.pay.all': 'expense', 'buyback.create': 'purchase' }; // a buy back pays money for stock, like a purchase // salary, advances and commission are expenses too
 var DEFAULT_APPROVAL_SMS = '{staff} sent a {kind} for approval: {details}. Open Karvio → Approval. {shop}';
 function approvalUsers_() { try { var m = JSON.parse(getSetting_('approval_users', '{}') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
 function approvalKindsOf_(uid) { var k = approvalUsers_()[uid]; return Array.isArray(k) ? k.filter(function (x) { return APPROVAL_KINDS[x]; }) : []; }
@@ -3758,7 +3766,7 @@ function databaseReset_(p, user) {
   var sm = settingsMap_();
   var settings = keepSettings ? Object.keys(sm).filter(function (k) {
     // Attendance, salary payments, VAT marks and warranty SMS records belong to the old data (hr_cfg, the rules, stays).
-    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|svat_|wsms_|imei2_|imei_products$)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
+    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|svat_|wsms_|imei2_|imei_products$|bb_)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
   }).map(function (k) { return [k, sm[k]]; }) : [];
 
   wipeAll_(ss);
@@ -3780,7 +3788,7 @@ function databaseReset_(p, user) {
 var SECRET_KEYS = ['sms_api_key', 'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_redx_token'];
 function settingsGet_(p, user) {
   var m = Object.assign({}, settingsMap_());
-  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k.indexOf('imei2_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k.indexOf('imei2_') === 0 || k.indexOf('bb_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
   // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
   Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
@@ -5082,12 +5090,12 @@ function serialCaseMatch_(productId, serial) {
   var key = String(serial).trim().toLowerCase();
   var hits = all_('SerialItems').filter(function (s) { return s.product_id === productId && s.status !== 'cancelled' && String(s.serial).toLowerCase() === key; });
   // An old supplier return must not hide a later live copy of the same serial.
-  return hits.filter(function (s) { return s.status !== 'returned_supplier'; }).pop() || hits.pop() || null;
+  return hits.filter(function (s) { return !serialGone_(s); }).pop() || hits.pop() || null;
 }
 /** Name of another product that already holds this serial (live, sold or faulty), so a scan can never mean two products. */
 function serialOnOtherProduct_(productId, serial) {
   var key = String(serial).trim().toLowerCase();
-  var hit = all_('SerialItems').filter(function (s) { return s.product_id !== productId && s.status !== 'cancelled' && s.status !== 'returned_supplier' && String(s.serial).trim().toLowerCase() === key; })[0];
+  var hit = all_('SerialItems').filter(function (s) { return s.product_id !== productId && s.status !== 'cancelled' && !serialGone_(s) && String(s.serial).trim().toLowerCase() === key; })[0];
   if (!hit) return '';
   var pr = indexBy_(all_('Products'))[hit.product_id];
   return pr ? pr.name : 'another product';
@@ -5140,7 +5148,7 @@ function imeiPairs_(serials) {
 /** A serial number still in use somewhere (anything but a cancelled purchase or a unit sent back to the supplier). */
 function serialLive_(code) {
   var k = String(code || '').trim().toLowerCase();
-  return all_('SerialItems').some(function (s) { return s.status !== 'cancelled' && s.status !== 'returned_supplier' && String(s.serial).trim().toLowerCase() === k; });
+  return all_('SerialItems').some(function (s) { return s.status !== 'cancelled' && !serialGone_(s) && String(s.serial).trim().toLowerCase() === k; });
 }
 /** Save the IMEI 2 of the phones of one product (an empty IMEI 2 removes it). Any older pair that used the same IMEI 2
  *  for another phone no longer in use is dropped, so either IMEI always finds one phone. */
@@ -5167,7 +5175,7 @@ function imeiCheck_(p) {
   var want = {}; list.forEach(function (x) { want[x] = 1; });
   var used = {}, names = indexBy_(all_('Products')), all = imeiAll_(), live = {};
   all_('SerialItems').forEach(function (sn) {
-    if (sn.status === 'cancelled' || sn.status === 'returned_supplier') return;
+    if (sn.status === 'cancelled' || serialGone_(sn)) return;
     var k = String(sn.serial).trim(), pr = names[sn.product_id], label = pr ? pr.name : 'another product';
     live[k] = label;
     if (want[k]) used[k] = label;
@@ -5198,6 +5206,180 @@ function imeiCheckLine_(pr, sers, given, seen) {
     pairs[a] = b;
   });
   return pairs;
+}
+/* ---- Buy back: the shop buys a used phone or serial item from a customer ----
+ * The old sale stays as it was. The unit comes in as a purchase from the customer (number BB-…), into the
+ * "<product> (Used)" product, at the price paid, which is its new cost; it can be sold again like any stock.
+ * The row of the unit as it was sold becomes 'bought_back' (history only) and a new in-stock row starts.
+ * Money: the customer's account gets the whole price (CustomerLedger credit). Cash paid now is a debit + an
+ * AccountTxn out; whatever is not paid lowers their due first, then stays as their advance (used at the POS).
+ * Details are kept in Settings 'bb_<purchase id>' (seller's address and NID, the cut, how it was paid). */
+function bbGet_(id) { var o = jsonSetting_('bb_' + String(id || ''), null); return o && o.id ? o : null; }
+function bbPut_(o) { setSetting_('bb_' + o.id, JSON.stringify(o)); return o; }
+function bbAll_() {
+  var m = settingsMap_(), out = [];
+  Object.keys(m).forEach(function (k) { if (k.indexOf('bb_') === 0) { try { var o = JSON.parse(m[k]); if (o && o.id) out.push(o); } catch (e) {} } });
+  return out;
+}
+function isBuyback_(pur) { return !!pur && (/^BB-/.test(String(pur.invoice_no || '')) || !!bbGet_(pur.id)); }
+var BB_MODES = { cash: 1, due: 1, credit: 1, exchange: 1 };
+/** "<name> (Used)": made the first time from the product, with its group, brand, unit, warranty and IMEI setting. */
+function usedProduct_(pr, user) {
+  if (/\(used\)\s*$/i.test(pr.name)) return pr;
+  var name = pr.name + ' (Used)', found = all_('Products').filter(function (x) { return nameKey_(x.name) === nameKey_(name); })[0];
+  if (found) {
+    if (!isSerialProduct_(found)) fail_('"' + found.name + '" exists but has no serial tracking; turn on serial-based warranty for it first');
+    return found;
+  }
+  var made = productSave_({ name: name, sku: pr.sku || '', barcode: '', category_id: pr.category_id || '', subcategory_id: pr.subcategory_id || '', brand_id: pr.brand_id || '',
+    unit: pr.unit || 'pcs', has_warranty: true, warranty_type: 'serial', warranty_days: pr.warranty_days || 0, low_stock: 0,
+    description: String(pr.description || '').slice(0, 480) }, user);
+  if (isImeiProduct_(pr)) setImeiProduct_(made.id, true);
+  return made;
+}
+/** What the shop knows of a scanned IMEI / serial: sold by this shop (who, when, for how much), in stock, or not known. */
+function bbFind_(p, user) {
+  var code = imeiResolve_(p.code), k = code.toLowerCase();
+  if (!code) fail_('Scan or type the IMEI / serial number');
+  var rows = all_('SerialItems').filter(function (s) { return s.status !== 'cancelled' && !serialGone_(s) && String(s.serial).trim().toLowerCase() === k; });
+  var pmap = indexBy_(all_('Products')), two = imeiAll_().one;
+  var live = rows.filter(function (s) { return s.status !== 'sold'; })[0];
+  if (live) {
+    var lp = pmap[live.product_id] || {};
+    return { state: live.status === 'in_stock' ? 'in_stock' : 'busy', serial: live.serial, imei2: two[live.serial] || '', product: { id: lp.id, name: lp.name || '' }, status: live.status };
+  }
+  var rec = rows[rows.length - 1];
+  if (!rec) return { state: 'outside', serial: code, imei2: '' };
+  var pr = pmap[rec.product_id] || {}, sale = all_('Sales').filter(function (x) { return x.id === rec.sale_id; })[0];
+  var si = sale ? all_('SaleItems').filter(function (i) { return i.sale_id === sale.id && i.product_id === rec.product_id && parseList_(i.serials).indexOf(rec.serial) >= 0; })[0] : null;
+  var ratio = sale && num_(sale.subtotal) > 0 ? num_(sale.total) / num_(sale.subtotal) : 1;
+  var cust = sale && sale.customer_id ? all_('Customers').filter(function (c) { return c.id === sale.customer_id; })[0] : null;
+  return {
+    state: 'sold', serial: rec.serial, imei2: two[rec.serial] || '', product: { id: pr.id, name: pr.name || '', imei: isImeiProduct_(pr), used: /\(used\)\s*$/i.test(pr.name || '') },
+    used_name: /\(used\)\s*$/i.test(pr.name || '') ? pr.name : (pr.name || '') + ' (Used)',
+    sale: sale ? { id: sale.id, invoice_no: sale.invoice_no, date: sale.date, customer_id: sale.customer_id || '', customer_name: sale.customer_name || '' } : null,
+    customer: cust ? { id: cust.id, name: cust.name, phones: cust.phones, addresses: cust.addresses, balance: round_(customerBalances_()[cust.id] || 0) } : null,
+    price: si ? round_(num_(si.price) * ratio) : 0, warranty_expiry: si ? si.warranty_expiry : '', lifetime: si ? warrantyLifetime_(si.warranty_days, si.warranty_expiry) : false,
+    retail: pmap[rec.product_id] ? num_(pmap[rec.product_id].sale_price) : 0
+  };
+}
+/** The seller: an existing customer, or a new one (name and mobile needed; address and NID can stay empty). */
+function bbSeller_(p, user) {
+  var nid = String(p.nid || '').replace(/\s+/g, ' ').trim().slice(0, 30), addr = String(p.address || '').trim().slice(0, 200);
+  var cust = null;
+  if (p.customer_id) {
+    cust = all_('Customers').filter(function (c) { return c.id === p.customer_id; })[0];
+    if (!cust) fail_('Customer not found');
+  } else {
+    var name = String(p.name || '').trim(), phone = String(p.phone || '').replace(/[^\d+]/g, '');
+    if (!name) fail_("Enter the seller's name");
+    if (phone.replace(/\D/g, '').length < 10) fail_("Enter the seller's mobile number");
+    cust = customerByPhone_(phone) || insert_('Customers', { name: name, phones: phone, addresses: addr, note: '', opening_balance: 0, active: true, created_at: now_() });
+  }
+  // Fill what the customer card is missing: the address, and the NID in the note.
+  var patch = {};
+  if (addr && !String(cust.addresses || '').trim()) patch.addresses = addr;
+  if (nid && String(cust.note || '').indexOf(nid) < 0) patch.note = (String(cust.note || '').trim() + (cust.note ? '\n' : '') + 'NID: ' + nid).slice(0, 500);
+  if (Object.keys(patch).length) cust = update_('Customers', cust.id, patch);
+  return { cust: cust, nid: nid, address: addr || String(cust.addresses || '').split('|')[0] || '' };
+}
+function bbCreate_(p, user) {
+  var found = bbFind_({ code: p.serial }, user);
+  if (found.state === 'in_stock') fail_(found.serial + ' is in stock now (' + found.product.name + '); it cannot be bought back');
+  if (found.state === 'busy') fail_(found.serial + ' is ' + String(found.status).replace('_', ' ') + ' right now; finish that first');
+  var pmap = indexBy_(all_('Products')), shopSold = found.state === 'sold';
+  var pr = shopSold ? pmap[found.product.id] : pmap[p.product_id];
+  if (!pr) fail_(shopSold ? 'Product not found' : 'Select the product');
+  if (isService_(pr) || !isSerialProduct_(pr)) fail_(pr.name + ' has no serial number / IMEI tracking; buy back is for phones and serial items');
+  var price = round_(num_(p.price)), retail = round_(num_(p.retail));
+  if (!(price > 0)) fail_('Enter the amount you pay the customer');
+  if (!(retail > 0)) fail_('Enter the retail price of the used item');
+  var mode = String(p.mode || 'cash'); if (!BB_MODES[mode]) fail_('Choose how the customer gets the money');
+  var cutPct = shopSold && found.price > 0 ? round_(Math.max(0, (found.price - price) / found.price * 100), 2) : null;
+  var seller = bbSeller_(shopSold && !p.customer_id && !p.name && found.sale && found.sale.customer_id ? { customer_id: found.sale.customer_id, nid: p.nid, address: p.address } : p, user);
+  var cust = seller.cust, balance = round_(customerBalances_()[cust.id] || 0);
+  var cash = mode === 'cash' ? price : mode === 'due' ? round_(Math.max(price - Math.max(balance, 0), 0)) : 0;
+  var pays = cash > 0 ? payList_([{ account_id: p.account_id, amount: cash }]) : [];
+  if (cash > 0 && !pays.length) fail_('Choose the account the money is paid from');
+  var used = usedProduct_(pr, user);
+  var date = bookDate_(p.date, 'purchase'), no = nextNo_('seq_bb', 'BB-');
+  // The unit as it was sold becomes history; the purchase below starts its new in-stock row.
+  var old = null;
+  if (shopSold) {
+    old = all_('SerialItems').filter(function (s) { return s.status === 'sold' && String(s.serial).trim().toLowerCase() === found.serial.toLowerCase(); }).pop();
+    if (!old) fail_('This item is no longer sold on ' + (found.sale ? found.sale.invoice_no : 'its invoice'));
+    update_('SerialItems', old.id, { status: 'bought_back' });
+    delete _mem.__serialIdx;
+  }
+  var cutText = cutPct !== null ? cutPct + '% cut · ' + round_(found.price - price) : '';
+  var how = mode === 'exchange' ? 'for an exchange' : mode === 'credit' ? 'kept as advance' : mode === 'due' ? 'due taken first' : 'cash';
+  var det = purchaseCreate_({ date: date, note: String(p.note || '').trim().slice(0, 300),
+    items: [{ product_id: used.id, qty: 1, cost: price, sale_price: retail, serials: [found.serial], imei2: shopSold ? undefined : (p.imei2 ? (function (m) { m[found.serial] = String(p.imei2).trim(); return m; })({}) : {}) }] },
+    user, { invoice_no: no, buyback: { party: cust.name, note: 'Bought back' + (cutText ? ' · ' + cutText : '') + ' · ' + how } });
+  var pur = det.purchase;
+  pays.forEach(function (x) { acctTxn_(x.account_id, 'out', x.amount, 'buyback', pur.id, 'Buy back ' + no + ' · ' + cust.name, user, date); });
+  insert_('CustomerLedger', { date: date, customer_id: cust.id, type: 'buyback', ref_id: pur.id, ref_no: no, debit: cash, credit: price, note: 'Buy back ' + no + ' · ' + used.name + ' · ' + found.serial, voided: false });
+  var offDue = round_(Math.min(Math.max(balance, 0), price - cash)), credit = round_(price - cash - offDue);
+  var meta = bbPut_({ id: pur.id, no: no, date: date, status: 'active', serial: found.serial, imei2: shopSold ? found.imei2 : String(p.imei2 || '').trim(),
+    product_id: pr.id, product_name: pr.name, used_id: used.id, used_name: used.name, shop_sold: shopSold, old_serial_id: old ? old.id : '',
+    sale_id: found.sale ? found.sale.id : '', invoice_no: found.sale ? found.sale.invoice_no : '', sold_to: found.sale ? found.sale.customer_name : '', sold_price: shopSold ? found.price : 0,
+    price: price, cut_pct: cutPct, cut: cutPct !== null ? round_(found.price - price) : 0, retail: retail,
+    customer_id: cust.id, customer_name: cust.name, phone: String(cust.phones || '').split(',')[0] || '', address: seller.address, nid: seller.nid,
+    mode: mode, cash: cash, account_id: pays[0] ? pays[0].account_id : '', off_due: offDue, credit: credit, balance_before: balance,
+    note: String(p.note || '').trim().slice(0, 300), user: user.name, created_at: now_() });
+  audit_(user, 'buyback_create', no + ' · ' + found.serial + ' · ' + cust.name + ' · ' + price);
+  return Object.assign(det, { buyback: bbOut_(meta) });
+}
+function bbOut_(o) {
+  var accs = indexBy_(all_('Accounts'));
+  return Object.assign({}, o, { account: o.account_id && accs[o.account_id] ? accs[o.account_id].name : '', imei2: o.imei2 || imeiAll_().one[o.serial] || '' });
+}
+function bbList_(p) {
+  var q = String(p.q || '').trim().toLowerCase(), from = String(p.from || ''), to = String(p.to || '');
+  var purs = indexBy_(all_('Purchases').filter(function (d) { return branchSees_('Purchases', d.id); }));
+  return bbAll_().filter(function (o) {
+    if (!purs[o.id]) return false;
+    if (from && o.date < from) return false; if (to && o.date > to) return false;
+    if (p.status && o.status !== p.status) return false;
+    if (q && [o.no, o.serial, o.imei2, o.customer_name, o.phone, o.nid, o.used_name, o.invoice_no].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)) || String(b.no).localeCompare(String(a.no)); }).slice(0, 1000).map(bbOut_);
+}
+function bbDetail_(p) {
+  var o = bbGet_(p.id) || bbAll_().filter(function (x) { return x.no === p.id; })[0];
+  if (!o) fail_('Buy back not found');
+  branchRequire_('Purchases', o.id);
+  var out = bbOut_(o), cust = all_('Customers').filter(function (c) { return c.id === o.customer_id; })[0];
+  out.customer = cust ? { id: cust.id, name: cust.name, phones: cust.phones, addresses: cust.addresses } : null;
+  return out;
+}
+/** Cancel: the unit leaves stock again (it must still be in stock), the money and the customer's credit are voided,
+ *  and the unit is again sold on its old invoice. Needs the cancel permission and the admin password, like any reversal. */
+function bbCancel_(p, user) {
+  var o = bbGet_(p.id); if (!o) fail_('Buy back not found');
+  if (o.status !== 'active') fail_(o.no + ' is already cancelled');
+  var reason = String(p.reason || '').trim();
+  reverse_({ type: 'purchase', id: o.id, reason: reason, password: p.password, _buyback: true }, user);
+  voidRefs_('AccountTxns', o.id, 'buyback'); voidRefs_('CustomerLedger', o.id);
+  if (o.old_serial_id) {
+    var old = all_('SerialItems').filter(function (s) { return s.id === o.old_serial_id; })[0];
+    if (old && old.status === 'bought_back') update_('SerialItems', old.id, { status: 'sold' });
+    delete _mem.__serialIdx;
+  }
+  o.status = 'cancelled'; o.cancel_reason = reason; o.cancelled_at = now_(); o.cancelled_by = user.name;
+  bbPut_(o);
+  audit_(user, 'buyback_cancel', o.no + ' · ' + reason);
+  return bbOut_(o);
+}
+/** The whole life of one unit from its events: sales, buy backs (with the cut) and where it is now. */
+function bbLifecycle_(serial) {
+  var k = String(serial || '').toLowerCase(), sales = 0, backs = 0, cut = 0;
+  all_('ItemEvents').forEach(function (e) {
+    if (String(e.serial || '').toLowerCase() !== k) return;
+    if (e.event === 'sale') sales++;
+  });
+  bbAll_().forEach(function (o) { if (o.status === 'active' && String(o.serial).toLowerCase() === k) { backs++; cut = round_(cut + num_(o.cut)); } });
+  return { times_sold: sales, times_bought_back: backs, cut_kept: cut };
 }
 /**
  * Serial-tracked products: the product's cost is the average of the purchase costs of the units now in stock.
@@ -5280,7 +5462,7 @@ function purchaseSerialKey_(productId, serial) {
 
 function purchaseSerialCheck_(productId, serial) {
   var existing = serialCaseMatch_(productId, serial);
-  if (existing && existing.status !== 'returned_supplier')
+  if (existing && !serialGone_(existing))
     return { serial: serial, error: 'Serial already exists in Karvio for this product: ' + serial };
   var other = serialOnOtherProduct_(productId, serial);
   if (other) return { serial: serial, error: 'Serial ' + serial + ' already belongs to ' + other + '. A serial number can belong to only one product' };
@@ -5350,7 +5532,8 @@ function purchaseCreate_(p, user, keep) {
     var through = subtotal > 0 ? round_(total * grossAllocated / subtotal) : 0;
     l.inventoryCost = round_(through - netAllocated); netAllocated = through;
   });
-  var pays = payList_(p.payments), paid = round_(sum_(pays, function (x) { return x.amount; }));
+  // A buy back (keep.buyback) is settled with the customer (cash and / or their account), never as a supplier due.
+  var pays = keep.buyback ? [] : payList_(p.payments), paid = keep.buyback ? total : round_(sum_(pays, function (x) { return x.amount; }));
   if (paid > total + 0.005) fail_('Paid amount (' + paid + ') exceeds the purchase total (' + total + ')');
   var due = round_(total - paid);
   if (due > 0.005 && !supplier) fail_('Select a supplier to buy on credit');
@@ -5382,7 +5565,7 @@ function purchaseCreate_(p, user, keep) {
   }
   var inv = keep.invoice_no || nextNo_('seq_purchase', 'PUR-');
   var pur = insert_('Purchases', {
-    invoice_no: inv, date: date, supplier_id: supplier ? supplier.id : '', supplier_name: supplier ? supplier.name : '',
+    invoice_no: inv, date: date, supplier_id: supplier ? supplier.id : '', supplier_name: supplier ? supplier.name : keep.buyback ? keep.buyback.party : '',
     subtotal: subtotal, discount: discount, total: total, paid: paid, due: due, note: p.note || '', status: 'active',
     user: keep.user || user.name, created_at: keep.created_at || now_(), payments: pays, supplier_invoice: supInv
   });
@@ -5408,7 +5591,7 @@ function purchaseCreate_(p, user, keep) {
     l.serials.forEach(function (s, serialNo) {
       var serialCost = round_(l.inventoryCost * (serialNo + 1) / l.qty, 4) - round_(l.inventoryCost * serialNo / l.qty, 4);
       newSerials.push({ product_id: pr.id, serial: s, purchase_id: pur.id, sale_id: '', status: 'in_stock', cost: round_(serialCost, 4), created_at: now_() });
-      events.push({ serial: s, product_id: pr.id, product_name: pr.name, event: 'purchase', ref_type: 'purchase', ref_id: pur.id, ref_no: inv, party: pur.supplier_name, qty: 1, amount: l.cost, note: 'Stock received' });
+      events.push({ serial: s, product_id: pr.id, product_name: pr.name, event: keep.buyback ? 'buyback' : 'purchase', ref_type: 'purchase', ref_id: pur.id, ref_no: inv, party: pur.supplier_name, qty: 1, amount: l.cost, note: keep.buyback ? keep.buyback.note : 'Stock received' });
     });
     if (!l.serials.length) events.push({ serial: '', product_id: pr.id, product_name: pr.name, event: 'purchase', ref_type: 'purchase', ref_id: pur.id, ref_no: inv, party: pur.supplier_name, qty: l.qty, amount: l.total, note: 'Stock received' });
   });
@@ -5996,6 +6179,7 @@ function sreturnsList_(p, user, allRows) {
 function preturnCreate_(p, user) {
   var pur = all_('Purchases').filter(function (x) { return x.id === p.purchase_id; })[0];
   if (!pur || pur.status !== 'active') fail_('Purchase not found or cancelled');
+  if (isBuyback_(pur)) fail_(pur.invoice_no + ' is a buy back from a customer; it cannot be returned to a supplier. Cancel it in Buy back instead');
   branchRequire_('Purchases', pur.id);
   var pmap = indexBy_(all_('Products')), sidx = serialIndex_();
   var pitems = all_('PurchaseItems').filter(function (i) { return i.purchase_id === pur.id; });
@@ -6653,6 +6837,7 @@ function reverse_(p, user) {
     audit_(user, 'reverse_manual_challan', { id: p.id, reason: reason });
     return cancelled;
   }
+  if (p.type === 'purchase' && !p._buyback) { var bbp = all_('Purchases').filter(function (x) { return x.id === p.id; })[0]; if (isBuyback_(bbp)) fail_(bbp.invoice_no + ' is a buy back: cancel it in Buy back'); }
   var fn = { sale: reverseSale_, purchase: reversePurchase_, sreturn: reverseSreturn_, preturn: reversePreturn_, cpay: reversePayment_, spay: reversePayment_, expense: reverseExpense_, account: reverseAccountEntry_, rebate: reverseRebate_, cadjust: reverseAdjust_, sadjust: reverseAdjust_ }[p.type];
   if (!fn) fail_('Unknown transaction type');
   var docTable = { sale: 'Sales', purchase: 'Purchases', sreturn: 'SalesReturns', preturn: 'PurchaseReturns', cpay: 'CustomerLedger', spay: 'SupplierLedger', rebate: 'SupplierLedger', cadjust: 'CustomerLedger', sadjust: 'SupplierLedger', expense: 'Expenses', account: 'AccountTxns' }[p.type];
@@ -6797,6 +6982,7 @@ function purchaseEdit_(p, user) {
   confirmAdmin_(user, p.password);
   var pur = all_('Purchases').filter(function (x) { return x.id === p.id; })[0];
   if (!pur || pur.status !== 'active') fail_('Purchase not found or already cancelled');
+  if (isBuyback_(pur)) fail_(pur.invoice_no + ' is a buy back: cancel it in Buy back and enter it again');
   branchRequire_('Purchases', pur.id);
   lockCheck_(pur.date, 'a purchase');
   if (all_('PurchaseReturns').some(function (r) { return r.purchase_id === pur.id && r.status === 'active'; })) fail_('This purchase has a return to the supplier. Cancel the return first');
@@ -6826,7 +7012,7 @@ function reversePurchase_(p, user, reason) {
   if (linked) fail_('This purchase has a supplier rebate (' + linked.ref_no + '). Void the rebate first');
   var pmap = indexBy_(all_('Products')), sidx = serialIndex_(), items = all_('PurchaseItems').filter(function (i) { return i.purchase_id === pur.id; });
   var purchaseEvent = 0;
-  all_('ItemEvents').forEach(function (e) { if (e.ref_type === 'purchase' && e.ref_id === pur.id && e.event === 'purchase') purchaseEvent = Math.max(purchaseEvent, e._row); });
+  all_('ItemEvents').forEach(function (e) { if (e.ref_type === 'purchase' && e.ref_id === pur.id && (e.event === 'purchase' || e.event === 'buyback')) purchaseEvent = Math.max(purchaseEvent, e._row); });
   var activeSales = indexBy_(all_('Sales').filter(function (s) { return s.status === 'active'; }));
   var activeReturns = indexBy_(all_('PurchaseReturns').filter(function (r) { return r.status === 'active'; }));
   var affected = {}; items.forEach(function (i) { affected[i.product_id] = true; });
@@ -7234,7 +7420,8 @@ function itemHistory_(p, user) {
   var serialRecs = p.exact_product ? [] : all_('SerialItems').filter(function (s) { return s.serial.toLowerCase() === ql && s.status !== 'cancelled' && visibleSerial(s); });
   if (serialRecs.length) {
     res.kind = 'serial';
-    var rec = serialRecs[serialRecs.length - 1], pr = pmap[rec.product_id] || {};
+    // the unit as it is now (a bought-back row is only its past)
+    var rec = serialRecs.filter(function (x) { return !serialGone_(x); }).pop() || serialRecs[serialRecs.length - 1], pr = pmap[rec.product_id] || {};
     var pur = purs[rec.purchase_id], sale = rec.sale_id ? sales[rec.sale_id] : null, si = null;
     if (sale) si = all_('SaleItems').filter(function (i) { return i.sale_id === sale.id && i.product_id === rec.product_id && parseList_(i.serials).indexOf(rec.serial) >= 0; })[0];
     var inDate = pur ? pur.date : fixed ? '' : String(rec.created_at).slice(0, 10), outDate = sale ? sale.date : today_();
@@ -7248,6 +7435,11 @@ function itemHistory_(p, user) {
     };
     var ids = {}; serialRecs.forEach(function (s) { ids[s.product_id] = 1; });
     res.timeline = sortEv(events.filter(function (e) { return e.serial.toLowerCase() === ql; }));
+    // Buy backs of this unit: who sold it back, the cut, how they were paid; and a short life summary.
+    res.buybacks = bbAll_().filter(function (o) { return String(o.serial).toLowerCase() === ql && !!purs[o.id]; })
+      .sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)) || String(a.no).localeCompare(String(b.no)); })
+      .map(function (o) { return { id: o.id, no: o.no, date: o.date, status: o.status, customer_name: o.customer_name, price: o.price, sold_price: o.sold_price, cut_pct: o.cut_pct, cut: o.cut, mode: o.mode, shop_sold: o.shop_sold }; });
+    if (res.buybacks.length) res.lifecycle = bbLifecycle_(ql);
     res.claims = all_('WarrantyClaims').filter(function (c) { return c.serial.toLowerCase() === ql && !!sales[c.sale_id] && ownSale(sales[c.sale_id]); }).map(function (c) { var o = Object.assign({}, c); delete o._row; try { o.log = JSON.parse(c.log || '[]'); } catch (e) { o.log = []; } return o; });
     res.cards = historyCards_('serial', { serial: ql, product: pr, summary: res.summary }, user);
     return res;
@@ -9587,6 +9779,11 @@ var ROUTES = {
   'serials.list':     r_(null, serialsList_),
   'serials.find':     r_(null, serialFind_),
   'imei.check':       r_('purchase', imeiCheck_),
+  'buyback.find':     r_('buy_back', bbFind_),
+  'buyback.create':   r_('buy_back', bbCreate_, true),
+  'buyback.list':     r_('buy_back', bbList_),
+  'buyback.detail':   r_('buy_back', bbDetail_),
+  'buyback.cancel':   r_('buy_back', bbCancel_, true),
   'product.history':  r_(null, function (p, u) { if (!can_(u, 'pos') && !can_(u, 'purchase')) fail_('Permission denied'); return productHistory_(p, u); }),
   'sale.promise':     r_('pos', salePromise_, true),
   'customer.promise': r_('customers', customerPromise_, true),

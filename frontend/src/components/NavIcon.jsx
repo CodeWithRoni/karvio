@@ -27,6 +27,7 @@ const shapes = {
   '/stock-count': <><path d="M4 4h16v16H4z"/><path d="m8 12 3 3 5-6"/></>,
   '/branch-transfer': <><path d="M4 9h13l-3-3m6 9H7l3 3"/></>,
   '/sales-returns': <><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></>,
+  '/buy-back': <><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l2.5 2.5"/></>,
   '/sales-exchanges': <><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 12 4 4-4 4"/><path d="M21 16H7"/></>,
   '/purchase-returns': <><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/><path d="M19 3v4"/></>,
   '/purchase-new': <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 8v8m-4-4h8"/></>,

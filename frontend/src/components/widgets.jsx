@@ -144,7 +144,7 @@ export const cleanPays = (arr) => arr.map((p) => ({ account_id: p.account_id, am
 /* ------------------------------------------------------------------
  * Admin-authorised reversal dialog
  * ---------------------------------------------------------------- */
-export function ReverseDialog({ open, onClose, type, id, label, onDone, description }) {
+export function ReverseDialog({ open, onClose, type, id, label, onDone, description, action }) {
   const [reason, setReason] = useState('');
   const [password, setPassword] = useState('');
   const [busy, run] = useAction();
@@ -153,7 +153,7 @@ export function ReverseDialog({ open, onClose, type, id, label, onDone, descript
   useEffect(() => { if (open) { setReason(''); setPassword(''); } }, [open]);
   const submit = async (e) => {
     e?.preventDefault();
-    await run(() => api('reverse', { type, id, reason, password }), description ? `${label} cancelled` : `${label} cancelled — stock, balances and ledgers restored`);
+    await run(() => (action ? api(action, { id, reason, password }) : api('reverse', { type, id, reason, password })), description ? `${label} cancelled` : `${label} cancelled — stock, balances and ledgers restored`);
     await refresh('all');
     onDone?.(); onClose();
   };

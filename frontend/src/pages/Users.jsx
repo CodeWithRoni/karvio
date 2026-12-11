@@ -106,6 +106,7 @@ const PERM_GROUPS = [
     ['pos.invoice_search', 'POS — Search invoices', 'Find and view invoices from the POS screen'],
     ['sales.all', 'See other staff’s sales'],
     ['sales.return', 'Sales return & exchange'],
+    ['buy_back', 'Buy back', 'Buy used phones and serial items from customers'],
     ['customers.view', 'Customers — see the list', 'Name, phone, address'],
     ['collect', 'Collect due payments', 'Take money from a customer', 'collect'],
     ['customers', 'Customer dues, ledger & refunds', 'The Collection page'],

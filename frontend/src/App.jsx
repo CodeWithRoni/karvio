@@ -57,6 +57,7 @@ const Reports = page(() => import('./pages/Reports'));
 const Users = page(() => import('./pages/Users'));
 const Activity = page(() => import('./pages/Activity'));
 const StaffSalary = page(() => import('./pages/StaffSalary'));
+const BuyBack = page(() => import('./pages/BuyBack'));
 const MyAttendance = page(() => import('./pages/MyAttendance'));
 const Settings = page(() => import('./pages/Settings'));
 const ErpColor = page(() => import('./pages/ErpColor'));
@@ -142,6 +143,7 @@ export default function App() {
               <Route path="sales/:id" element={<Guard perm="pos"><Sales /></Guard>} />
               <Route path="sales-returns" element={<Guard perm="sales.return"><Sales key="returns" mode="returns" /></Guard>} />
               <Route path="sales-exchanges" element={<Guard perm="sales.return"><Sales key="exchanges" mode="exchanges" /></Guard>} />
+              <Route path="buy-back" element={<Guard perm="buy_back"><BuyBack /></Guard>} />
               <Route path="quotation" element={<Guard perm="pos"><Quotation /></Guard>} />
               <Route path="customers" element={<Guard perm={{ any: ['customers.view', 'customers', 'collect'] }}><Customers /></Guard>} />
               <Route path="customers/:id" element={<Guard perm={{ any: ['customers.view', 'customers', 'collect'] }}><Customers /></Guard>} />

@@ -513,7 +513,8 @@ export function PurchaseDetail({ id, onClose, onChanged }) {
         </div>
         {p.status === 'active' && <Link className="btn btn-ghost" to={`/barcodes?purchase=${p.id}`}>Print barcode labels</Link>}
         <span className="spacer" />
-        {p.status === 'active' && <>{can('cancel') && <Btn kind="danger" onClick={() => setRev(true)}>Cancel purchase</Btn>}{can('cancel') && can('purchase') && <Btn kind="primary" onClick={() => setEditing(true)} title="Change items, costs, payments or the supplier — the purchase keeps its number">✎ Edit</Btn>}<Btn onClick={() => setRet(true)}>Return to supplier</Btn></>}
+        {p.status === 'active' && /^BB-/.test(p.invoice_no || '') && <span className="muted" style={{ fontSize: 12.5 }}>Bought back from a customer — open it in <b>Sales → Buy Back</b> to print or cancel.</span>}
+        {p.status === 'active' && !/^BB-/.test(p.invoice_no || '') && <>{can('cancel') && <Btn kind="danger" onClick={() => setRev(true)}>Cancel purchase</Btn>}{can('cancel') && can('purchase') && <Btn kind="primary" onClick={() => setEditing(true)} title="Change items, costs, payments or the supplier — the purchase keeps its number">✎ Edit</Btn>}<Btn onClick={() => setRet(true)}>Return to supplier</Btn></>}
       </>}>
       {loading && <Loading />}<ErrorBox error={error} onRetry={reload} />
       {p && <>

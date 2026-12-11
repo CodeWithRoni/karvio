@@ -10,7 +10,7 @@ import DocViewer, { DOC_PERM } from '../components/DocViewer';
 const EV = {
   purchase: ['Purchased from supplier', 'purchase'], sale: ['Sold', 'sale'], sale_return: ['Returned by customer', 'return'],
   purchase_return: ['Returned to supplier', 'return'], sale_cancelled: ['Sale cancelled', 'cancel'], purchase_cancelled: ['Purchase cancelled', 'cancel'],
-  return_cancelled: ['Return cancelled', 'cancel'], stock_adjust: ['Stock adjusted', 'return'], warranty_in: ['Received for warranty', 'warranty']
+  return_cancelled: ['Return cancelled', 'cancel'], buyback: ['Bought back from customer', 'purchase'], stock_adjust: ['Stock adjusted', 'return'], warranty_in: ['Received for warranty', 'warranty']
 };
 const evLabel = (e) => EV[e]?.[0] || (e.startsWith('warranty_') ? 'Warranty: ' + e.slice(9).replace(/_/g, ' ') : e);
 const evKind = (e) => EV[e]?.[1] || (e.startsWith('warranty') ? 'warranty' : 'sale');
@@ -138,6 +138,7 @@ export default function History() {
               );
             })}
           </div>
+          {res.kind === 'serial' && res.buybacks?.length > 0 && <BuybackLife res={res} />}
           <div className="card" style={{ marginTop: 16 }}>
             <div className="card-head"><h2>{res.kind === 'product' ? 'Movement history' : 'Timeline'}</h2>{res.kind === 'product' && <span className="muted">latest 300 events</span>}</div>
             <Timeline items={res.kind === 'product' ? [...res.timeline].reverse() : res.timeline} DocNo={DocNo} />
@@ -198,6 +199,22 @@ function LineInfo({ p, kind, onProduct, onSerial }) {
       </div>
       {sers.length > 0 && <div className="hc-sers">{sers.map((sn) => <button key={sn} type="button" onClick={() => onSerial(sn)}>{sn}</button>)}</div>}
     </li>
+  );
+}
+
+const BB_HOW = { cash: 'cash', due: 'due taken first', credit: 'kept as advance', exchange: 'exchange' };
+/** A unit that came back: how many times it was sold and bought back, the cut the shop kept, and each buy back. */
+function BuybackLife({ res }) {
+  const l = res.lifecycle || {};
+  return (
+    <div className="card bb-life" style={{ marginTop: 16 }}>
+      <div className="card-head"><h2>Sold and bought back</h2><span className="muted">Now: {res.summary?.status === 'sold' ? `sold to ${res.summary.customer || 'a customer'}` : String(res.summary?.status || '').replace('_', ' ')}</span></div>
+      <div className="bb-life-kv"><span>Times sold <b>{l.times_sold ?? '—'}</b></span><span>Times bought back <b>{l.times_bought_back ?? 0}</b></span><span>Cut kept by the shop <b>{money(l.cut_kept || 0)}</b></span></div>
+      <ul className="hc-list">{res.buybacks.map((b) => (
+        <li key={b.id} className="hc-row"><div className="hc-top"><b>{b.no}</b><span className="muted">{fdate(b.date)}</span>{b.status !== 'active' && <Badge tone="red">cancelled</Badge>}<span className="spacer" /><b className="num">{money(b.price, false)}</b></div>
+          <div className="hc-party">from {b.customer_name}{b.shop_sold && b.cut_pct !== null ? <span className="bb-cut">{b.cut_pct}% cut · {money(b.cut, false)}</span> : <span className="muted"> · outside item</span>}<span className="muted"> · {BB_HOW[b.mode] || b.mode}</span></div></li>
+      ))}</ul>
+    </div>
   );
 }
 

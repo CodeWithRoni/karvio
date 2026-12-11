@@ -6,6 +6,7 @@ import PosProductTree, { ProductTreeIcon } from '../components/PosProductTree';
 import { useStore, shopDay } from '../lib/store';
 import { vatSettings } from '../lib/vat';
 import { isImei } from '../lib/imei';
+import { POS_BUYBACK_KEY } from '../lib/buyback';
 import { api } from '../lib/api';
 import { money, qty as fqty, round2, isDecimalUnit, fdate, fdatetime, isLifetime, isLifetimeDate, parseWarrantyDays } from '../lib/format';
 import { printReceipt, printInvoice, printPreviousDueReceipt } from '../lib/receipt';
@@ -59,6 +60,8 @@ export default function POS() {
   const [serialFor, setSerialFor] = useState(null);
   const [quick, setQuick] = useState(null);
   const [done, setDone] = useState(null);
+  // Exchange from Buy back: { no, label, amount, customer_name } — the customer's advance from that buy back pays this sale.
+  const [bbNote, setBbNote] = useState(null);
   // Cost peek: Show / Hide under "Cost" for each item. Screen only — never sent with the sale or printed.
   const canCost = useStore((st) => st.can('pos.cost'));
   const [costShown, setCostShown] = useState({});
@@ -197,15 +200,24 @@ export default function POS() {
   if (due > 0.004 && !customer) problems.push('Cash sales must be fully paid — select a customer to sell on due');
 
   const selectCustomer = (id) => {
+    setBbNote(null);
     setCustomerId(id); setUseCredit(false); setPayPrevious(false); setPreviousPays(defaultPay(''));
     if (id) { setPaysRaw(defaultPay('')); setPayTouched(true); refresh('customers'); }
     else setPayTouched(false); // back to a cash sale: auto-fill the full amount again
   };
+  // Opened from Buy back → "Exchange": that customer, with their advance ticked.
+  useEffect(() => {
+    let h;
+    try { h = JSON.parse(sessionStorage.getItem(POS_BUYBACK_KEY) || 'null'); sessionStorage.removeItem(POS_BUYBACK_KEY); } catch { h = null; }
+    if (!h || !h.customer_id || editing) return;
+    selectCustomer(h.customer_id); setUseCredit(true); setBbNote(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [confirmUI, ask] = useConfirm();
   const clearAsk = () => (editing ? { title: `Stop editing ${editing.invoice_no}?`, message: `Nothing changes on ${editing.invoice_no}. The screen is cleared for a new sale.`, confirmLabel: 'Stop editing' }
     : { title: 'Clear the cart?', message: 'All items, the customer and payments on this screen will be removed.' });
-  const reset = () => { setPayPrevious(false); setPreviousPays(defaultPay('')); setNextPay(''); setSmsOverride(null); setVatInv(false); setCart([]); setCustomerId(''); setDiscount(''); setPaysRaw(defaultPay()); setPayTouched(false); setUseCredit(false); setNote(''); setEditing(null); searchRef.current?.focus(); };
+  const reset = () => { setBbNote(null); setPayPrevious(false); setPreviousPays(defaultPay('')); setNextPay(''); setSmsOverride(null); setVatInv(false); setCart([]); setCustomerId(''); setDiscount(''); setPaysRaw(defaultPay()); setPayTouched(false); setUseCredit(false); setNote(''); setEditing(null); searchRef.current?.focus(); };
   useEffect(() => onShopDraftsCleared(() => { reset(); setHolds([]); refresh('products').catch(() => {}); }), []);
 
   // Hold: put this cart aside (items, customer, discount, price tier, note) and start a fresh one.
@@ -374,6 +386,12 @@ export default function POS() {
             ))}</div> : <p className="muted">No sales on hold.</p>}
             <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Held sales stay on this computer until resumed. Stock is not reserved: it is checked when the sale is completed.</p>
           </Modal>
+        )}
+        {bbNote && customerId && !editing && (
+          <div className="pos-edit-banner pos-bb-banner" role="status">
+            <b>⟲ Exchange — Buy back {bbNote.no}</b>
+            <span>{bbNote.label} from {bbNote.customer_name}: <b>{money(bbNote.amount)}</b> is the customer's advance and is taken off this sale (tick “Use customer advance”). Add the new item.</span>
+          </div>
         )}
         {editing && (
           <div className="pos-edit-banner" role="status">
