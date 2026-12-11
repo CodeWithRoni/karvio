@@ -4397,9 +4397,24 @@ var DEFAULT_WARRANTY_SMS = 'Dear {name}, the warranty of your {product} bought f
 function warrantySmsDays_() { var n = Math.round(Number(getSetting_('sms_warranty_days', '30'))); return n >= 1 && n <= 60 ? n : 30; }
 function warrantySmsMin_() { var n = num_(getSetting_('sms_warranty_min', '0')); return n > 0 ? n : 0; }
 function warrantySent_(month) { return jsonSetting_('wsms_' + month, {}); }
+/** A mark is { d: day, p: number, h: message hash, at: time } (older marks: just the day). The SMS goes to the gateway
+ *  after the save, so a mark whose SMS the gateway then refused (SMS log "failed") does not count: the item is sent again. */
+function warrantyMarkKey_(phone, message) { return phone + '|' + hash_('warranty-sms', message).slice(0, 16); }
+function warrantyFailedSms_() {
+  var out = {};
+  all_('SmsLog').forEach(function (l) { if (l.status === 'failed') { var k = warrantyMarkKey_(String(l.phone || ''), String(l.message || '')); if (!out[k] || String(l.ts) > out[k]) out[k] = String(l.ts); } });
+  return out;
+}
+function warrantyMarkDay_(v, failed) {
+  if (!v) return '';
+  if (typeof v === 'string') return v;
+  var f = v.p && v.h ? failed()[v.p + '|' + v.h] : '';
+  return f && f >= String(v.at || '') ? '' : String(v.d || '');
+}
 /** Items whose warranty ends between today and `days` days from now (not returned, sale not cancelled). */
 function warrantyEnding_(days) {
-  var today = today_(), to = addDays_(today, days), min = warrantySmsMin_(), sent = {};
+  var today = today_(), to = addDays_(today, days), min = warrantySmsMin_(), sent = {}, failedIdx = null;
+  var failed = function () { return failedIdx = failedIdx || warrantyFailedSms_(); };
   var sales = {}; all_('Sales').forEach(function (s) { if (s.status === 'active' && branchSees_('Sales', s.id)) sales[s.id] = s; });
   var custs = indexBy_(all_('Customers')), rets = {}, back = {};
   all_('SalesReturns').forEach(function (r) { if (r.status === 'active') rets[r.id] = 1; });
@@ -4411,7 +4426,7 @@ function warrantyEnding_(days) {
     var m = exp.slice(0, 7); if (!sent[m]) sent[m] = warrantySent_(m);
     var c = custs[s.customer_id] || null, phone = c ? parseList_(c.phones)[0] || '' : '';
     rows.push({ id: i.id, sale_id: s.id, invoice_no: s.invoice_no, sale_date: s.date, customer_id: c ? c.id : '', customer_name: c ? c.name : (s.customer_name || 'Walk-in'), phone: phone,
-      product: i.name, serials: String(i.serials || '').replace(/\n/g, ', '), price: num_(i.price), expiry: exp, days_left: daysBetween_(today, exp), sent_on: sent[m][i.id] || '' });
+      product: i.name, serials: String(i.serials || '').replace(/\n/g, ', '), price: num_(i.price), expiry: exp, days_left: daysBetween_(today, exp), sent_on: warrantyMarkDay_(sent[m][i.id], failed) });
   });
   return rows.sort(function (a, b) { return a.expiry.localeCompare(b.expiry) || String(a.customer_name).localeCompare(String(b.customer_name)); });
 }
@@ -4432,8 +4447,9 @@ function warrantySmsSend_(rows) {
     var first = g.reduce(function (a, r) { return r.expiry < a ? r.expiry : a; }, g[0].expiry);
     var msg = fillTpl_(tpl, { name: g[0].customer_name, product: and(uniq('product')), serial: uniq('serials').join(', '), date: day(first), days: String(daysBetween_(today, first)),
       invoice: uniq('invoice_no').join(', '), shop: shop, shop_phone: shopPhone }, 'raw').slice(0, 480);
-    var res = sendSms_(ph, msg);
-    if (res.status !== 'failed' && res.status !== 'skipped') g.forEach(function (r) { var m = r.expiry.slice(0, 7); (marks[m] = marks[m] || warrantySent_(m))[r.id] = today; });
+    var res = sendSms_(ph, msg), num = smsNumber_(ph), at = now_();
+    // The mark keeps the number and the message's fingerprint, so a later "failed" in the SMS log undoes it.
+    if (num && res.status !== 'failed' && res.status !== 'skipped') g.forEach(function (r) { var m = r.expiry.slice(0, 7); (marks[m] = marks[m] || warrantySent_(m))[r.id] = { d: today, p: num, h: hash_('warranty-sms', msg).slice(0, 16), at: at }; });
     return { phone: ph, name: g[0].customer_name, items: g.length, status: res.status, ok: res.ok };
   });
   Object.keys(marks).forEach(function (m) { setSetting_('wsms_' + m, JSON.stringify(marks[m])); });

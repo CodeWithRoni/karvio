@@ -33,6 +33,21 @@ ok(tick.warranty&&tick.warranty.sent===1,'daily check: one SMS (Karim\'s DVR, wi
 ok(/Hi Karim: Test DVR \(TestDVR-1\) warranty ends .* 10 days/.test(q('sms.log')[0].message),'template filled: '+q('sms.log')[0].message);
 ok(call('summary.tick',{}).data.warranty.skipped==='already done','once a day');
 ok(q('warranty.ending',{days:30}).rows.find(r=>r.product==='Test DVR'&&r.customer_name==='Karim').sent_on,'auto-sent item marked');
+// The gateway refuses that SMS after the save (the SMS log turns "failed"): the item is not sent, and the next daily check sends it again.
+const dvrKarim=()=>q('warranty.ending',{days:30}).rows.find(r=>r.product==='Test DVR'&&r.customer_name==='Karim');
+const firstLog=state.tables.SmsLog.find(r=>/Test DVR/.test(r.message));firstLog.status='failed';
+ok(!dvrKarim().sent_on,'a refused SMS does not count as sent');
+state.tables.SmsLog.forEach(r=>{r.ts='2000-01-01T00:00:00';});
+state.tables.Settings.find(r=>r.key==='wsms_last').value='';
+const firstMark=state.tables.Settings.find(r=>/^wsms_\d/.test(r.key));firstMark.value=firstMark.value.replace(/"at":"[^"]+"/,'"at":"2000-01-01T00:00:00"');
+tick=call('summary.tick',{}).data;
+ok(tick.warranty&&tick.warranty.sent===1,'sent again the next day: '+JSON.stringify(tick));
+ok(dvrKarim().sent_on,'the new SMS (not refused) marks it sent');
+state.tables.SmsLog.filter(r=>/Test DVR/.test(r.message)&&r!==firstLog).forEach(r=>{r.status='sent';});
+ok(dvrKarim().sent_on,'still sent once the gateway confirms');
+const unknownLog=state.tables.SmsLog.filter(r=>/Test DVR/.test(r.message)&&r!==firstLog);unknownLog.forEach(r=>{r.status='unknown';});
+ok(dvrKarim().sent_on,'an unconfirmed SMS (timeout) counts as sent, so it is never sent twice');
+unknownLog.forEach(r=>{r.status='sent';});
 ok(!Object.keys(q('settings.get')).some(k=>k.startsWith('wsms_')),'sent records are not in settings');
 // manual send for the one without phone is refused
 const np=l.rows.find(r=>r.customer_name==='No phone');bad('warranty.remind',{ids:[np.id]},/phone number/);
