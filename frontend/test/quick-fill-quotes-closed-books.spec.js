@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const endpoint='http://localhost:8787';let token;
 async function call(request,action,payload={}){const res=await request.post(endpoint,{data:{action,payload,token}});const body=await res.json();expect(body.ok,body.error).toBe(true);return body.data;}
-test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin123'})).token;});
+test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;});
 test.beforeEach(async({page})=>{await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});});
 
 test('Quick fill changes only the products on the shown page and leaves the hidden matches untouched',async({page})=>{
@@ -12,7 +12,7 @@ test('Quick fill changes only the products on the shown page and leaves the hidd
 
 test('a saved quotation gets the shop day from the server, not the computer clock',async({page,request})=>{
  await page.clock.setFixedTime(new Date('2026-11-11T19:30:00Z'));
- const serverDay=(await (await request.post(endpoint,{data:{action:'ping',payload:{}}})).json()).data.time.slice(0,10);
+ const serverDay=(await call(request,'bootstrap')).serverToday;
  await page.goto('/#/quotation');await page.getByLabel('Processor typed by hand').fill('Audit manual CPU');await page.locator('.pcb-row').first().getByLabel('Price',{exact:true}).fill('100');await page.getByLabel('Customer name').fill('Shop day customer');await page.getByLabel('Phone',{exact:true}).fill('01712345678');await page.getByRole('button',{name:'Save quotation',exact:true}).click();
  await expect(page.getByText('Quotation saved — Shop day customer')).toBeVisible();
  const stored=await page.evaluate(async()=>{const {api}=await import('/src/lib/api.js');return (await api('quotes.list')).find(q=>q.meta.customer==='Shop day customer');});

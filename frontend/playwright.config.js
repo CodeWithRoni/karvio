@@ -10,7 +10,7 @@ export default defineConfig({
     { name: 'later', testMatch: /later[\\/].*\.spec\.js$/, dependencies: ['main'] }
   ],
   webServer: [
-    { command: 'node ../backend/test/server.js', url: 'http://localhost:8787', reuseExistingServer: false },
+    { command: 'node ../backend/test/server.mjs', url: 'http://localhost:8787/__fetchlog', reuseExistingServer: false, timeout: 120000 },
     { command: 'npm run dev -- --host 127.0.0.1 --port 5178 --strictPort', url: 'http://127.0.0.1:5178', reuseExistingServer: false }
   ]
 });

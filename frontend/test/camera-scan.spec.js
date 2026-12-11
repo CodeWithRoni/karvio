@@ -22,7 +22,7 @@ async function setup(page,{camera=true}={}){
 }
 async function scan(page,button,code){await page.evaluate(bits=>window.__scanBits=bits,bitsFor(code));await button.click();await expect(page.getByRole('dialog',{name:/Scan/})).toHaveCount(0,{timeout:15000});}
 test.beforeAll(async({request})=>{
- token=(await q(request,'login',{username:'admin',password:'admin123'})).token;
+ token=(await q(request,'login',{username:'admin',password:'admin-pass-123'})).token;
  const boot=await q(request,'bootstrap');cash=boot.accounts[0].id;
  supplier=boot.suppliers.find(s=>s.name==='Camera supplier')||await q(request,'supplier.save',{name:'Camera supplier'});
  plain=boot.products.find(p=>p.barcode==='CAM-PRODUCT-13')||await q(request,'product.save',{name:'Camera USB cable',barcode:'CAM-PRODUCT-13',sale_price:100});

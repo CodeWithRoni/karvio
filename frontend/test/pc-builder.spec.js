@@ -10,7 +10,7 @@ async function call(request, action, payload = {}) {
   return body.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap');
   mouse = boot.products.find((p) => p.barcode === 'PCB-MOUSE-1');
   if (!mouse) {

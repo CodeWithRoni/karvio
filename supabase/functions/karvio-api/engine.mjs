@@ -498,15 +498,6 @@ function nextNo_(key, prefix) {
 /* ============================================================================
  *  2. SETUP  (run once)
  * ========================================================================== */
-function onOpen() {
-  try {
-    SpreadsheetApp.getUi().createMenu('Karvio')
-      .addItem('1. Setup / repair database', 'setupDatabase')
-      .addItem('2. Reset admin password to admin123', 'resetAdminPassword')
-      .addToUi();
-  } catch (e) { /* not bound to a sheet */ }
-}
-
 function setupDatabase() {
   var ss = null;
   try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
@@ -570,17 +561,6 @@ function seedCategories_() {
     var parent = insert_('Categories', { name: cat, parent_id: '' });
     insertMany_('Categories', tree[cat].map(function (s) { return { name: s, parent_id: parent.id }; }));
   });
-}
-
-function resetAdminPassword() {
-  return withLock_(function () {
-    var u = all_('Users').filter(function (x) { return x.username === 'admin'; })[0];
-    if (!u) fail_('No admin user found');
-    var salt = uid_();
-    update_('Users', u.id, { salt: salt, password_hash: pwHash_(salt, 'admin123'), active: true });
-    clearLoginFails_('admin');
-    return 'Admin password reset to admin123';
-  }, true);
 }
 
 /* ============================================================================
@@ -3454,56 +3434,13 @@ function rolePermsSave_(p, user) {
 /* ---- Full database reset: Administrator account only. A copy of the whole spreadsheet is made first;
  *      if the copy cannot be made, nothing is deleted. ---- */
 var RESET_WORD = 'RESET';
+/** A safety copy of the whole database before a restore or reset. The server version replaces this with a
+ *  private snapshot (engine overrides); without one there is no copy. Throws if the copy cannot be made. */
+function driveCopy_(ss, name) { return null; }
 function blankRows_(h, w) { var out = []; for (var i = 0; i < h; i++) out.push(Array(w).fill('')); return out; }
-/** A full copy of the spreadsheet in the owner's Google Drive. Throws if it cannot be made (callers then change nothing).
- *  The offline desktop app has no copy(); it keeps its previous data file instead. */
-function driveCopy_(ss, name) {
-  if (typeof ss.copy !== 'function') return null;
-  var copy = ss.copy(name);
-  return { name: copy.getName(), url: copy.getUrl ? copy.getUrl() : '' };
-}
-/** Full-table operations use the same PREPARED/COMMITTED journal as ordinary saves.
- * The snapshot includes receipts; recovery clears appended rows as well as restoring old ones.
- * OfflineRuntime already commits the entire local file atomically, so it needs no second snapshot. */
-function withMaintenance_(fn) {
-  var ss = ss_();
-  if (typeof ss.copy !== 'function') return fn();
-  var names = Object.keys(SCHEMA).concat([RECEIPT_SHEET]);
-  var plan = { version: 1, id: Utilities.getUuid(), rows: [], request: null, result: null, tables: names.map(function (name) {
-    var sh = SCHEMA[name] ? sheet_(name) : privateSheet_(name), width = SCHEMA[name] ? cols_(name).length : 3;
-    var last = sh.getLastRow();
-    return { name: name, width: width, values: last ? sh.getRange(1, 1, last, width).getValues() : [] };
-  }) };
-  var result, prepared;
-  try {
-    prepared = preparePlan_(plan);
-    _maintenance = true;
-    result = fn();
-    flush_();
-    prepared.meta.state = 'COMMITTED'; journalState_(prepared.sh, prepared.meta);
-  } catch (error) {
-    try {
-      var j = readJournal_();
-      if (!j || j.meta.id !== plan.id || j.meta.state !== 'COMMITTED') {
-        recoverJournal_();
-        throw error;
-      }
-      // A COMMITTED acknowledgement may have been lost; the new database is complete.
-    } catch (recoveryError) {
-      if (recoveryError === error) throw error;
-      throw retryError_('Database recovery is pending. Try again after recovery: ' + recoveryError.message);
-    }
-  } finally { _maintenance = false; _mem = { __ss: ss }; }
-  try {
-    var journal = privateSheet_(JOURNAL_SHEET);
-    journalState_(journal, { state: 'EMPTY' });
-    // Only discard before-images after the complete new database is durably committed.
-    var last = journal.getLastRow();
-    if (last) journal.getRange(1, 1, last, 1).setValues(blankRows_(last, 1));
-    flush_();
-  } catch (clearError) { /* COMMITTED or EMPTY is safe to recover */ }
-  return result;
-}
+/** Full-table operations (restore, reset): the server runs each request as one database transaction,
+ *  so they need no extra snapshot of their own. */
+function withMaintenance_(fn) { return fn(); }
 function restoreTables_(tables) {
   var ss = ss_();
   tables.forEach(function (t) {
@@ -3557,9 +3494,7 @@ function databaseInfo_(p, user) {
   if (branchesOn_() || branchRows_().rows.length) tables.push({ name: 'BranchRows', rows: branchRows_().rows.length });
   return {
     tables: tables, total: sum_(tables, function (t) { return t.rows; }),
-    last_backup: getSetting_('last_backup_at', ''), last_restore: getSetting_('last_restore_at', ''),
-    daily_backup: getSetting_('backup_daily', 'false') === 'true', backup_keep_days: Number(getSetting_('backup_keep_days', '30')) || 30, last_daily_backup: getSetting_('last_daily_backup_at', ''), backup_folder: BACKUP_FOLDER,
-    offline: typeof ss_().copy !== 'function'
+    last_backup: getSetting_('last_backup_at', ''), last_restore: getSetting_('last_restore_at', '')
   };
 }
 function databaseExport_(p, user) {
@@ -3729,46 +3664,6 @@ function databaseRestore_(p, user) {
   counts.Approvals = approvals ? approvals.length : 0;
   return { safety: safety, backup_created_at: b.created_at, shop_name: b.shop_name, counts: counts, signed_out: !stillSignedIn, restored_at: restoredAt };
   });
-}
-/* ---- Automatic daily Google Drive backup (online only). A time trigger runs dailyBackup() every night;
- *      copies go to the Drive folder "Karvio backups" and copies older than backup_keep_days are moved to the trash. ---- */
-var BACKUP_FOLDER = 'Karvio backups', BACKUP_PREFIX = 'Karvio daily backup ';
-function backupFolder_() {
-  var it = DriveApp.getFoldersByName(BACKUP_FOLDER);
-  return it.hasNext() ? it.next() : DriveApp.createFolder(BACKUP_FOLDER);
-}
-function backupTriggers_() { return ScriptApp.getProjectTriggers().filter(function (tr) { return tr.getHandlerFunction() === 'dailyBackup'; }); }
-/** Run by the nightly trigger (or from the Apps Script editor). Takes the lock and finishes any interrupted save first. */
-function dailyBackup() {
-  return withLock_(function () {
-    var ss = ss_(), stamp = now_().replace('T', ' ');
-    var copy = ss.copy(BACKUP_PREFIX + stamp);
-    var file = DriveApp.getFileById(copy.getId()), folder = backupFolder_();
-    if (file.moveTo) file.moveTo(folder); else { folder.addFile(file); DriveApp.getRootFolder().removeFile(file); }
-    var keep = Math.max(1, Math.round(num_(getSetting_('backup_keep_days', '30')) || 30)), cutoff = Date.now() - keep * 864e5, removed = 0;
-    var files = folder.getFiles();
-    while (files.hasNext()) {
-      var f = files.next();
-      if (f.getName().indexOf(BACKUP_PREFIX) === 0 && f.getDateCreated().getTime() < cutoff) { f.setTrashed(true); removed++; }
-    }
-    setSetting_('last_daily_backup_at', now_());
-    return { name: copy.getName(), removed: removed };
-  }, false);
-}
-/** Administrator: turn the nightly Drive backup on or off and choose how many days of copies to keep. */
-function backupSchedule_(p, user) {
-  if (!isOwner_(user)) fail_('Only the Administrator account can change automatic backups');
-  if (typeof ss_().copy !== 'function') fail_('Automatic Drive backups are for the online (Google Sheets) version. The offline app keeps its own daily copies in the backups folder.');
-  var keep = Math.round(num_(p.keep_days || 30));
-  if (keep < 1 || keep > 365) fail_('Keep backups for 1 to 365 days');
-  var on = p.enabled === true || p.enabled === 'true';
-  backupTriggers_().forEach(function (tr) { ScriptApp.deleteTrigger(tr); });
-  if (on) ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(Math.min(Math.max(Math.round(num_(p.hour === undefined ? 2 : p.hour)), 0), 23)).create();
-  setSetting_('backup_daily', on ? 'true' : 'false');
-  setSetting_('backup_keep_days', String(keep));
-  audit_(user, 'backup_schedule', { enabled: on, keep_days: keep });
-  flush_();
-  return { enabled: on, keep_days: keep, folder: BACKUP_FOLDER, last: getSetting_('last_daily_backup_at', '') };
 }
 function databaseReset_(p, user) {
   if (!isOwner_(user)) fail_('Only the Administrator account can reset the database');
@@ -10015,7 +9910,6 @@ var ROUTES = {
   'database.info':    r_('settings', databaseInfo_, false),
   'database.export':  r_('settings', databaseExport_, false),
   'database.restore': r_('settings', databaseRestore_, false),
-  'backup.schedule':  r_('settings', backupSchedule_, false),
   'sale.link':        r_('pos', saleLink_, true),
   'sms.test':         r_('settings', smsTest_),
   'summary.preview':  r_('settings', summaryPreview_),
@@ -10080,21 +9974,10 @@ seedCategories_ = function() {}; // Fresh shop: owner enters their own groups/ca
 DEFAULT_UNITS = [{name:'pcs',label:'Pieces',decimal:false}];
 driveCopy_ = function(ss, name) { security.backup(name); return {name: name, url: ''}; };
 // The hosted scheduler was disabled by migration; leave existing snapshots intact.
-backupSchedule_ = function(p,user) {
-  if(!isOwner_(user))fail_('Only the Administrator account can change automatic backups');
-  var keep=Math.round(num_(p.keep_days));if(keep<1||keep>365)fail_('Keep backups for 1 to 365 days');
-  var enabled=p.enabled===true||p.enabled==='true';
-  if (enabled) fail_('Scheduled snapshots are disabled on this backend. Download and store a backup outside the project.');
-  setSetting_('backup_daily','false');setSetting_('backup_keep_days',String(keep));
-  audit_(user,'backup_schedule',{enabled:enabled,keep_days:keep,provider:'supabase'});
-  return {enabled:enabled,keep_days:keep,folder:'Supabase private snapshots',last:getSetting_('last_daily_backup_at','')};
-};
-ROUTES['backup.schedule'].fn = backupSchedule_;
 var originalDatabaseInfo_ = ROUTES['database.info'].fn;
 ROUTES['database.info'].fn = function(p,user) {
   var info=originalDatabaseInfo_(p,user);
-  info.backend='supabase';info.offline=false;info.backup_folder='Supabase private snapshots';
-  info.daily_backup=false;
+  info.backend='supabase';info.offline=false;
   return info;
 };
 ROUTES['sms.test'].fn = function(p) { return sendSms_(p.phone,'Test SMS from '+getSetting_('shop_name')+' - Karvio'); };

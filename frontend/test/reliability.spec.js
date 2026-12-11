@@ -13,7 +13,7 @@ async function call(request, action, payload = {}) {
 const nextDay = (day, count) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + count); return d.toISOString().slice(0, 10); };
 
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap');
   cash = boot.accounts[0]; serverToday = boot.serverToday;
   supplier = await call(request, 'supplier.save', { name: `Reliability fixture supplier ${fixture}` });

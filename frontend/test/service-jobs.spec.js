@@ -10,7 +10,7 @@ async function open(page, token) { await page.addInitScript(({ endpoint, token }
 
 test('a service job from start to invoice', async ({ browser, request }) => {
   test.setTimeout(90000);
-  const stamp = Date.now() % 100000, call = callAs(request, await login(request, 'admin', 'admin123'));
+  const stamp = Date.now() % 100000, call = callAs(request, await login(request, 'admin', 'admin-pass-123'));
   const tech = `svtech${stamp}`;
   await call('user.save', { name: `Rakib ${stamp}`, username: tech, role: 'technician', password: 'tech-pass-123', phone: '01711' + String(stamp).padStart(6, '0') });
   const camera = await call('product.save', { name: `Dahua 2MP camera ${stamp}`, sale_price: 2200, has_warranty: true, warranty_type: 'serial', warranty_days: 365 });
@@ -20,7 +20,7 @@ test('a service job from start to invoice', async ({ browser, request }) => {
   await call('purchase.create', { supplier_id: sup.id, items: [{ product_id: camera.id, qty: 5, cost: 1800, sale_price: 2200, serials: sn }, { product_id: rj.id, qty: 50, cost: 5, sale_price: 10 }], payments: [] });
 
   // admin: service list
-  const admin = await browser.newPage(); await open(admin, await login(request, 'admin', 'admin123'));
+  const admin = await browser.newPage(); await open(admin, await login(request, 'admin', 'admin-pass-123'));
   await admin.setViewportSize({ width: 1440, height: 1000 });
   await admin.goto('/#/service');
   await admin.locator('.page-head').getByRole('button', { name: 'Service list' }).click();

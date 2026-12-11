@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const endpoint = 'http://localhost:8787';
 let token, cash;
 const call = async (request, action, payload = {}) => { const b = await (await request.post(endpoint, { data: { action, payload, token } })).json(); expect(b.ok, b.error).toBe(true); return b.data; };
-test.beforeAll(async ({ request }) => { token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token; cash = (await call(request, 'bootstrap')).accounts[0].id; });
+test.beforeAll(async ({ request }) => { token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token; cash = (await call(request, 'bootstrap')).accounts[0].id; });
 test('wholesale prices follow the tab, missing ones block the sale', async ({ page, request }) => {
   const st = Date.now();
   const a = await call(request, 'product.save', { name: `WS Router ${st}`, sale_price: 5500, wholesale_price: 5200 });

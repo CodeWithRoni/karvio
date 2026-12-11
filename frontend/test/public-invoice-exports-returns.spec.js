@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import fs from 'node:fs/promises';
 const endpoint='http://localhost:8787';let token,cash;
 async function call(request,action,payload={}){const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;}
-test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
+test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
 test.beforeEach(async({page})=>{await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});});
 
 test('fully paid public invoice and its Business print/PDF agree without changing saved invoice history',async({page,request})=>{
@@ -56,7 +56,7 @@ test('party Delete stays disabled at zero balance when cancelled payment history
  for(const supplier of [false,true]) {
   const kind=supplier?'supplier':'customer',party=await call(request,kind+'.save',{name:'Protected history '+kind});
   const payment=await call(request,kind+'.payment',{[kind+'_id']:party.id,amount:100,account_id:cash});
-  await call(request,'reverse',{type:supplier?'spay':'cpay',id:payment.entry.id,password:'admin123',reason:'Cancelled payment test'});
+  await call(request,'reverse',{type:supplier?'spay':'cpay',id:payment.entry.id,password:'admin-pass-123',reason:'Cancelled payment test'});
   await page.goto('/#/'+(supplier?'suppliers':'customers')+'/'+party.id);
   await expect(page.getByRole('dialog').getByRole('button',{name:'Delete',exact:true})).toBeDisabled();
   await expect(page.getByRole('dialog')).toContainText('has history, so it cannot be deleted');

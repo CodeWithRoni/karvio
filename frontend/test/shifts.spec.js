@@ -9,7 +9,7 @@ async function call(request, action, payload = {}) {
   return r.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   // Close anything left open by an earlier run, and keep shifts optional for the other tests.
   for (const s of (await call(request, 'shifts.list')).open) await call(request, 'shift.close', { id: s.id, counted: s.expected });
   await call(request, 'settings.save', { values: { shift_required: false, shift_mode: 'cashier' } });

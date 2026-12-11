@@ -19,7 +19,7 @@ const signIn = (page, token) => page.addInitScript(({ endpoint, token }) => {
 
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ request }) => {
-  admin = (await call(request, 'login', { username: 'admin', password: 'admin123' }, null)).token;
+  admin = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' }, null)).token;
   const boot = await call(request, 'bootstrap');
   ids.cash = (boot.accounts.find((a) => a.type === 'cash') || boot.accounts[0]).id;
   ids.sup = await call(request, 'supplier.save', { name: `AP Supplier ${T}` });

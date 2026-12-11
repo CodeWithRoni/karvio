@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const endpoint='http://localhost:8787';let token,cash;
 async function call(request,action,payload={}){const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;}
-test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
+test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
 test.beforeEach(async({page})=>{await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});});
 async function product(request,name,price,cost){const p=await call(request,'product.save',{name,sale_price:price});await call(request,'purchase.create',{items:[{product_id:p.id,qty:5,cost}],payments:[{account_id:cash,amount:5*cost}]});return p;}
 const balance=async(request,id)=>(await call(request,'accounts.list')).find(a=>a.id===id).balance;

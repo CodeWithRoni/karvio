@@ -6,7 +6,7 @@ let token, cash, today;
 async function raw(request, action, payload = {}, t = token) { return (await request.post(endpoint, { data: { action, payload, token: t } })).json(); }
 async function call(request, action, payload = {}) { const r = await raw(request, action, payload); expect(r.ok, r.error).toBe(true); return r.data; }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123', device: 'Test runner' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123', device: 'Test runner' })).token;
   const b = await call(request, 'bootstrap'); cash = b.accounts[0].id; today = b.serverToday;
 });
 test.beforeEach(async ({ page }) => {
@@ -26,7 +26,7 @@ test('a closed day is locked for that account until an admin reopens it', async 
   const dlg = page.getByRole('dialog', { name: /^Reopen Lock/ });
   await expect(dlg.getByRole('button', { name: 'Reopen the day' })).toBeDisabled();
   await dlg.getByLabel('Reason').fill('Missed a deposit');
-  await dlg.getByLabel('Your password').fill('admin123');
+  await dlg.getByLabel('Your password').fill('admin-pass-123');
   await dlg.getByRole('button', { name: 'Reopen the day' }).click();
   await expect(page.getByRole('button', { name: 'Close the day' })).toBeVisible();
   await expect(page.locator('.dc-hist')).toContainText('reopened by');
@@ -49,7 +49,7 @@ test("owner's money lists what the owner put in and took out", async ({ page, re
   await expect(row).toContainText('+ Tk 1,25,000');
   const after = await call(request, 'owner.money', {});
   expect(after.invested - before.invested).toBe(125000);
-  await call(request, 'reverse', { type: 'account', id: after.rows.find((r) => r.note === note).id, reason: 'test', password: 'admin123' });
+  await call(request, 'reverse', { type: 'account', id: after.rows.find((r) => r.note === note).id, reason: 'test', password: 'admin-pass-123' });
 });
 
 test('slow-moving stock report shows the money tied up', async ({ page, request }) => {
@@ -69,7 +69,7 @@ test('slow-moving stock report shows the money tied up', async ({ page, request 
 
 test('devices & logins: see signed-in devices and sign one out', async ({ page, request }) => {
   const device = `Test phone ${Date.now()}`;
-  const other = (await call(request, 'login', { username: 'admin', password: 'admin123', device })).token;
+  const other = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123', device })).token;
   await raw(request, 'login', { username: 'admin', password: 'wrong-one', device });
   await page.goto('/#/users');
   await page.getByRole('tab', { name: 'Devices & logins' }).click();

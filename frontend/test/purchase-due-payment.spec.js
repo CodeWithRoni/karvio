@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const endpoint='http://localhost:8787';let token,cash;
 async function call(request,action,payload={}){const res=await request.post(endpoint,{data:{action,payload,token}});const body=await res.json();expect(body.ok,body.error).toBe(true);return body.data;}
-test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
+test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
 test.beforeEach(async({page})=>{await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});});
 async function setup(page,request,suffix){const s=await call(request,'supplier.save',{name:'Due UI supplier '+suffix,opening_balance:500}),p=await call(request,'product.save',{name:'Due UI product '+suffix,sale_price:200});await page.goto('/#/purchases');await page.evaluate(() => { location.hash = '#/purchase-new'; });await page.getByRole('combobox',{name:'Supplier',exact:true}).selectOption(s.id);await page.getByRole('combobox',{name:'Search product'}).fill(p.name);await page.keyboard.press('Enter');await page.getByLabel(`Unit cost for ${p.name}`).fill('100');return {s,p};}
 const checkbox=page=>page.getByRole('checkbox',{name:'Make due payment to the supplier'});

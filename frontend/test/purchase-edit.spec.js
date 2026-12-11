@@ -10,7 +10,7 @@ async function call(request, action, payload = {}) {
   return r.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   cash = (await call(request, 'bootstrap')).accounts.find((a) => a.type === 'cash').id;
 });
 test.beforeEach(async ({ page }) => {
@@ -35,7 +35,7 @@ test('edit a purchase: same number, new quantity and cost', async ({ page, reque
   await ed.getByLabel(`Unit cost of ${p.name}`).fill('55');
   await ed.getByLabel('Retail price for ' + p.name).fill('125');
   await ed.getByLabel('Wholesale price for ' + p.name).fill('105');
-  await ed.getByLabel('Admin password').fill('admin123');
+  await ed.getByLabel('Admin password').fill('admin-pass-123');
   await page.screenshot({ path: test.info().outputPath('purchase-edit.png') });
   await ed.getByRole('button', { name: 'Save changes' }).click();
   await expect(ed).toHaveCount(0);

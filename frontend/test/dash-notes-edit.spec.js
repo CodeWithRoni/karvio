@@ -9,7 +9,7 @@ async function call(request, action, payload = {}) {
   return r.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   cash = (await call(request, 'bootstrap')).accounts.find((a) => a.type === 'cash').id;
 });
 test.beforeEach(async ({ page }) => {
@@ -103,7 +103,7 @@ test('edit an invoice: yellow Edit next to Cancel, same number, stock and due fo
   await dlg.getByLabel(`Quantity of ${p.name}`).fill('5');
   await dlg.getByRole('button', { name: /Fill remaining/ }).click();
   await dlg.getByLabel('Reason for the edit').fill('wrong quantity');
-  await dlg.getByLabel('Admin password').fill('admin123');
+  await dlg.getByLabel('Admin password').fill('admin-pass-123');
   await dlg.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText(`Invoice ${inv.sale.invoice_no} updated`)).toBeVisible();
   const list = await call(request, 'sales.list', {});

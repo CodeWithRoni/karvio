@@ -102,19 +102,16 @@ truthy(/Only the Administrator account/.test(QF('database.reset', { password: 'r
 truthy(/Permission denied/.test(QF('database.reset', { password: 'mina123-test-2026', confirm: 'RESET' }, login('mina', 'mina123-test-2026').token)), 'staff cannot reset');
 truthy(/Incorrect password/.test(QF('database.reset', { password: 'wrong', confirm: 'RESET' })), 'wrong password stops it');
 truthy(/Type RESET/.test(QF('database.reset', { password: 'admin123', confirm: 'reset please' })), 'confirmation word needed');
-book.copy = () => { throw new Error('Drive is full'); };
-truthy(/Drive is full/.test(QF('database.reset', { password: 'admin123', confirm: 'RESET' })), 'no backup copy → no reset');
 same(Q('profit.report', { from: today, to: today }).summary.invoices, 2, 'data untouched after the refused resets');
-book.copy = (name) => { copies.push(name); return { getName: () => name, getUrl: () => 'https://docs.google.com/spreadsheets/d/COPY' }; };
+book.copy = (name) => { copies.push(name); throw new Error('the reset must not copy the spreadsheet any more'); };
 
 // a journal / receipt left from earlier saves is cleared as well
 vm.runInContext('_mem = {}', sandbox);
 const withId = JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify({ action: 'customer.quickAdd', payload: { name: 'Karim', phone: '01711000000' }, token, request_id: 'req_before_reset_0001' }) } }).getContent());
 truthy(withId.ok && book.getSheetByName('__KarvioRequestReceipts').getLastRow() > 0, 'request receipts exist before the reset');
 const r1 = Q('database.reset', { password: 'admin123', confirm: ' RESET ' });
-same(copies.length, 1, 'one backup copy made first');
-truthy(/^Karvio backup before reset \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(copies[0]), 'backup named with date and time: ' + copies[0]);
-same(r1, { backup: { name: copies[0], url: 'https://docs.google.com/spreadsheets/d/COPY' }, users: 1, kept_settings: false }, 'reset result');
+same(copies.length, 0, 'no Google Sheets copy (that was the Apps Script version)');
+same(r1, { backup: null, users: 1, kept_settings: false }, 'reset result');
 const boot = Q('bootstrap', {}); // the Administrator's session keeps working
 same([boot.products.length, boot.customers ? boot.customers.length : 0, boot.brands.length], [0, 0, 0], 'products, customers, brands gone');
 same(boot.accounts.map((x) => [x.name, x.type, x.balance]), [['Cash', 'cash', 0]], 'one Cash account at 0, as on day one');

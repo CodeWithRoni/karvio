@@ -10,7 +10,7 @@ async function call(request, action, payload = {}, extra = {}) {
   return body.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap'), cash = (boot.accounts.find((a) => a.type === 'cash') || boot.accounts[0]).id;
   const br = await call(request, 'branches.get'), main = br.list.find((b) => b.main) || br.list[0], second = br.list.find((b) => b.name === 'Second branch');
   const tag = Date.now().toString().slice(-6), today = boot.serverToday;

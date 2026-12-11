@@ -33,7 +33,7 @@ export function DatabaseOverview({ info, drive }) {
   const shown = [...MAIN.map((n) => d.tables.find((t) => t.name === n)).filter(Boolean), ...d.tables.filter((t) => !MAIN.includes(t.name))];
   return (
     <div className="card db-overview">
-      <div className="card-head"><h2>Database</h2><span className="muted">{d.offline ? 'Saved on this computer' : d.backend === 'supabase' ? 'Supabase (online database)' : 'Google Sheets'} · {d.total.toLocaleString('en-IN')} records in {d.tables.length} tables</span></div>
+      <div className="card-head"><h2>Database</h2><span className="muted">{d.offline ? 'Saved on this computer' : 'Online database'} · {d.total.toLocaleString('en-IN')} records in {d.tables.length} tables</span></div>
       <div className="db-stamps">
         <div className={`db-stamp ${age === null || age > 7 ? 'warn' : 'ok'}`}>
           <span>{d.backend === 'supabase' ? 'Last backup export' : 'Last backup'}</span>

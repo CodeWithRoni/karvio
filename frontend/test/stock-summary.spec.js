@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 const endpoint='http://localhost:8787';let token,cash,router,old,group,category;
 async function q(request,action,payload={}){const b=await(await request.post(endpoint,{data:{action,payload,token}})).json();expect(b.ok,b.error).toBe(true);return b.data;}
 test.beforeAll(async({request})=>{
- token=(await q(request,'login',{username:'admin',password:'admin123'})).token;const boot=await q(request,'bootstrap');cash=boot.accounts[0].id;
+ token=(await q(request,'login',{username:'admin',password:'admin-pass-123'})).token;const boot=await q(request,'bootstrap');cash=boot.accounts[0].id;
  const day=boot.serverToday,date=n=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
  group=await q(request,'master.save',{kind:'group',name:'Networking preview'});category=await q(request,'master.save',{kind:'category',name:'Dual band',parent_id:group.id});const brand=await q(request,'master.save',{kind:'brand',name:'TP-Link preview'});
  await q(request,'account.entry',{kind:'deposit',account_id:cash,amount:100000,note:'Local screenshot fixture'});

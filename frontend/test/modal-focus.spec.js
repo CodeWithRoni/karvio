@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const endpoint='http://localhost:8787';let token;
 async function call(request,action,payload={}){const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;}
-test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin123'})).token;});
+test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;});
 
 test('background refresh never pulls the cursor out of a field in an open dialog',async({page})=>{
  await page.clock.install();

@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 test('custom SMS setup maps fields, saves, and reports queued delivery honestly',async({page,request})=>{
  const endpoint='http://localhost:8787';
- const login=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin123'}}});const token=(await login.json()).data.token;
+ const login=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin-pass-123'}}});const token=(await login.json()).data.token;
  await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});
  // Intercept test sends: no real gateway or SMS is contacted.
  let tests=0;

@@ -24,47 +24,10 @@ const dump=()=>JSON.stringify(Object.keys(sandbox.SCHEMA).concat([sandbox.RECEIP
 const before=dump(), real=Range.prototype.setValues;
 const restorePayload={password:'admin123',confirm:'RESTORE',backup_text:JSON.stringify(backup)};
 
-// A failed valid restore rolls back every business table AND old request receipts.
-let once=true;
-Range.prototype.setValues=function(v){if(once&&this.sh.name==='Products'&&this.r>1&&v.some(r=>r[0])){once=false;throw Error('Interrupted restore');}return real.call(this,v);};
-same(call('database.restore',restorePayload,token).ok,false,'restore write error reported');
-Range.prototype.setValues=real;
-same(dump(),before,'all data and retry receipts restored after failure');
-same(Q('bootstrap').products.length,2,'no partial restored database exposed');
-
-// Recovery also removes rows appended by a larger backup before its write failed.
-const bigger=JSON.parse(JSON.stringify(backup));
-for(let i=0;i<3;i++){const row=bigger.tables.Products.rows[0].slice();row[0]='extra-restored-'+i;row[3]='Extra restored '+i;bigger.tables.Products.rows.push(row);}
-bigger.checksum=sandbox.backupDigest_(bigger.tables);
-once=true;
-Range.prototype.setValues=function(v){const r=real.call(this,v);if(once&&this.sh.name==='Products'&&this.r>1&&v.some(row=>row[0])){once=false;throw Error('Outage after append');}return r;};
-same(call('database.restore',{...restorePayload,backup_text:JSON.stringify(bigger)},token).ok,false,'larger partial restore rejected');
-Range.prototype.setValues=real;
-same(dump(),before,'rollback removes appended restored rows as well as restoring old rows');
-
-// If rollback also cannot write, reads fail closed. A fresh execution recovers it.
-Range.prototype.setValues=function(v){if(this.sh.name==='Products')throw Error('Persistent storage outage');return real.call(this,v);};
-same(call('database.restore',restorePayload,token).uncertain,true,'unfinished rollback marked uncertain');
-same(call('bootstrap',{},token).ok,false,'pending recovery blocks reads');
-Range.prototype.setValues=real;
-vm.runInContext(fs.readFileSync(path.join(__dirname,'..','engine.js'),'utf8'),sandbox);
-same(Q('bootstrap').products.length,2,'next execution recovers before authentication/read');
-same(dump(),before,'restart recovery preserves exact prior database');
-
-// Reset has the same interruption protection, including re-created default accounts.
-once=true;
-Range.prototype.setValues=function(v){if(once&&this.sh.name==='Accounts'&&this.r>1&&v.some(r=>r[0])){once=false;throw Error('Interrupted reset');}return real.call(this,v);};
-same(call('database.reset',{password:'admin123',confirm:'RESET'},token).ok,false,'reset interruption reported');
-Range.prototype.setValues=real;
-same(dump(),before,'reset interruption restores all prior records');
-
-// A lost COMMITTED acknowledgement must preserve the complete new database.
-once=true;
-Range.prototype.setValues=function(v){const r=real.call(this,v);if(once&&this.sh.name===sandbox.JOURNAL_SHEET&&this.r===1&&String(v[0][0]).includes('COMMITTED')){once=false;throw Error('Lost commit acknowledgement');}return r;};
-same(call('database.restore',restorePayload,token).ok,true,'durable commit acknowledgement loss is successful');
-Range.prototype.setValues=real;
-same(Q('bootstrap').products.map(p=>p.id),[service.id],'committed restored database kept');
-same(book.getSheetByName(sandbox.JOURNAL_SHEET).getLastRow(),0,'finished maintenance snapshot discarded');
+// (The Apps Script version rolled interrupted restores back itself; on the server a restore is one database
+//  transaction — see backend/test/backup-encryption-drive.mjs and bounded-transfers.mjs.)
+same(call('database.restore',restorePayload,token).ok,true,'restore');
+same(Q('bootstrap').products.map(p=>p.id),[service.id],'restored database kept');
 
 // Existing linked suppliers need both directory permissions BEFORE any row changes.
 const party=Q('customer.save',{name:'Original combined party',combined:true});

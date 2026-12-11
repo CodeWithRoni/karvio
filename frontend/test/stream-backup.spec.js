@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 const endpoint='http://localhost:8787';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 test('streamed database backup downloads gzip, previews and restores through a receipt',async({page,request})=>{
- const login=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin123'}}});const token=(await login.json()).data.token;
+ const login=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin-pass-123'}}});const token=(await login.json()).data.token;
  await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});
  const manifest={format:'Karvio streaming backup',version:2,total_rows:1,tables:[{name:'Products',rows:1}],shop_name:'Stream Test',created_at:'2026-11-15T12:00:00',app_version:'1.2.3'};
  const payload=JSON.stringify([{id:'fixture',name:'Fixture'}]);let queued=false,uploaded=0,received=0,digest=hash(JSON.stringify(manifest));

@@ -10,7 +10,7 @@ async function call(request, action, payload = {}) {
   return body.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap');
   cash = boot.accounts[0];
   product = boot.products.find((p) => p.barcode === 'BENGALI-001');
@@ -210,8 +210,8 @@ test('product groups contain categories across master data, products, stock filt
 });
 
 test('price manager filters products and saves retail and wholesale prices', async ({ page, request }) => {
-  const boot = await call(request, 'bootstrap');
-  const p = boot.products.find((x) => x.active);
+  // Its own product: other tests sell the shared fixture products at their set price.
+  const p = await call(request, 'product.save', { name: `Price manager item ${Date.now().toString(36)}`, sale_price: 500 });
   await page.goto('/#/price-manager');
   await page.getByPlaceholder('Name, model or barcode').fill(p.name);
   await page.getByLabel(`Retail price for ${p.name}`, { exact: true }).fill('12345');

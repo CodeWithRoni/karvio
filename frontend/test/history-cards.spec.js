@@ -21,7 +21,7 @@ const signIn = (page, tk = token) => page.addInitScript(({ endpoint, tk }) => {
 }, { endpoint, tk });
 
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' }, null)).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' }, null)).token;
   const boot = await call(request, 'bootstrap');
   const cash = boot.accounts[0];
   await call(request, 'settings.save', { values: { invoice_paper: '80' } });

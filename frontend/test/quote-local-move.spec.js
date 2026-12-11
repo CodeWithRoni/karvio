@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const endpoint='http://localhost:8787';let token,userId;
 async function call(request,action,payload={}){const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;}
-test.beforeAll(async({request})=>{const r=await call(request,'login',{username:'admin',password:'admin123'});token=r.token;userId=r.user.id;});
+test.beforeAll(async({request})=>{const r=await call(request,'login',{username:'admin',password:'admin-pass-123'});token=r.token;userId=r.user.id;});
 
 test('old quotations kept on this device move to the server; one that could not be sent stays for next time',async({page,request})=>{
  const key=`erp_quotes:${encodeURIComponent(endpoint)}:${encodeURIComponent(userId)}`;

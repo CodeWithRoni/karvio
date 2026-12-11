@@ -26,7 +26,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => server?.close());
 test.beforeAll(async ({ request }) => {
-  token = (await (await request.post(endpoint, { data: { action: 'login', payload: { username: 'admin', password: 'admin123' } } })).json()).data.token;
+  token = (await (await request.post(endpoint, { data: { action: 'login', payload: { username: 'admin', password: 'admin-pass-123' } } })).json()).data.token;
   await request.post(endpoint, { data: { action: 'product.save', payload: { name: 'Chunk reload mouse', sale_price: 500 }, token } });
 });
 test.beforeEach(async ({ page }) => {

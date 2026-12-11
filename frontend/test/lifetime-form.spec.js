@@ -10,7 +10,7 @@ async function call(request, action, payload = {}, t = token) {
   return r.data;
 }
 const TAG = 'LT' + Date.now().toString(36).toUpperCase();
-test.beforeAll(async ({ request }) => { token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token; });
+test.beforeAll(async ({ request }) => { token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token; });
 const as = (page, t) => page.addInitScript(({ endpoint, t }) => { localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint })); localStorage.setItem('erp_token', t); }, { endpoint, t });
 
 test('custom warranty days: type Lifetime; the list shows the period names', async ({ page, request }) => {

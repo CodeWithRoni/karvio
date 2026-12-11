@@ -175,23 +175,8 @@ truthy(sh.getLastRow() < n0, 'the sheet got shorter');
 const again = raw('expense.create', { category: 'Food', amount: 2, account_id: cash.id }, 'receipt-new-000002');
 same([again.ok, run("all_('Expenses').filter(function(e){return e.amount===2}).length")], [true, 1], 'a newer receipt still answers its retry after pruning');
 
-/* ---------- 18. nightly Drive backup ---------- */
-truthy(/online/.test(QF('backup.schedule', { enabled: true, keep_days: 30 })), 'needs the Google Sheets version');
-const triggers = [], trashed = [], files = [];
-book.copy = (name) => { const f = { id: 'copy' + files.length, name, created: Date.now(), getId() { return this.id; }, getName() { return this.name; }, getUrl() { return ''; }, getDateCreated() { return new Date(this.created); }, setTrashed() { trashed.push(this.name); }, moveTo() {} }; files.push(f); return f; };
-sandbox.DriveApp = { getFoldersByName: () => ({ hasNext: () => true, next: () => ({ getFiles: () => { let i = 0; return { hasNext: () => i < files.length, next: () => files[i++] }; } }) }), getFileById: (id) => files.find((f) => f.id === id) };
-sandbox.ScriptApp = { getProjectTriggers: () => triggers.slice(), deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1), newTrigger: (fn) => ({ timeBased: () => ({ everyDays: () => ({ atHour: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }) }) }) }) };
-truthy(/Only the Administrator/.test(QF('backup.schedule', { enabled: true }, rep.token)), 'only the Administrator');
-same(Q('backup.schedule', { enabled: true, keep_days: 10 }).enabled, true, 'switched on');
-same(triggers.map((t) => [t.fn, t.h]), [['dailyBackup', 2]], 'one nightly trigger');
-Q('backup.schedule', { enabled: true, keep_days: 10 });
-same(triggers.length, 1, 'saving again does not add a second trigger');
-files.push({ id: 'old', name: 'Karvio daily backup 2026-01-01 02:00:00', created: Date.now() - 11 * 864e5, getId() { return this.id; }, getName() { return this.name; }, getDateCreated() { return new Date(this.created); }, setTrashed() { trashed.push(this.name); } });
-const b = run('dailyBackup()');
-truthy(/^Karvio daily backup /.test(b.name) && b.removed === 1, 'nightly copy made and the 11-day-old copy trashed');
-same(Q('database.info', {}).daily_backup, true, 'database info shows it');
-Q('backup.schedule', { enabled: false });
-same(triggers.length, 0, 'switched off');
+/* ---------- 18. the Apps Script nightly Drive backup is gone (the server and Google Drive backups replace it) ---------- */
+truthy(/Unknown action/.test(QF('backup.schedule', { enabled: true, keep_days: 30 })), 'no Apps Script backup schedule');
 
 console.log('Review fixes: ' + checks + ' checks passed');
 `;

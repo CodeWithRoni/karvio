@@ -10,7 +10,7 @@ async function call(request, action, payload = {}) {
   return body.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap'), cash = boot.accounts.find((a) => a.type === 'cash') || boot.accounts[0];
   const tag = Date.now().toString().slice(-5);
   let cats = []; try { cats = JSON.parse(boot.settings.expense_categories); } catch {}

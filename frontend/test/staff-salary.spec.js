@@ -11,7 +11,7 @@ async function call(request, action, payload = {}, t = token) {
 const TAG = 'HR' + Date.now().toString(36).toUpperCase();
 const user = `hr${Date.now().toString(36)}`;
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const cash = (await call(request, 'bootstrap')).accounts[0].id;
   const u = await call(request, 'user.save', { name: `${TAG} Staff`, username: user, password: `${user}-password-1`, role: 'sales', phone: '01712000555', active: true });
   const rec = await call(request, 'expense.recurring');

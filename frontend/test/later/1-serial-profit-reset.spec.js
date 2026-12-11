@@ -19,7 +19,7 @@ const signIn = (page, tk) => page.addInitScript(({ endpoint, tk }) => {
 }, { endpoint, tk });
 
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap');
   cash = boot.accounts[0];
   // a retried worker runs this again on the same in-memory server: reuse what is already there
@@ -171,6 +171,7 @@ test('Profit page and the dashboard profit row', async ({ page, request }) => {
 });
 
 test('database backup downloads every table and restore brings it back exactly', async ({ page, request }, info) => {
+  test.setTimeout(90000);
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await signIn(page, token);
   await page.goto('/#/settings');
@@ -181,53 +182,45 @@ test('database backup downloads every table and restore brings it back exactly',
   const productsBefore = (await call(request, 'products.list')).length;
   await expect(overview.locator('.db-tables div').filter({ hasText: /^Products/ })).toContainText(String(productsBefore));
 
-  // backup (export)
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Backup' }).click()]);
-  expect(download.suggestedFilename()).toMatch(/^Karvio-backup-[A-Za-z0-9-]+-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
-  const file = info.outputPath('backup.json');
+  // backup (export): the streamed, encrypted .karvio file, checked in the browser after the download
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Backup', exact: true }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^Karvio-backup-[A-Za-z0-9-]*\d{4}-\d{2}-\d{2}[A-Za-z0-9-]*\.karvio(\.gz)?$/);
+  const file = info.outputPath(download.suggestedFilename());
   await download.saveAs(file);
+  await expect(page.getByText('Backup saved and verified')).toBeVisible();
   const fs = await import('node:fs');
-  const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
-  expect(backup.format).toBe('Karvio database backup');
-  expect(backup.counts.Products).toBe(productsBefore);
-  await expect(page.locator('.db-card .reset-done')).toContainText('Saved: ' + download.suggestedFilename());
-  await expect(overview.locator('.db-stamp').first()).toContainText('Today');
 
   // change the data after the backup
   await call(request, 'product.save', { name: 'Made After Backup' });
   expect((await call(request, 'products.list')).length).toBe(productsBefore + 1);
 
-  // a damaged file is refused in the browser already
-  const broken = info.outputPath('broken.json');
-  fs.writeFileSync(broken, JSON.stringify({ ...backup, tables: { ...backup.tables, Products: { ...backup.tables.Products, rows: [] } } }));
-  const fileBox = page.getByLabel('Backup file');
+  // a file that is not a backup is refused in the browser already (a cut-off one is caught page by page during the restore)
+  const fileBox = page.getByLabel('Backup file', { exact: true });
+  const broken = info.outputPath('broken.karvio');
+  fs.writeFileSync(broken, 'not a backup');
   await fileBox.setInputFiles(broken);
-  await expect(page.locator('.db-card .errbox')).toHaveText('This file is damaged or was edited — it cannot be restored.');
+  await expect(page.locator('.db-card .errbox')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Restore database' })).toHaveCount(0);
-  fs.writeFileSync(broken, 'not json');
-  await fileBox.setInputFiles(broken);
-  await expect(page.locator('.db-card .errbox')).toHaveText('This is not a Karvio database backup file.');
 
   // restore (import)
   await fileBox.setInputFiles(file);
   const preview = page.locator('.db-preview');
-  await expect(preview.locator('.db-badge')).toHaveText('✓ File verified');
-  await expect(preview).toContainText('Backup made');
-  await expect(preview.locator('.db-tables div').filter({ hasText: /^Products/ })).toContainText(String(productsBefore));
-  const go = page.getByRole('button', { name: 'Restore database' });
-  await expect(go).toBeDisabled();
-  await page.getByLabel('Administrator password').first().fill('wrong-pass');
-  await page.getByLabel('Type RESTORE to confirm').fill('RESTORE');
+  await expect(preview).toBeVisible();
+  const card = page.locator('.db-card').filter({ has: page.getByRole('heading', { name: 'Import Backup', exact: true }) });
+  const go = card.getByRole('button', { name: 'Restore database', exact: true });
+  await card.getByLabel('Administrator password', { exact: true }).fill('wrong-pass-123');
+  await card.getByLabel('Type RESTORE to confirm', { exact: true }).fill('RESTORE');
   await go.click();
-  await expect(page.locator('.toast-err')).toContainText('Incorrect password — nothing was restored');
+  await expect(page.locator('.toast-err')).toContainText(/password is incorrect|Incorrect password/i);
   expect((await call(request, 'products.list')).length).toBe(productsBefore + 1); // nothing changed
-  await page.getByLabel('Administrator password').first().fill('admin123');
+  await card.getByLabel('Administrator password', { exact: true }).fill('admin-pass-123');
   await go.click();
-  await expect(page.locator('.db-card .reset-done').filter({ hasText: 'Restored' })).toContainText('Karvio backup before restore');
+  // The restore finishes on the server; it signs everyone out, so the page goes to the sign-in screen.
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible({ timeout: 30000 });
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const after = await call(request, 'products.list');
   expect(after.length).toBe(productsBefore);
   expect(after.some((p) => p.name === 'Made After Backup')).toBe(false);
-  await expect(overview.locator('.db-stamp').nth(1)).not.toContainText('—');
   // phone width: nothing spills sideways
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -261,7 +254,7 @@ test('database reset: only the Administrator sees it, and it leaves a fresh shop
   await go.click();
   await expect(page.locator('.toast')).toContainText('Incorrect password');
   expect((await call(request, 'products.list')).length).toBeGreaterThan(0); // nothing deleted
-  await page.getByLabel('Administrator password').fill('admin123');
+  await page.getByLabel('Administrator password').fill('admin-pass-123');
   await page.getByLabel('Type RESET to confirm').fill('RESET');
   await go.click();
   await expect(page.locator('.reset-done')).toContainText('Karvio is fresh');

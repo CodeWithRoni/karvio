@@ -18,7 +18,7 @@ const signIn = (page) => page.addInitScript(({ endpoint, token }) => {
 }, { endpoint, token });
 
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap');
   const cash = boot.accounts[0].id, tag = Date.now().toString().slice(-6);
   const item = await call(request, 'product.save', { name: `Party report tea ${tag}`, sale_price: 100 });

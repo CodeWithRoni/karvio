@@ -11,7 +11,7 @@ async function call(request, action, payload = {}) {
   expect(body.ok, `${action}: ${body.error}`).toBe(true);
   return body.data;
 }
-test.beforeAll(async ({ request }) => { token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token; });
+test.beforeAll(async ({ request }) => { token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token; });
 test.beforeEach(async ({ page }) => page.addInitScript(({ endpoint, token }) => {
   localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint }));
   localStorage.setItem('erp_token', token);

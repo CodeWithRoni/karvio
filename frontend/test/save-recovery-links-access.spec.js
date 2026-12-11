@@ -11,7 +11,7 @@ async function call(request, action, payload = {}) {
   return body.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   cash = (await call(request, 'bootstrap')).accounts[0];
   product = await call(request, 'product.save', { name, service: true, sale_price: 100 });
 });

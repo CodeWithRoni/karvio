@@ -658,7 +658,7 @@ function MyPassword() {
 }
 
 const RESET_WORD = 'RESET';
-/** Empties the whole shop database (Administrator account only). The server copies the spreadsheet first. */
+/** Empties the whole shop database (Administrator account only). The server keeps a private copy first. */
 function DatabaseReset({ onDone }) {
   const branches = useStore((s) => s.branches);
   const outsideMain = branches?.on && !branches.list.some((b) => b.id === branches.current && b.main);

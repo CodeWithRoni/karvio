@@ -10,7 +10,7 @@ async function call(request, action, payload = {}) {
   return body.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap');
   const cash = boot.accounts[0].id, tag = Date.now().toString().slice(-6);
   const item = await call(request, 'product.save', { name: `Edit test mouse ${tag}`, sale_price: 550 });
@@ -86,7 +86,7 @@ test('POS: invoice search box lists recent invoices, searches by number, edits, 
   await page.getByRole('spinbutton', { name: 'Amount' }).first().fill('1650');
   await page.screenshot({ path: 'test-results/pos-editing.png' });
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await page.getByLabel('Admin password').fill('admin123');
+  await page.getByLabel('Admin password').fill('admin-pass-123');
   await page.getByLabel('Reason').fill('one more mouse');
   await page.locator('.modal').getByRole('button', { name: 'Save changes' }).click();
   await expect(page.locator('.inv-search.editing')).toHaveCount(0);

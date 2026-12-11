@@ -13,7 +13,7 @@ async function call(request, action, payload = {}) {
   return body.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const boot = await call(request, 'bootstrap'), cash = boot.accounts.find((a) => a.type === 'cash') || boot.accounts[0];
   ids.saved = boot.settings.invoice_template || 'classic';
   const router = await call(request, 'product.save', { name: `DT ROUTER ${T}`, has_warranty: true, warranty_type: 'serial', warranty_days: 365 });

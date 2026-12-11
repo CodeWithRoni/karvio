@@ -6,7 +6,7 @@ let token, today;
 async function raw(request, action, payload = {}) { return (await request.post(endpoint, { data: { action, payload, token } })).json(); }
 async function call(request, action, payload = {}) { const r = await raw(request, action, payload); expect(r.ok, r.error).toBe(true); return r.data; }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123', device: 'Test runner' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123', device: 'Test runner' })).token;
   today = (await call(request, 'bootstrap')).serverToday;
 });
 test.beforeEach(async ({ page }) => {
@@ -52,7 +52,7 @@ test('a supplier rebate (Supplier Ledger Adjust · Deduction) lowers what we owe
   await page.goto('/#/supplier-ledger-adjustment');
   await page.getByRole('region', { name: 'Recent adjustments' }).locator('tbody tr').filter({ hasText: sup.name }).getByRole('button', { name: 'Cancel' }).click();
   const rev = page.getByRole('dialog').last();
-  await rev.locator('input[type=password]').fill('admin123');
+  await rev.locator('input[type=password]').fill('admin-pass-123');
   await rev.locator('input:not([type=password])').first().fill('Entered by mistake');
   await rev.getByRole('button', { name: /^Cancel adjustment/ }).click();
   await expect(page.getByRole('region', { name: 'Recent adjustments' }).locator('tbody tr').filter({ hasText: sup.name })).toHaveCount(0);

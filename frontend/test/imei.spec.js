@@ -13,7 +13,7 @@ const R = String(Date.now()).slice(-7);
 const A = luhn('358' + R + '0011'), B = luhn('358' + R + '0029');
 const TAG = 'PH' + Date.now().toString(36).toUpperCase();
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   await call(request, 'settings.save', { values: { imei_on: true } });
   phone = await call(request, 'product.save', { name: `${TAG} Phone 8/128`, unit: 'pcs', has_warranty: true, warranty_type: 'serial', warranty_days: 365, imei: true });
   supplier = await call(request, 'supplier.save', { name: `${TAG} Supplier` });

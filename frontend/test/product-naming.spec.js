@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 test('brand leads automatic product name and description is a single trailing suffix',async({page,request})=>{
  const endpoint='http://localhost:8787';let token;
  const call=async(action,payload={})=>{const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;};
- token=(await call('login',{username:'admin',password:'admin123'})).token;
+ token=(await call('login',{username:'admin',password:'admin-pass-123'})).token;
  const group=await call('master.save',{kind:'group',name:'MOTHERBOARD'}),cat=await call('master.save',{kind:'category',parent_id:group.id,name:'AMD'}),brand=await call('master.save',{kind:'brand',name:'MSI'});
  await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});
  await page.setViewportSize({width:1920,height:1080});await page.goto('/#/products');await page.getByRole('button',{name:'Add product',exact:true}).click();

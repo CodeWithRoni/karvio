@@ -59,7 +59,7 @@ npm run dev
 | --- | --- |
 | npm test | Business-rule and client regressions |
 | npm run test:supabase | Hosted transactional gateway and accounting regressions |
-| npm run test:e2e | Browser workflows against the local test server |
+| npm run test:e2e | Browser workflows against the local test server (`node ../backend/test/server.mjs`: the server's own engine on an in-process PostgreSQL, admin / admin-pass-123) |
 | npm run build | Production frontend plus asset verification |
 | npm run desktop | Start the online Electron app |
 | npm run desktop:build:win | Windows installer |

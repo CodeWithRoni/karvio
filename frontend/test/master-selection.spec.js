@@ -5,7 +5,7 @@ test('master list checkboxes export only marked rows and delete together after c
  const endpoint='http://localhost:8787';
  let token;
  const call=async(action,payload={})=>{const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;};
- token=(await call('login',{username:'admin',password:'admin123'})).token;
+ token=(await call('login',{username:'admin',password:'admin-pass-123'})).token;
  await call('master.save',{kind:'brand',name:'Marked Alpha'});await call('master.save',{kind:'brand',name:'Marked Beta'});
  await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});
  await page.goto('/#/products');await page.evaluate(() => { location.hash = '#/product-setup'; });

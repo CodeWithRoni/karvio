@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 test('repair dashboard has all-time history and drills from status counts into a job detail',async({page,request})=>{
  const endpoint='http://localhost:8787';let token;
  const call=async(action,payload={})=>{const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;};
- token=(await call('login',{username:'admin',password:'admin123'})).token;
+ token=(await call('login',{username:'admin',password:'admin-pass-123'})).token;
 const tech = await call('user.save', { name: 'Repair test technician', username: 'repair-dashboard-tech', password: 'repair-test-2026', role: 'technician', phone: '01711009901' });
  const job=await call('repair.save',{ technician_id: tech.id, send_tech_sms: false,customer_name:'Dashboard customer',phone:'01755550000',device:'Dashboard laptop',problem:'No display'});
  await call('repair.status',{id:job.id,status:'Completed',send_sms:false});

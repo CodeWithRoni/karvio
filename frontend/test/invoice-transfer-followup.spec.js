@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const endpoint='http://localhost:8787';let token,cash;
 async function q(request,action,payload={}){const r=await(await request.post(endpoint,{data:{action,payload,token}})).json();expect(r.ok,r.error).toBe(true);return r.data;}
-test.beforeAll(async({request})=>{token=(await q(request,'login',{username:'admin',password:'admin123'})).token;cash=(await q(request,'bootstrap')).accounts[0].id;});
+test.beforeAll(async({request})=>{token=(await q(request,'login',{username:'admin',password:'admin-pass-123'})).token;cash=(await q(request,'bootstrap')).accounts[0].id;});
 test.beforeEach(async({page})=>{await page.addInitScript(({token,endpoint})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{token,endpoint});});
 test('four-decimal sale rates survive every invoice template, receipt, and customer page',async({page,request})=>{
  const c=await q(request,'customer.save',{name:'Rate precision rendering customer'}),p=await q(request,'product.save',{name:'Rate precision rendering service',service:true,sale_price:1});

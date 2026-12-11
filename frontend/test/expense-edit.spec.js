@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 const endpoint='http://localhost:8787';let token,cash;
 async function call(request,action,payload={}){const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;}
-test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
+test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
 test.beforeEach(async({page})=>{await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});});
 
 test('expenses filter by category, show category totals and edit from a row popup',async({page,request})=>{
@@ -30,7 +30,7 @@ test('expenses filter by category, show category totals and edit from a row popu
  await expect(dialog.getByLabel('Your password')).toBeVisible();
  await dialog.getByRole('button',{name:'Save changes',exact:true}).click();
  await expect(page.getByText('Enter the admin password to change the amount, account or date')).toBeVisible();
- await dialog.getByLabel('Your password').fill('admin123');
+ await dialog.getByLabel('Your password').fill('admin-pass-123');
  await dialog.getByRole('button',{name:'Save changes',exact:true}).click();
  await expect(dialog).toHaveCount(0);
  await expect(table.locator('tbody tr').filter({hasText:'E2E burger'})).toContainText('150');

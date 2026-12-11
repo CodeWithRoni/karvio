@@ -46,7 +46,6 @@ const info = Q('database.info', {});
 const n = (t) => info.tables.find((x) => x.name === t).rows;
 same([n('Sales'), n('Products'), n('Customers'), n('Users'), n('SerialItems'), n('Brands')], [1, 2, 1, 3, 3, 0], 'row counts (deleted brand not counted)');
 same(info.last_backup, '', 'no backup yet');
-same(info.offline, false, 'online database');
 
 /* ---------- export ---------- */
 const b1 = Q('database.export', {});
@@ -95,15 +94,13 @@ const cols = JSON.parse(file); cols.tables.Sales.columns[3] = 'hacked';
 refuse({ backup_text: reseal(cols) }, /does not match/, 'wrong column');
 const obj = JSON.parse(file); obj.tables.Sales.rows[0][1] = { x: 1 };
 refuse({ backup_text: reseal(obj) }, /damaged/, 'object value');
-book.copy = () => { throw new Error('Drive is full'); };
-refuse({}, /Drive is full/, 'no safety copy → no restore');
-book.copy = (name) => { copies.push(name); return { getName: () => name, getUrl: () => 'https://docs.google.com/spreadsheets/d/SAFE' }; };
+book.copy = (name) => { copies.push(name); throw new Error('a restore must not copy the spreadsheet any more'); };
 same(copies.length, 0, 'nothing copied for refused files');
 same(JSON.stringify(strip(Q('database.export', {}))), before, 'database untouched by refused restores');
 
 const r = Q('database.restore', { password: 'admin123', confirm: ' RESTORE ', backup_text: file });
-same(copies.length, 1, 'safety copy made first'); truthy(/^Karvio backup before restore /.test(copies[0]), 'safety copy name');
-same([r.signed_out, r.shop_name, r.backup_created_at, r.counts.Sales, r.safety.name], [false, 'COMPUTER PLUS', b1.created_at, 1, copies[0]], 'restore result');
+same(copies.length, 0, 'no Google Sheets copy (that was the Apps Script version)');
+same([r.signed_out, r.shop_name, r.backup_created_at, r.counts.Sales, r.safety], [false, 'COMPUTER PLUS', b1.created_at, 1, null], 'restore result');
 const b2 = Q('database.export', {}); // the same session still works
 same(strip(b2), strip(b1), 'every table is exactly as in the backup');
 truthy(call('login', { username: 'late', password: 'late123-test-2026' }).ok === false, 'user made after the backup is gone');

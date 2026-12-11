@@ -10,7 +10,7 @@ async function call(request, action, payload = {}) {
 }
 const TAG = 'ORPT' + Date.now().toString(36).toUpperCase();
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   const cash = (await call(request, 'bootstrap')).accounts[0].id;
   const p = await call(request, 'product.save', { name: `${TAG} mouse`, sale_price: 500 });
   await call(request, 'purchase.create', { items: [{ product_id: p.id, qty: 10, cost: 300 }], payments: [{ account_id: cash, amount: 3000 }] });

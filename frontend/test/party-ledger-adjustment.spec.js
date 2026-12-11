@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 const endpoint = 'http://localhost:8787';
 // Party Ledger menu card above Money & Reports with four admin-only pages: Customer / Supplier Ledger Report, then Adjust.
 test('Party Ledger menu card sits above Money & Reports and opens its four pages', async ({ page, request }) => {
-  const token = (await (await request.post(endpoint, { data: { action: 'login', payload: { username: 'admin', password: 'admin123' } } })).json()).data.token;
+  const token = (await (await request.post(endpoint, { data: { action: 'login', payload: { username: 'admin', password: 'admin-pass-123' } } })).json()).data.token;
   await page.addInitScript(({ endpoint, token }) => { localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint })); localStorage.setItem('erp_token', token); }, { endpoint, token });
   await page.setViewportSize({ width: 1366, height: 1000 });
   await page.goto('/#/');
@@ -24,7 +24,7 @@ test('Party Ledger menu card sits above Money & Reports and opens its four pages
   }
 });
 
-async function signIn(page, request, username = 'admin', password = 'admin123') {
+async function signIn(page, request, username = 'admin', password = 'admin-pass-123') {
   const r = await (await request.post(endpoint, { data: { action: 'login', payload: { username, password } } })).json();
   await page.addInitScript(({ endpoint, token }) => { localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint })); localStorage.setItem('erp_token', token); }, { endpoint, token: r.data.token });
   return r.data.token;
@@ -87,7 +87,7 @@ test('customer write-off from Customer Ledger Adjust, then the full ledger with 
 });
 
 test('staff without admin do not see Party Ledger and cannot open its pages', async ({ page, request }) => {
-  const admin = callAs(request, (await (await request.post(endpoint, { data: { action: 'login', payload: { username: 'admin', password: 'admin123' } } })).json()).data.token);
+  const admin = callAs(request, (await (await request.post(endpoint, { data: { action: 'login', payload: { username: 'admin', password: 'admin-pass-123' } } })).json()).data.token);
   const u = `ledgermgr${Date.now() % 100000}`;
   await admin('user.save', { name: 'Ledger manager', username: u, role: 'manager', password: 'ledger-pass-123' });
   await signIn(page, request, u, 'ledger-pass-123');

@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import fs from 'node:fs/promises';
 const endpoint='http://localhost:8787';let token,cash,day;
 async function q(request,action,payload={}){const r=await(await request.post(endpoint,{data:{action,payload,token}})).json();expect(r.ok,r.error).toBe(true);return r.data;}
-test.beforeAll(async({request})=>{token=(await q(request,'login',{username:'admin',password:'admin123'})).token;const b=await q(request,'bootstrap');cash=b.accounts[0].id;day=b.serverToday;});
+test.beforeAll(async({request})=>{token=(await q(request,'login',{username:'admin',password:'admin-pass-123'})).token;const b=await q(request,'bootstrap');cash=b.accounts[0].id;day=b.serverToday;});
 test.beforeEach(async({page})=>{await page.addInitScript(({token,endpoint})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{token,endpoint});});
 test('Sales filters by product classification and Reports Hub shows service profit', async ({ page, request }) => {
   const stamp = Date.now();

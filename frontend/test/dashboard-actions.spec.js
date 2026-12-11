@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test('business overview switches between today, this month and all time; shortcuts open repair and service',async({page,request})=>{
- const endpoint='http://localhost:8787';const response=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin123'}}});const token=(await response.json()).data.token;
+ const endpoint='http://localhost:8787';const response=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin-pass-123'}}});const token=(await response.json()).data.token;
  await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});
  await page.setViewportSize({width:1920,height:1080});await page.goto('/');
  const scope=page.locator('.dash-overview');await expect(scope.getByRole('tab',{name:'Today',exact:true})).toHaveAttribute('aria-selected','true');

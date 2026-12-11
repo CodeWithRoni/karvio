@@ -9,7 +9,7 @@ async function call(request, action, payload = {}) {
   return r.data;
 }
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123', device: 'Test runner' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123', device: 'Test runner' })).token;
   today = (await call(request, 'bootstrap')).serverToday;
 });
 test.beforeEach(async ({ page }) => {

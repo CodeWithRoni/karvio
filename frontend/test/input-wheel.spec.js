@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 test.beforeEach(async({page,request})=>{
  const endpoint='http://localhost:8787';
- const response=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin123'}}});
+ const response=await request.post(endpoint,{data:{action:'login',payload:{username:'admin',password:'admin-pass-123'}}});
  const token=(await response.json()).data.token;
  await page.addInitScript(({endpoint,token})=>{localStorage.setItem('erp_api_config',JSON.stringify({scriptUrl:endpoint}));localStorage.setItem('erp_token',token);},{endpoint,token});
 });

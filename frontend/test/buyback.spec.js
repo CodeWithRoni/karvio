@@ -15,7 +15,7 @@ const R = String(Date.now()).slice(-7);
 const I = ['0011', '0029', '0037', '0045', '0052', '0060'].map((x) => luhn('357' + R + x));
 const TAG = 'BB' + Date.now().toString(36).toUpperCase();
 test.beforeAll(async ({ request }) => {
-  token = (await call(request, 'login', { username: 'admin', password: 'admin123' })).token;
+  token = (await call(request, 'login', { username: 'admin', password: 'admin-pass-123' })).token;
   await call(request, 'settings.save', { values: { imei_on: true } });
   cash = (await call(request, 'bootstrap')).accounts.find((a) => a.type === 'cash').id;
   phone = await call(request, 'product.save', { name: `${TAG} Phone 8/128`, unit: 'pcs', has_warranty: true, warranty_type: 'serial', warranty_days: 365, imei: true });
