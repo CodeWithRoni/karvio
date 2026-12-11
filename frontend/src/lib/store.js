@@ -3,6 +3,7 @@ import { api, getToken, setToken, onAuthExpired } from './api';
 import { deviceLabel } from './device';
 import { loadAccent, saveAccent } from './accent';
 import { loadFont, saveFont } from './font';
+import { cachedFooter, loadPlatform } from './platform';
 
 const localYmd = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5);
@@ -23,6 +24,7 @@ const clockShiftFrom = (serverTime) => {
 const loadTheme = () => { try { return localStorage.getItem('erp_theme') || 'dark'; } catch { return 'dark'; } };
 
 export const useStore = create((set, get) => ({
+  invoiceFooter: cachedFooter(),
   theme: loadTheme(),
   font: loadFont(), // ERP font: this user's font, weight and italic on this device
   accent: loadAccent(), // ERP Color: this user's colour on this device ('' = Karvio yellow)
@@ -80,6 +82,7 @@ export const useStore = create((set, get) => ({
       const d = await api('bootstrap');
       // The shop's date comes from the server (its time zone), not this computer's clock.
       set({ ...d, dayOffset: d.serverToday ? dayDiff(d.serverToday, localYmd(new Date())) : 0, clockShift: d.serverToday && String(d.serverTime || '').slice(0, 10) === d.serverToday ? clockShiftFrom(d.serverTime) : null, booting: false });
+      loadPlatform(set); // not awaited: the invoice footer line, if the Karvio server has one
     } catch (e) {
       set({ booting: false, bootError: e.message });
       throw e;

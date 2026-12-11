@@ -1033,6 +1033,15 @@ body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 
 .db-drop b { overflow-wrap: anywhere; }
 .db-drop small { color: var(--muted); }
 .db-preview { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 10px; }
+.db-keyfile { display: grid; gap: 8px; }
+.db-keyfile .errbox { margin: 0; }
+.db-keyfile-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px 12px; }
+.db-keyfile-row small { display: block; margin-top: 2px; }
+.db-keyfile-ok { color: var(--ok); font-weight: 600; font-size: 13px; }
+.ab-key { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.ab-key small { display: block; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+.ab-key-side { display: grid; justify-items: end; gap: 8px; flex: none; }
+.ab-key small.ab-key-err { color: var(--warn); }
 .db-preview-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
 .db-preview-head small { display: block; color: var(--muted); font-size: 12px; }
 .db-badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }

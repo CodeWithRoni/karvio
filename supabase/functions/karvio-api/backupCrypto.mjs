@@ -27,7 +27,7 @@ export function checkHeader(secret,header){
  if(e===undefined||e===null)return null;
  if(typeof e!=='object'||e.alg!==ALG||e.version!==1||typeof e.salt!=='string'||!e.salt||e.salt.length>200||typeof e.key_id!=='string')fail('Unsupported backup encryption');
  if(!secret)fail('This backup is encrypted, but the server backup key (KARVIO_BACKUP_KEY) is not set');
- if(e.key_id!==keyId(secret))fail('This backup was encrypted with a different backup key. Set the original KARVIO_BACKUP_KEY to restore it');
+ if(e.key_id!==keyId(secret))fail('This backup was encrypted with a different backup key. Choose the backup key file of the server that made it');
  return e;
 }
 
@@ -51,6 +51,21 @@ export function openPage(secret,salt,table,sealed,plainSha){
  }catch{fail('Backup page could not be decrypted: the file is damaged, was edited or uses another key');}
  if(sha(plain)!==plainSha)fail('Backup page is damaged/out of order');
  return plain;
+}
+
+/** The backup key as a small text file the owner keeps (Google Drive "Karvio Backup Key" folder, or Download key).
+ * With it a backup made on this server can be restored on another one, e.g. after the server is lost. */
+export function keyFileText(secret,{shop='',at=''}={}){
+ return ['Karvio backup key','',
+  'Keep this file safe. With it, the encrypted Karvio backups of this shop can be opened on any Karvio server',
+  '(Settings -> Database -> Import Backup). Anyone who has this file and a backup file can read the backup.','',
+  `Shop: ${shop}`,`Key ID: ${keyId(secret)}`,`Saved: ${at}`,'',`KEY: ${secret}`,''].join('\n');
+}
+/** The key from a key file (the "KEY:" line), or a bare key pasted on its own. '' when there is none. */
+export function keyFromText(text){
+ const t=String(text||'');if(t.length>20000)return '';
+ const m=/^[ \t]*KEY:[ \t]*(\S+)[ \t]*$/m.exec(t);
+ return backupSecret(m?m[1]:(/\s/.test(t.trim())?'':t.trim()));
 }
 
 /** Small secrets kept by the server itself (the Google Drive sign-in), sealed with the same backup key. */

@@ -513,6 +513,24 @@ export async function saveAppLinks(control, links = {}) {
   }
   return appLinks(control);
 }
+/** The line at the bottom of every shop's business invoice ("karvio.bd · For Software: …"). Only the super admin
+ *  changes it (Settings); shops cannot. Off = the line is left out. */
+export const FOOTER_DEFAULT = {on: true, site: 'karvio.bd', text: 'For Software: 01913354321'};
+export async function invoiceFooter(control) {
+  const t = await textSettings(control);
+  return {on: (t.invoice_footer_on ?? '1') !== '0', site: t.invoice_footer_site ?? FOOTER_DEFAULT.site, text: t.invoice_footer_text ?? FOOTER_DEFAULT.text};
+}
+export async function saveInvoiceFooter(control, {on, site, text} = {}) {
+  const clean = (v, max, what) => {
+    const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+    if (s.length > max || /[<>{}\\]/.test(s)) throw new Error(`${what}: at most ${max} letters, no < > { } \\`);
+    return s;
+  };
+  const row = {invoice_footer_on: on === false || on === '0' ? '0' : '1', invoice_footer_site: clean(site, 40, 'Site name'), invoice_footer_text: clean(text, 80, 'Text')};
+  if (row.invoice_footer_on === '1' && !row.invoice_footer_site && !row.invoice_footer_text) throw new Error('Write the site name or the text, or turn the line off');
+  for (const [k, v] of Object.entries(row)) await control.query(`insert into admin_settings(key, value) values($1,$2) on conflict (key) do update set value=excluded.value`, [k, v]);
+  return invoiceFooter(control);
+}
 /** A free-trial request from the website. Returns {id} or throws a message the visitor can read. */
 export async function addTrialRequest(control, {shop_name, phone, subdomain, ip, fee_ok}) {
   const name = String(shop_name || '').trim().replace(/\s+/g, ' ').slice(0, 120);

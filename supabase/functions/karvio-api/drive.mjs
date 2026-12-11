@@ -6,10 +6,13 @@
 // "Karvio Backups" folder. The newest 30 backups are kept; older ones go to the Drive bin.
 import {createHash,randomUUID} from 'node:crypto';
 import {APP_VERSION} from './release.mjs';
-import {encryptionHeader,openSecret,sealPage,sealSecret} from './backupCrypto.mjs';
+import {passwordMatches} from './transfers.mjs';
+import {encryptionHeader,keyFileText,keyId,openSecret,sealPage,sealSecret} from './backupCrypto.mjs';
 
 const SCOPE='https://www.googleapis.com/auth/drive.file openid email';
 const FOLDER_NAME='Karvio Backups';
+// The backup key goes in its own folder, so the backups and their key are not side by side.
+const KEY_FOLDER_NAME='Karvio Backup Key';
 export const KEEP_BACKUPS=30;
 const CHUNK=8*1024*1024; // Drive resumable uploads take chunks in multiples of 256 KiB
 const sha=s=>createHash('sha256').update(s).digest('hex');
@@ -52,7 +55,8 @@ function statusOf(state,cfg){
   connected:!!state?.refresh,email:state?.email||'',folder:state?.folder_name||'',connected_at:state?.connected_at||'',
   needs_reconnect:!!state?.needs_reconnect,keep:KEEP_BACKUPS,time:timeOf(state),
   ...(state?.refresh&&!state?.needs_reconnect?(n=>({next_at:n.at,due_now:n.due}))(nextRun(state)):{next_at:'',due_now:false}),
-  running:!!(state?.running_at&&Date.now()-Date.parse(state.running_at)<15*60000),last:state?.last||null};
+  running:!!(state?.running_at&&Date.now()-Date.parse(state.running_at)<15*60000),last:state?.last||null,
+  key:{id:cfg.backupKey?keyId(cfg.backupKey):'',in_drive:!!(cfg.backupKey&&state?.key_id===keyId(cfg.backupKey)&&state?.key_file_id),saved_at:state?.key_saved_at||'',folder:KEY_FOLDER_NAME,error:state?.key_error||''}};
 }
 
 /* ---------------- Google ---------------- */
@@ -84,13 +88,13 @@ async function accessToken(cfg,refresh){
  }
 }
 const bearer=token=>({Authorization:`Bearer ${token}`});
-async function ensureFolder(cfg,token,folderId){
+async function ensureFolder(cfg,token,folderId,name=FOLDER_NAME,description='Automatic, encrypted Karvio ERP backups. Restore one in Karvio → Settings → Database → Import Backup.'){
  if(folderId){
   try{const f=await google(cfg.fetch,`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,trashed`,{headers:bearer(token)});if(f&&!f.trashed)return folderId;}
   catch(error){if(error.status!==404)throw error;}
  }
  const f=await google(cfg.fetch,'https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',headers:{...bearer(token),'Content-Type':'application/json'},
-  body:JSON.stringify({name:FOLDER_NAME,mimeType:'application/vnd.google-apps.folder',description:'Automatic, encrypted Karvio ERP backups. Restore one in Karvio → Settings → Database → Import Backup.'})});
+  body:JSON.stringify({name,mimeType:'application/vnd.google-apps.folder',description})});
  return f.id;
 }
 /** Resumable upload, chunk by chunk, so a large backup is never held in memory as a whole. */
@@ -149,6 +153,22 @@ async function* bytesOf(lines){for await(const line of lines)yield encoder.encod
 const fileName=(shop,now)=>{const d=dhaka(now),slug=String(shop||'shop').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')||'shop';return `Karvio-backup-${slug}-${d.date}-${d.time.replace(':','')}.karvio`;};
 const cleanError=error=>String(error?.message||'Backup failed').replace(/^BACKUP:\s*/,'').slice(0,300);
 
+/** The backup key file in its own Drive folder: written once, and again only when the key changes or the file is gone.
+ * Returns the state fields to keep. */
+async function saveKeyFile(cfg,token,state,shop){
+ const id=keyId(cfg.backupKey);
+ if(state.key_id===id&&state.key_file_id){
+  try{const f=await google(cfg.fetch,`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(state.key_file_id)}?fields=id,trashed`,{headers:bearer(token)});if(f&&!f.trashed)return {};}
+  catch(error){if(error.status!==404)throw error;}
+ }
+ const folder=await ensureFolder(cfg,token,state.key_folder_id,KEY_FOLDER_NAME,'The key that opens the encrypted Karvio backups (Karvio Backups folder). Keep it; do not share it.');
+ const at=dhaka().stamp,slug=String(shop||'shop').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')||'shop';
+ const file=await upload(cfg,token,folder,`karvio-backup-key-${slug}.txt`,[encoder.encode(keyFileText(cfg.backupKey,{shop,at}))]);
+ // The file of an older key goes to the bin (that key no longer opens new backups; the owner can still restore it from the bin).
+ if(state.key_file_id&&state.key_file_id!==file.id)await google(cfg.fetch,`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(state.key_file_id)}?fields=id`,{method:'PATCH',headers:{...bearer(token),'Content-Type':'application/json'},body:JSON.stringify({trashed:true})}).catch(()=>{});
+ return {key_id:id,key_file_id:file.id,key_folder_id:folder,key_saved_at:at,key_error:''};
+}
+
 /** Make one backup and upload it. Never throws: the result is recorded as the Drive state's "last". */
 export async function runDriveBackup(rpc,base,{manual=false}={}){
  if(!base.backupKey)return {status:'failed',error:'The server backup key is not available yet. Try again in a minute.'};
@@ -157,7 +177,7 @@ export async function runDriveBackup(rpc,base,{manual=false}={}){
  if(!state?.refresh)return {status:'skipped',error:'Google Drive is not connected'};
  if(state.running_at&&Date.now()-Date.parse(state.running_at)<15*60000)return {status:'busy',error:'A backup is already running. Try again in a few minutes.'};
  await rpc('karvio_drive_state_save',{state:{...state,running_at:new Date().toISOString()}});
- const now=new Date();let job=null,last,reconnect=false;
+ const now=new Date();let job=null,last,reconnect=false,keyState={};
  try{
   const token=await accessToken(cfg,openSecret(cfg.backupKey,'drive-refresh',state.refresh));
   const folder=await ensureFolder(cfg,token,state.folder_id);
@@ -169,6 +189,9 @@ export async function runDriveBackup(rpc,base,{manual=false}={}){
   const removed=await keepNewest(cfg,token,folder).catch(()=>0);
   last={at:dhaka().stamp,status:'ok',manual,file:file.name,bytes:file.bytes,records:done.rows,removed};
   state.folder_id=folder;
+  // The key next: a failure here does not undo the backup; it is shown on the card and tried again next time.
+  try{keyState=await saveKeyFile(cfg,token,state,done.manifest?.shop_name);}
+  catch(error){keyState={key_error:cleanError(error)};}
  }catch(error){
   reconnect=!!error.reconnect;
   last={at:dhaka().stamp,status:'failed',manual,error:cleanError(error)};
@@ -178,7 +201,7 @@ export async function runDriveBackup(rpc,base,{manual=false}={}){
  // Disconnected (or reconnected) while this ran: keep what the owner did, only report the result.
  const fresh=await rpc('karvio_drive_state',{}).catch(()=>null);
  // The automatic backup of the day is done only when it really reached Drive (a manual one does not count).
- if(fresh?.refresh===state.refresh)await rpc('karvio_drive_state_save',{state:{...fresh,folder_id:state.folder_id,running_at:null,last,...(reconnect?{needs_reconnect:true}:{}),...(last.status==='ok'&&!manual?{auto_date:dhaka(now).date}:{})}}).catch(()=>{});
+ if(fresh?.refresh===state.refresh)await rpc('karvio_drive_state_save',{state:{...fresh,...keyState,folder_id:state.folder_id,running_at:null,last,...(reconnect?{needs_reconnect:true}:{}),...(last.status==='ok'&&!manual?{auto_date:dhaka(now).date}:{})}}).catch(()=>{});
  return last;
 }
 
@@ -204,6 +227,14 @@ export async function driveRequest(body,rpc,base){
     return {ok:true,data:statusOf(await rpc('karvio_drive_state',{}),await withClient(rpc,base))};
    }
    case 'backup.drive.status':return {ok:true,data:statusOf(await rpc('karvio_drive_state',{}),cfg)};
+   // The Administrator downloads the backup key (Settings → Database). Their password is asked again.
+   case 'backup.drive.key':{
+    if(!cfg.backupKey)fail('The server backup key is not available yet. Try again in a minute.');
+    const context=await rpc('karvio_transfer_context',{token});
+    if(context.blocked||!passwordMatches(context,body.payload?.password))fail('Incorrect password');
+    const shop=String(body.payload?.shop||'').slice(0,80),slug=shop.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')||'shop';
+    return {ok:true,data:{name:`karvio-backup-key-${slug}.txt`,text:keyFileText(cfg.backupKey,{shop,at:dhaka().stamp}),key_id:keyId(cfg.backupKey)}};
+   }
    case 'backup.drive.connect':{
     if(!cfg.backupKey)fail('The server backup key is not available yet. Try again in a minute.');
     const missing=missingSettings(cfg);if(missing.length)fail('Save your '+missing.join(' and ')+' in Step 2 first');

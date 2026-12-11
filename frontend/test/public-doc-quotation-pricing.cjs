@@ -11,7 +11,7 @@ eq(pricing.quotationTotals([{qty:1,price:-100}],0).valid,false);
 const printed=[];const exportMocks={esc:x=>String(x??''),shopContacts:()=>'',printHtml:html=>printed.push(html)};
 const qrMock={qrSvg:()=>'<svg></svg>',invoiceQr:()=>'',logoImg:()=>''};
 const imei=load('lib/imei.js',{'./store':{useStore:store}});
-const docs=load('lib/salesDocs.js',{'./imei':imei,'./vat':{invoiceVat:()=>null},'./qr':qrMock,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./pdfPages':{pdfPages:()=>{}}});
+const docs=load('lib/salesDocs.js',{'./platform':{footerLine:()=>'karvio.bd · For Software: 01913354321'},'./imei':imei,'./vat':{invoiceVat:()=>null},'./qr':qrMock,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./pdfPages':{pdfPages:()=>{}}});
 const receipt=load('lib/receipt.js',{'./imei':imei,'./vat':{invoiceVat:()=>null},'./qr':qrMock,'./quotationTotals':pricing,'./store':{useStore:store},'./format':format,'./export':exportMocks,'./salesDocs':docs,'./partyDocs':{printParties:()=>{}}});
 assert.throws(()=>receipt.printQuotation({lines:[{name:'Part',qty:1,price:100}],discount:150}),/Discount/);checks++;eq(printed.length,0);
 receipt.printQuotation({lines:[{name:'Part',qty:1,price:100}],discount:25});assert(printed[0].includes('Tk 75'));checks++;

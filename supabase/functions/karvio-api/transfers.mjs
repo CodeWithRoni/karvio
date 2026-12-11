@@ -2,18 +2,20 @@ import {createHash,pbkdf2Sync,timingSafeEqual} from 'node:crypto';
 // Buffer is not a global in the Supabase Edge runtime: always import it.
 import {Buffer} from 'node:buffer';
 import {APP_VERSION} from './release.mjs';
-import {PAGE_PREFIX,checkHeader,encryptionHeader,openPage,sealPage} from './backupCrypto.mjs';
+import {PAGE_PREFIX,checkHeader,encryptionHeader,keyFromText,openPage,sealPage} from './backupCrypto.mjs';
 export const boundedBackup={version:2,maxDataBytes:268435456,maxFileBytes:536870912,maxRowBytes:1048576,maxLineBytes:4194304,maxRows:2000000};
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const fail=message=>{throw new Error('BACKUP: '+message);};
 const text=(value,max=256)=>{if(typeof value!=='string'||!value.length||value.length>max)fail('Invalid transfer argument');return value;};
-function passwordMatches(user,password){
+export function passwordMatches(user,password){
  if(typeof password!=='string'||password.length>4096)return false;
  const match=/^pbkdf2\$600000\$([a-f0-9]{64})$/.exec(user.password_hash||'');
  return !!match&&timingSafeEqual(Buffer.from(match[1],'hex'),pbkdf2Sync(password,user.salt,600000,32,'sha256'));
 }
 export async function transferRequest(body,rpc,{backupKey=''}={}){
  const p=body.payload||{},token=typeof body.token==='string'?body.token:'';
+ // Restoring a backup made on another server: the owner gives that server's key file; it only opens this upload.
+ const openKey=(typeof p.backup_key==='string'&&keyFromText(p.backup_key))||backupKey;
  try{
   let result;
   switch(body.action){
@@ -34,14 +36,15 @@ export async function transferRequest(body,rpc,{backupKey=''}={}){
     if(p.confirm!=='RESTORE')fail('Type RESTORE to confirm');
     const manifest=text(p.manifest,65536),receipt=text(p.receipt_key);if(receipt.length<32)fail('Invalid recovery receipt');
     let header;try{header=JSON.parse(manifest);}catch{fail('Invalid restore manifest');}
-    checkHeader(backupKey,header); // an encrypted backup needs this server's key; refused before anything is staged
+    if(typeof p.backup_key==='string'&&p.backup_key&&!keyFromText(p.backup_key))fail('That is not a Karvio backup key file');
+    checkHeader(openKey,header); // an encrypted backup needs its key (this server's, or the key file given); refused before anything is staged
     const context=await rpc('karvio_transfer_context',{token});
     return await rpc('karvio_restore_begin',{token,request_key:text(body.request_id,200),manifest_text:manifest,receipt_hash:sha(receipt),observed_credential:context.password_hash,password_ok:!context.blocked&&passwordMatches(context,p.password)});
    }
    case 'database.transfer.restore.page':
     if(!Number.isSafeInteger(p.seq)||p.seq<0)fail('Invalid upload sequence');
     {let payload=text(p.payload,1572864);const table=text(p.table,100),pageHash=text(p.sha256,64);
-     if(payload.startsWith(PAGE_PREFIX)){if(!backupKey)fail('This backup is encrypted, but the server backup key (KARVIO_BACKUP_KEY) is not set');payload=openPage(backupKey,text(p.encryption_salt,200),table,payload,pageHash);}
+     if(payload.startsWith(PAGE_PREFIX)){if(!openKey)fail('This backup is encrypted, but the server backup key (KARVIO_BACKUP_KEY) is not set');payload=openPage(openKey,text(p.encryption_salt,200),table,payload,pageHash);}
      result=await rpc('karvio_restore_page',{token,job_id:text(p.job_id),seq:p.seq,table_name:table,payload,page_hash:pageHash});}
     break;
    case 'database.transfer.restore.finish':

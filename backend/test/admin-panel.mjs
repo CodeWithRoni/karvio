@@ -276,6 +276,21 @@ try {
   assert.equal((await admin('apps.save', {links: {mac: 'https://x.example.com/k.dmg'}})).mac, 'https://x.example.com/k.dmg');
   await admin('apps.save', {links: linksBefore});
 
+  // ---- Invoice footer line: set by the super admin, read by every shop at /api/platform.
+  const platform = async (host, origin = 'https://localhost') => app.handle(new Request(`https://${host}/api/platform`, {headers: {Host: host, Origin: origin}}));
+  assert.deepEqual(await admin('footer.get'), {on: true, site: 'karvio.bd', text: 'For Software: 01913354321'}, 'default line');
+  let pf = await platform(`${SHOP}.${BASE}`);
+  assert.equal(pf.status, 200); assert.equal(pf.headers.get('access-control-allow-origin'), 'https://localhost');
+  assert.deepEqual((await pf.json()).data.invoice_footer, {on: true, site: 'karvio.bd', text: 'For Software: 01913354321'});
+  await assert.rejects(admin('footer.save', {footer: {on: true, site: '<b>x</b>', text: 'y'}}), /Site name/);
+  await assert.rejects(admin('footer.save', {footer: {on: true, site: '', text: ''}}), /turn the line off/);
+  assert.deepEqual(await admin('footer.save', {footer: {on: true, site: ' karvio.bd ', text: 'Software:  01700000000'}}), {on: true, site: 'karvio.bd', text: 'Software: 01700000000'});
+  assert.deepEqual(await admin('footer.save', {footer: {on: false, site: 'karvio.bd', text: 'x'}}), {on: false, site: 'karvio.bd', text: 'x'});
+  assert.equal((await (await platform(`${SHOP}.${BASE}`)).json()).data.invoice_footer.on, false, 'shops see the change');
+  assert.equal((await platform(`nope${run}.${BASE}`)).status, 404, 'unknown shop address');
+  assert.equal((await platform(`${SHOP}.${BASE}`, 'https://evil.example')).headers.get('access-control-allow-origin'), null);
+  await admin('footer.save', {footer: {on: true, site: 'karvio.bd', text: 'For Software: 01913354321'}});
+
   // ---- Dashboard numbers: 12 months of income and shops, this and last month.
   ov = await admin('overview');
   assert.equal(ov.series.length, 12);

@@ -81,3 +81,25 @@ for (const tpl of ['business', 'modern']) test(`every A4 document follows the ${
   }
   await view.close();
 });
+
+test('business invoice: the line at the bottom follows the super admin setting (karvio.bd · For Software …, or off)', async ({ page, request }) => {
+  await call(request, 'settings.save', { values: { invoice_template: 'business' } });
+  await page.goto('/#/');
+  await expect(page.locator('.page-head h1')).toBeVisible();
+  const out = await page.evaluate(async (ids) => {
+    const { api } = await import('/src/lib/api.js');
+    const S = await import('/src/lib/salesDocs.js'), { useStore } = await import('/src/lib/store.js');
+    const d = (await api('history.doc', { type: 'sreturn', id: ids.sr.return.id })).detail;
+    const on = S.salesReturnDocHtml(d);
+    useStore.setState({ invoiceFooter: { on: true, site: 'shop.example', text: 'Support: 01700000000' } });
+    const changed = S.salesReturnDocHtml(d);
+    useStore.setState({ invoiceFooter: { on: false, site: 'karvio.bd', text: 'For Software: 01913354321' } });
+    const off = S.salesReturnDocHtml(d);
+    return { on, changed, off };
+  }, ids);
+  expect(out.on).toContain('karvio.bd · For Software: 01913354321');
+  expect(out.changed).toContain('shop.example · Support: 01700000000');
+  expect(out.changed).not.toContain('01913354321');
+  expect(out.off).not.toContain('For Software');
+  expect(out.off).toContain('Page 1 of 1');
+});

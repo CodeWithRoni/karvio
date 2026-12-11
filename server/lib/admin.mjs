@@ -166,6 +166,8 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
       case 'trials.set': await billing.setTrialStatus(control, body.id, String(body.status || ''), who); return {};
       case 'plans.save': await billing.savePlans(control, body.plans); return {};
       case 'settings.save': await billing.saveSettings(control, body.settings || {}); return {};
+      case 'footer.get': return billing.invoiceFooter(control);
+      case 'footer.save': return billing.saveInvoiceFooter(control, body.footer || {});
       case 'apps.links': return billing.appLinks(control);
       case 'apps.save': return billing.saveAppLinks(control, body.links || {});
       default: throw new Error('Unknown action');

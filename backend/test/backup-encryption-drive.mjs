@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {freshDatabase, apiClient, rpcFor} from './pg-harness.mjs';
 import {exportBackupLines, restoreStreamBackup, inspectStreamingBackup, isEncryptedManifest} from '../../frontend/src/lib/backupStream.js';
 import {driveCallback, KEEP_BACKUPS} from '../../supabase/functions/karvio-api/drive.mjs';
-import {sealPage, openPage, keyId, keyResolver} from '../../supabase/functions/karvio-api/backupCrypto.mjs';
+import {sealPage, openPage, keyId, keyResolver, keyFileText, keyFromText} from '../../supabase/functions/karvio-api/backupCrypto.mjs';
 
 const KEY = 'test-backup-key-0123456789-abcdefghijklmnop';
 const OTHER = 'another-backup-key-0123456789-abcdefghijkl';
 const PASSWORD = 'harness-password-1';
+const backups = () => google.uploads.filter(u => /\.karvio$/.test(u.name));
 const storage = () => { const m = new Map(); return {getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k)}; };
 
 // ---- Fake Google: OAuth token exchange, userinfo, Drive folder, resumable upload, list and bin.
@@ -111,6 +112,19 @@ const plainBack = await restoreStreamBackup(new File(plain, 'old.karvio.gz'.repl
 assert.equal(plainBack.signed_out, true, 'a plain (older) backup still restores on a server with the key');
 assert.equal(await fingerprint(), before);
 
+// ---- 4b. The server is lost: its backup key file opens its backups on another server, or on one without a key.
+const viaOther = await client(OTHER);
+await assert.rejects(restoreStreamBackup(file, {call: (a, p) => viaOther.q(a, p), credentials: {password: PASSWORD, confirm: 'RESTORE'}, storage: storage(), key: 'r8', pace: 0, wait: worker, backupKey: OTHER}), /different backup key/, 'a wrong key file is refused');
+const badKey = await viaOther.raw('database.transfer.restore.begin', {manifest: lines[0].trim(), receipt_key: 'k'.repeat(40), password: PASSWORD, confirm: 'RESTORE', backup_key: 'not a key'});
+assert.match(badKey.error, /not a Karvio backup key file/);
+await viaOther.q('customer.save', {name: 'Added before the key restore'});
+const withKey = await restoreStreamBackup(file, {call: (a, p) => viaOther.q(a, p), credentials: {password: PASSWORD, confirm: 'RESTORE'}, storage: storage(), key: 'r9', pace: 0, wait: worker, backupKey: keyFromText(keyFileText(KEY, {shop: 'S', at: 'now'}))});
+assert.equal(withKey.signed_out, true); assert.equal(await fingerprint(), before, 'restored on another server with the key file');
+const noKeyServer = await client('');
+await noKeyServer.q('customer.save', {name: 'Added before the second key restore'});
+await restoreStreamBackup(file, {call: (a, p) => noKeyServer.q(a, p), credentials: {password: PASSWORD, confirm: 'RESTORE'}, storage: storage(), key: 'r10', pace: 0, wait: worker, backupKey: KEY});
+assert.equal(await fingerprint(), before, 'restored on a server without its own key');
+
 // ---- 5. Automatic backup card: connect Google Drive, back up now, nightly tick, keep the newest 30, disconnect.
 const owner = await client(KEY);
 let st = await owner.q('backup.drive.status');
@@ -139,8 +153,16 @@ const deniedStatus = await staff.raw('backup.drive.status');
 assert.equal(deniedStatus.ok, false); assert.match(deniedStatus.error, /Administrator/);
 
 await owner.q('backup.drive.run');
-assert.equal(google.uploads.length, 1);
-const up = google.uploads[0];
+assert.equal(backups().length, 1);
+const up = backups()[0];
+// The backup key goes to its own Drive folder with the first backup, and opens that backup.
+const keyFiles = () => [...google.files.values()].filter(f => /^karvio-backup-key-.+\.txt$/.test(f.name || ''));
+assert.equal(keyFiles().length, 1);
+const keyFile = keyFiles()[0], keyFolder = google.files.get(keyFile.parents[0]);
+assert.equal(keyFolder.name, 'Karvio Backup Key'); assert.notEqual(keyFile.parents[0], [...google.files.values()].find(f => f.name === 'Karvio Backups').id, 'not in the backup folder');
+assert.equal(keyFromText(keyFile.text), KEY); assert.match(keyFile.text, new RegExp('Key ID: ' + keyId(KEY)));
+assert.equal((await owner.q('backup.drive.status')).key.in_drive, true);
+assert.ok(!JSON.stringify(await owner.q('backup.drive.status')).includes(KEY), 'the status never carries the key itself');
 assert.match(up.name, /^Karvio-backup-.+\.karvio$/);
 assert.ok(!up.text.includes('Secret Customer Rahim'), 'the Drive copy is encrypted too');
 st = await owner.q('backup.drive.status');
@@ -160,8 +182,18 @@ const call = (await db.query('select body from net.calls')).rows[0].body;
 assert.equal(call.action, 'backup.drive.tick');
 assert.equal((await owner.raw('backup.drive.tick', {nonce: 'x'.repeat(64)})).ok, false);
 assert.equal((await owner.raw('backup.drive.tick', call.payload)).ok, true);
-assert.equal(google.uploads.length, 2);
+assert.equal(backups().length, 2);
+assert.equal(keyFiles().length, 1, 'the key is written once, not with every backup');
 assert.equal((await owner.raw('backup.drive.tick', call.payload)).ok, false, 'a code works once');
+// The key file was deleted from Drive: the next backup writes it again.
+google.files.get(keyFiles()[0].id).trashed = true;
+await owner.q('backup.drive.run');
+assert.equal(keyFiles().filter(f => !f.trashed).length, 1, 'a lost key file is written again');
+// Download key: the Administrator, with their password.
+assert.match((await owner.raw('backup.drive.key', {password: 'wrong-password'})).error, /Incorrect password/);
+const dl = await owner.q('backup.drive.key', {password: PASSWORD, shop: 'Rahim Telecom'});
+assert.equal(keyFromText(dl.text), KEY); assert.equal(dl.name, 'karvio-backup-key-Rahim-Telecom.txt'); assert.equal(dl.key_id, keyId(KEY));
+assert.equal((await staff.raw('backup.drive.key', {password: 'manager-password-1'})).ok, false, 'staff cannot download the key');
 assert.equal((await db.query("select schedule from cron.job where jobname='karvio-drive-backup'")).rows[0].schedule, '*/5 * * * *', 'checked every 5 minutes');
 const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Dhaka'}).format(new Date());
 const driveState = async () => (await db.query("select value::jsonb as v from karvio_private.config where key='drive_backup'")).rows[0].v;
@@ -259,9 +291,9 @@ await db.exec('reset role');
   assert.equal(cb.status, 200);
   assert.deepEqual(google.lastClient, ['111-a.apps.googleusercontent.com', 'GOCSPX-owner-secret-1'], 'the saved keys are used with Google');
   assert.equal((await shop.q('backup.drive.status')).connected, true);
-  const uploads = google.uploads.length;
+  const uploads = backups().length;
   await shop.q('backup.drive.run');
-  assert.equal(google.uploads.length, uploads + 1);
+  assert.equal(backups().length, uploads + 1);
   // A new secret for the same project keeps the connection; another project disconnects it.
   await shop.q('backup.drive.keys.save', {client_id: '111-a.apps.googleusercontent.com', client_secret: 'GOCSPX-owner-secret-2'});
   assert.equal((await shop.q('backup.drive.status')).connected, true);

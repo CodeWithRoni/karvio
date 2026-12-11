@@ -11,7 +11,7 @@ import {createAdmin} from './admin.mjs';
 import {createSite} from './site.mjs';
 import {warmCertificate} from './tlswarm.mjs';
 import {ownerResetStore} from './shops.mjs';
-import {pauseExpired, subscriptionOf} from './billing.mjs';
+import {invoiceFooter, pauseExpired, subscriptionOf} from './billing.mjs';
 import {runReminders} from './reminders.mjs';
 
 const CORS = {'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Vary': 'Origin'};
@@ -120,6 +120,15 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
       const known = sub && (await loadShops()).get(sub);
       // The desktop and mobile apps ask from their own origin.
       const res = known ? json(200, {ok: true, data: await subscriptionOf(control, sub)}) : json(404, {ok: false});
+      const ok = allowedOrigin(request.headers.get('origin'), base, scheme);
+      if (ok) res.headers.set('Access-Control-Allow-Origin', ok);
+      res.headers.set('Vary', 'Origin');
+      return res;
+    }
+    // What every shop shows the same way, set by the super admin: the line at the bottom of the business invoice.
+    if (url.pathname === '/api/platform' && request.method === 'GET') {
+      const known = sub && (await loadShops()).get(sub);
+      const res = known ? json(200, {ok: true, data: {invoice_footer: await invoiceFooter(control)}}) : json(404, {ok: false});
       const ok = allowedOrigin(request.headers.get('origin'), base, scheme);
       if (ok) res.headers.set('Access-Control-Allow-Origin', ok);
       res.headers.set('Vary', 'Origin');

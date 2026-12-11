@@ -6,6 +6,7 @@ import { printHtml, esc, shopContacts } from './export';
 import { invoiceVat } from './vat';
 import { pdfPages } from './pdfPages';
 import { invoiceQr, logoImg } from './qr';
+import { footerLine } from './platform';
 
 const css = `
   .sdoc{font:12px/1.45 'Manrope','Hind Siliguri',system-ui,sans-serif;color:#111;background:#fff;padding:0 2px}
@@ -110,7 +111,8 @@ const bizCss = `
   .bdoc .bfootnote{margin-top:8px;font-size:11.5px}
 `;
 const m2 = (v, _x) => (Number(v) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const SOFTWARE_LINE = 'For Software: 01913354321';
+/** The super admin's line ("karvio.bd · For Software: …"), or '' when it is turned off. */
+const softwareLine = () => footerLine(useStore.getState().invoiceFooter);
 /** Footer printed in the bottom margin of every A4 page, with "Page X of Y". */
 const bizPageCss = () => {
   const now = new Date(), q = (t) => JSON.stringify(t);
@@ -119,7 +121,7 @@ const bizPageCss = () => {
   return `@page{size:A4;margin:12mm 12mm 16mm;
     @top-left{content:' '}@top-center{content:' '}@top-right{content:' '}
     @bottom-left{content:${q(`Print Date: ${fdate(today())}\u00a0\u00a0\u00a0\u00a0Print Time: ${now.toLocaleTimeString('en-US')}`)};${box}}
-    @bottom-center{content:${q(SOFTWARE_LINE)};${box}}
+    @bottom-center{content:${q(softwareLine() || ' ')};${softwareLine() ? box : ''}}
     @bottom-right{content:"Page " counter(page) " of " counter(pages);${box}}}
     .bdoc{--bdoc-h:269mm;--bdoc-w:186mm}`;
 };
@@ -171,7 +173,7 @@ function businessInvoiceHtml(d) {
     </div>
     <div class="bspace"></div>
     <div class="bend"><div class="bleft">${invoiceQr(s.invoice_no, st)}${noteHtml(st)}</div><div class="bsign">Authorised Signature And Company Stamp</div></div></div>
-    <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(now.toLocaleTimeString('en-US'))}</span><span>${SOFTWARE_LINE}</span><span>Page 1 of 1</span></div>
+    <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(now.toLocaleTimeString('en-US'))}</span>${softwareLine() ? `<span>${esc(softwareLine())}</span>` : ''}<span>Page 1 of 1</span></div>
   </div>`;
 }
 
@@ -203,7 +205,7 @@ export function bizDocHtml(m) {
     <div class="btail"><div class="bsum"><div>${left}${m.foot || ''}</div>${tot}</div>
     <div class="bspace"></div>
     <div class="bend"><div class="bleft">${m.qr ? invoiceQr(m.qr, st) : ''}${m.note ? noteHtml(st) : ''}</div><div class="bsign">${esc(m.sign || 'Authorised Signature And Company Stamp')}</div></div></div>
-    <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(now.toLocaleTimeString('en-US'))}</span><span>${SOFTWARE_LINE}</span><span>Page 1 of 1</span></div>
+    <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(now.toLocaleTimeString('en-US'))}</span>${softwareLine() ? `<span>${esc(softwareLine())}</span>` : ''}<span>Page 1 of 1</span></div>
   </div>`;
 }
 export const m2fmt = (v) => m2(v);

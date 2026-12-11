@@ -84,7 +84,9 @@ async function waitForRestore(request,job,progress,wait){
   progress('Restore is queued or processing. It will complete atomically; keep this page open.');await wait(2000);
  }
 }
-export async function restoreStreamBackup(file,{call,credentials,storage=sessionStorage,key,progress=()=>{},wait=delay,pace=450}){
+export async function restoreStreamBackup(file,{call,credentials,storage=sessionStorage,key,progress=()=>{},wait=delay,pace=450,backupKey=''}){
+ // A backup from another server: its key file text goes with the start and every sealed page (never stored here).
+ const withKey=backupKey?{backup_key:backupKey}:{};
  const request=paced(call,wait,pace),fingerprint=await streamHash(JSON.stringify([file.name,file.size,file.lastModified]));
  let job;try{job=JSON.parse(storage.getItem(key));}catch{}
  if(job?.fingerprint!==fingerprint)job=null;
@@ -93,7 +95,7 @@ export async function restoreStreamBackup(file,{call,credentials,storage=session
  for await(const line of backupLines(file)){
   if(!manifest){manifest=manifestOf(line);digest=await streamHash(line);sealed=isEncryptedManifest(manifest);
    if(!job){job={fingerprint,receipt_key:crypto.randomUUID()+crypto.randomUUID()};storage.setItem(key,JSON.stringify(job));}
-   if(!job.job_id){const started=await request('database.transfer.restore.begin',{manifest:line,receipt_key:job.receipt_key,...credentials});job.job_id=started.job_id;storage.setItem(key,JSON.stringify(job));}
+   if(!job.job_id){const started=await request('database.transfer.restore.begin',{manifest:line,receipt_key:job.receipt_key,...credentials,...withKey});job.job_id=started.job_id;storage.setItem(key,JSON.stringify(job));}
    const status=await request('database.transfer.status',{job_id:job.job_id,receipt_key:job.receipt_key});received=status.received;serverDigest=status.digest;
    if(received===0&&serverDigest!==digest)throw Error('Backup header differs from the pending upload');continue;
   }
@@ -113,7 +115,7 @@ export async function restoreStreamBackup(file,{call,credentials,storage=session
   }
   digest=await streamHash(digest+'|'+seq+'|'+part.table+'|'+part.sha256);
   if(seq<received){if(seq+1===received&&digest!==serverDigest)throw Error('Backup differs from the pending upload');}
-  else{const status=await request('database.transfer.restore.page',{job_id:job.job_id,seq,table:part.table,payload:part.payload,sha256:part.sha256,...(sealed?{encryption_salt:manifest.encryption.salt}:{})});if(status.received!==seq+1||status.digest!==digest)throw Error('Restore progress/checksum mismatch');}
+  else{const status=await request('database.transfer.restore.page',{job_id:job.job_id,seq,table:part.table,payload:part.payload,sha256:part.sha256,...(sealed?{encryption_salt:manifest.encryption.salt,...withKey}:{})});if(status.received!==seq+1||status.digest!==digest)throw Error('Restore progress/checksum mismatch');}
   seq++;progress(`Uploading backup ${Math.min(100,Math.floor(rows/manifest.total_rows*100))}% — current data is unchanged`);
  }
  if(!ended||!job?.job_id)throw Error('Backup ended before its verified trailer');
@@ -121,4 +123,17 @@ export async function restoreStreamBackup(file,{call,credentials,storage=session
  if(queued.state==='failed'){storage.removeItem(key);throw Error(queued.result?.error||'Restore failed');}
  let result;try{result=queued.state==='done'?queued.result:await waitForRestore(request,job,progress,wait);}catch(error){if(error.restoreFailed)storage.removeItem(key);throw error;}
  storage.removeItem(key);return result;
+}
+
+/** The key from a backup key file (its "KEY:" line), or a key pasted on its own; '' when there is none. Same rule as the server. */
+export function keyFromText(text){
+ const t=String(text||'');if(t.length>20000)return '';
+ const m=/^[ \t]*KEY:[ \t]*(\S+)[ \t]*$/m.exec(t);
+ const k=(m?m[1]:(/\s/.test(t.trim())?'':t.trim())).trim();
+ return k.length>=32?k:'';
+}
+/** The key's public fingerprint, as written in every encrypted backup (manifest.encryption.key_id). */
+export async function backupKeyId(key){
+ const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('karvio-backup-key-id|'+key));
+ return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);
 }

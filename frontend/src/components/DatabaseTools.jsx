@@ -1,5 +1,5 @@
 import { clearShopDrafts, shopStorageKey } from '../lib/shopStorage';
-import {downloadStreamBackup,inspectStreamingBackup,isEncryptedManifest,isStreamingBackup,restoreStreamBackup} from '../lib/backupStream';
+import {backupKeyId,downloadStreamBackup,inspectStreamingBackup,isEncryptedManifest,isStreamingBackup,keyFromText,restoreStreamBackup} from '../lib/backupStream';
 import { restoreBackup } from '../lib/restoreBackup';
 // Settings → Database (Administrator account only): overview, full backup download, restore from a backup file.
 import { useEffect, useRef, useState } from 'react';
@@ -96,14 +96,26 @@ export function DatabaseRestore({ onDone }) {
   const [progress, setProgress] = useState('');
   const [busy, run] = useAction();
   const input = useRef();
+  const keyInput = useRef();
   const offline = isOffline();
+  // A backup made on another server opens with that server's backup key file (Google Drive → Karvio Backup Key, or Download key).
+  const [bkey, setBkey] = useState({ need: false, key: '', name: '', error: '' });
+  const pickKey = async (picked) => {
+    if (!picked) return;
+    const key = picked.size < 20000 ? keyFromText(await picked.text()) : '';
+    if (!key) { setBkey((k) => ({ ...k, key: '', name: picked.name, error: 'This is not a Karvio backup key file.' })); return; }
+    const id = await backupKeyId(key);
+    if (file?.keyId && id !== file.keyId) { setBkey((k) => ({ ...k, key: '', name: picked.name, error: 'This key file belongs to another backup key; it does not open this backup.' })); return; }
+    setBkey({ need: true, key, name: picked.name, error: '' });
+  };
 
   const pick = async (picked) => {
     setDone(null);
+    setBkey({ need: false, key: '', name: '', error: '' });
     if (!picked) return;
     if(isStreamingBackup(picked)){
       if(!bounded){setFile({name:picked.name,size:picked.size,error:'Update the Karvio backend before restoring a streamed backup.'});return;}
-      try{const header=await inspectStreamingBackup(picked);setFile({name:picked.name,size:picked.size,source:picked,streamed:true,verified:null,encrypted:isEncryptedManifest(header),meta:{shop:header.shop_name,created:header.created_at,version:header.app_version,counts:Object.fromEntries(header.tables.map(t=>[t.name,t.rows]))}});}
+      try{const header=await inspectStreamingBackup(picked);setFile({name:picked.name,size:picked.size,source:picked,streamed:true,verified:null,encrypted:isEncryptedManifest(header),keyId:header?.encryption?.key_id||'',meta:{shop:header.shop_name,created:header.created_at,version:header.app_version,counts:Object.fromEntries(header.tables.map(t=>[t.name,t.rows]))}});}
       catch(error){setFile({name:picked.name,size:picked.size,error:error.message});}return;
     }
     if(picked.size>16*1048576){setFile({name:picked.name,size:picked.size,error:'Legacy JSON restore supports up to 16 MiB. For larger databases use a streamed backup or native PostgreSQL recovery.'});return;}
@@ -124,7 +136,9 @@ export function DatabaseRestore({ onDone }) {
   const ready = file && !file.error && f.password && f.confirm.trim() === RESTORE_WORD;
   const restore = async () => {
     if (!ready) return;
-    let r; try { r = await run(() => file.streamed?restoreStreamBackup(file.source,{call:api,credentials:f,key:shopStorageKey('erp_stream_restore'),progress:setProgress}):restoreBackup(file.text, f, setProgress)); } catch { return; }
+    let r; try { r = await run(() => file.streamed?restoreStreamBackup(file.source,{call:api,credentials:f,key:shopStorageKey('erp_stream_restore'),progress:setProgress,backupKey:bkey.key}):restoreBackup(file.text, f, setProgress)); }
+    catch (e) { if (/different backup key|backup key file/i.test(String(e?.message || ''))) setBkey((k) => ({ ...k, need: true })); return; }
+    setBkey({ need: false, key: '', name: '', error: '' });
     if (!clearShopDrafts()) useStore.getState().toast('Database changed, but saved carts could not be cleared. Clear this site’s saved data before opening POS.', 'err');
     setF({ password: '', confirm: '' }); setFile(null); if (input.current) input.current.value = '';
     if (r.signed_out) {
@@ -160,6 +174,16 @@ export function DatabaseRestore({ onDone }) {
         </div>
         {!file.encrypted && <p className="muted db-plain">This is an older backup that is not encrypted. It can still be restored; keep the file private.</p>}
         <div className="db-tables">{MAIN.filter((n) => m.counts[n] !== undefined).map((n) => <div key={n} className="db-main"><span>{label(n)}</span><b>{Number(m.counts[n]).toLocaleString('en-IN')}</b></div>)}</div>
+      </div>}
+      {m && !file.error && file.encrypted && (bkey.need || bkey.name) && <div className="wide db-keyfile">
+        {!bkey.key && <div className="errbox" role="alert">This backup was locked with another server's key. Choose that server's backup key file to restore it.</div>}
+        <input ref={keyInput} type="file" hidden accept=".txt,text/plain" onChange={(e) => { pickKey(e.target.files?.[0]); e.target.value = ''; }} aria-label="Backup key file" />
+        <div className="db-keyfile-row">
+          <div><b>Backup key file</b><small className="muted">From Google Drive → <b>Karvio Backup Key</b>, or the one you downloaded.</small></div>
+          <Btn size="sm" onClick={() => keyInput.current?.click()}>{bkey.key ? 'Choose another' : 'Choose key file'}</Btn>
+        </div>
+        {bkey.key && <div className="db-keyfile-ok">✓ {bkey.name} — opens this backup</div>}
+        {bkey.error && <div className="errbox" role="alert">{bkey.error}</div>}
       </div>}
       {m && !file.error && <>
         <Field label="Administrator password" wide><input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="current-password" /></Field>
@@ -211,6 +235,44 @@ function GoogleKeysGuide({ redirect }) {
           <div className="ab-uri"><code>{redirect}</code><Btn size="sm" onClick={copy}>Copy</Btn></div></li>
         <li>Press <b>Create</b>. Google shows a <b>Client ID</b> and a <b>Client secret</b>. Copy both into Step 2 below.</li>
       </ol>
+    </div>
+  );
+}
+
+/** The backup key: without it the backups of this shop cannot be opened on another server. A copy goes to
+ *  Google Drive ("Karvio Backup Key" folder) with the automatic backup; the Administrator can also download it. */
+function BackupKey({ d }) {
+  const k = d.key || {};
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState('');
+  const [busy, run] = useAction();
+  const shop = useStore((s) => s.settings?.shop_name || '');
+  const download = async () => {
+    let r; try { r = await run(() => api('backup.drive.key', { password: pw, shop })); } catch { return; }
+    const url = URL.createObjectURL(new Blob([r.text], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setPw(''); setOpen(false);
+    useStore.getState().toast('Backup key downloaded. Keep the file safe, away from the backups.');
+  };
+  return (
+    <div className="ab-key">
+      <div>
+        <b>Backup key</b>
+        <small>Without this key the backups cannot be opened on another server.<br />
+          {d.connected ? <>A copy is in your Google Drive, folder <b>“{k.folder || 'Karvio Backup Key'}”</b> (not the backup folder).</> : <>When Google Drive is connected, a copy goes to the <b>“{k.folder || 'Karvio Backup Key'}”</b> folder.</>}</small>
+        {k.error && <small className="ab-key-err">Last try to save it to Drive: {k.error}</small>}
+        {open && <div className="row" style={{ marginTop: 8 }}>
+          <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Administrator password" aria-label="Password for the backup key" autoComplete="current-password"
+            onKeyDown={(e) => { if (e.key === 'Enter' && pw) download(); }} />
+          <Btn kind="primary" busy={busy} disabled={!pw} onClick={download}>Download</Btn>
+          <Btn onClick={() => { setOpen(false); setPw(''); }}>Cancel</Btn>
+        </div>}
+      </div>
+      <div className="ab-key-side">
+        {d.connected && <span className={`db-badge ${k.in_drive ? 'ok' : ''}`}>{k.in_drive ? `Saved in Drive · ${fdatetime(k.saved_at)}` : 'Saved with the next backup'}</span>}
+        {!open && <Btn size="sm" onClick={() => setOpen(true)}>Download key</Btn>}
+      </div>
     </div>
   );
 }
@@ -303,6 +365,7 @@ export function AutoBackup({ q, onChanged }) {
           <small>{!last ? 'The first one is saved at the time below.' : last.status === 'ok' ? `${last.file} · ${size(last.bytes || 0)}` : last.error}</small></div>
         <div className="db-stamp"><span>Next backup</span><b>{d.next_at ? fdatetime(d.next_at) : '—'}</b><small>{d.running ? 'A backup is running now…' : d.due_now ? 'Due now — starts within 5 minutes' : `Every day at ${clock12(d.time)}`}</small></div>
       </div>
+      <div className="wide"><BackupKey d={d} /></div>
       <div className="wide row db-time">
         <Field label="Daily backup time (Bangladesh time)" hint="The backup starts within 5 minutes of this time. If the shop is offline then, it is tried again later the same day.">
           <input type="time" step="60" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Daily backup time" />
@@ -332,6 +395,7 @@ export function AutoBackup({ q, onChanged }) {
         <div className={`ab-step ${step === 3 ? 'on' : ''}`}><span>3</span>Connect Google Drive</div>
       </div>
       {(!saved || editKeys || guide) && <div className="wide"><GoogleKeysGuide redirect={d.redirect_uri} /></div>}
+      {d.encrypted && <div className="wide"><BackupKey d={d} /></div>}
       <div className="wide">{saved && !editKeys ? keysSaved : keysForm}</div>
       <div className={`wide ab-box ab-connect ${saved && !editKeys ? '' : 'off'}`}>
         <div><h3>Step 3 — Connect Google Drive</h3><p className="muted">Opens Google sign-in. Choose the same account and allow Karvio to save its own files.</p></div>
