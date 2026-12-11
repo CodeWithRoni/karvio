@@ -66,6 +66,26 @@ const hs = await q('product.history', {product_id: tea.id});
 ok(hs.sale_stats && !hs.cost_stats, 'no cost info without the cost permission');
 api.setToken(admin);
 
+// Dashboard: the 30-day chart takes returns off the day's profit, as the cards do.
+{
+  const d = await q('dashboard');
+  const day = d.series[d.series.length - 1], card = d.today;
+  eq(day.returns, 90, 'chart: the day shows its returns');
+  eq(day.profit, card.gross_profit, 'chart profit for today = today card profit');
+  eq(day.profit, round(own.profit + rak.profit), 'chart profit after the return = staff profit');
+}
+// A renamed person keeps the dues they collected under the old name (money entries carry the name).
+api.setToken(admin);
+const collectedBy = async (name) => ((await q('reports', {type: 'staff'})).rows.find((r) => r.staff === name) || {}).collected;
+const me = (await q('users.list')).find((u) => u.name === 'Harness owner');
+await q('user.save', {id: me.id, name: 'Harness boss', username: me.username, role: 'admin'});
+eq(await collectedBy('Harness boss'), 100, 'after the rename the old collection still counts for the owner');
+await q('user.save', {id: me.id, name: 'Harness chief', username: me.username, role: 'admin'});
+eq(await collectedBy('Harness chief'), 100, 'a second rename keeps it too');
+await q('user.save', {id: rk.id, name: 'Harness owner', username: 'rakib', role: 'sales'});
+eq(await collectedBy('Harness chief'), 100, 'someone taking the old name today does not take the old collection');
+ok(!('uname_hist' in await q('settings.get')), 'the name history is not sent to the browser');
+
 await db.close();
 console.log(`Staff report and price card: ${checks} checks passed`);
 

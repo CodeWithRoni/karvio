@@ -31,6 +31,7 @@ const KINDS = {
 const blankMeta = (k) => ({ customer: '', phone: '', title: KINDS[k].title, discount: '', note: '', validDays: 7 });
 // Quotations used to be saved only in this browser; they are moved to the server the first time the page opens.
 const savedKey = () => shopStorageKey('erp_quotes');
+const movingQuotes = new Set();
 const loadSaved = () => { try { const key=savedKey(); const rows=key ? JSON.parse(localStorage.getItem(key)) : []; return Array.isArray(rows) ? rows : []; } catch { return []; } };
 const newLines = (k = 'pc') => KINDS[k].slots.map(([g]) => ({ group: g, product_id: '', name: '', qty: 1, price: '' }));
 
@@ -65,12 +66,19 @@ function Builder() {
   const saved = savedList.data || [];
   const [saving, runSave] = useAction();
   useEffect(() => {
-    const local = loadSaved();
-    if (!local.length || !savedKey()) return;
+    const local = loadSaved(), key = savedKey();
+    if (!local.length || !key || movingQuotes.has(key)) return; // one move at a time, even if the page opens twice
+    movingQuotes.add(key);
     (async () => {
       let moved = 0;
-      for (const q of local) { try { await api('quote.save', { imported: true, kind: q.kind || 'pc', meta: q.meta || {}, lines: q.lines || [], date: q.date }); moved++; } catch { /* a broken old entry is skipped */ } }
-      try { localStorage.removeItem(savedKey()); } catch { /* nothing more to do */ }
+      const left = [];
+      for (const q of local) {
+        try { await api('quote.save', { imported: true, kind: q.kind || 'pc', meta: q.meta || {}, lines: q.lines || [], date: q.date }); moved++; }
+        catch { const tries = (Number(q._tries) || 0) + 1; if (tries < 5) left.push({ ...q, _tries: tries }); /* kept for next time; an entry refused 5 times is broken and dropped */ }
+      }
+      // Only what reached the server leaves this device; the rest is tried again next time.
+      try { if (left.length) localStorage.setItem(key, JSON.stringify(left)); else localStorage.removeItem(key); } catch { /* nothing more to do */ }
+      movingQuotes.delete(key);
       savedList.reload();
       if (moved) useStore.getState().toast(`${moved} quotation${moved > 1 ? 's' : ''} saved on this device ${moved > 1 ? 'are' : 'is'} now on the server for every user`);
     })();

@@ -137,10 +137,14 @@ try {
   const blocked = await shopCall(SHOP, 'bootstrap', {}, token);
   assert.equal(blocked.status, 403); assert.match(blocked.error, /subscription has ended/);
   // The desktop and mobile apps (another origin) can read these answers.
-  const appCall = async (host, method = 'POST') => app.handle(new Request(`https://${host}/api`, {method, headers: {Host: host, Origin: 'https://localhost', 'Content-Type': 'text/plain'}, body: method === 'POST' ? '{"action":"ping"}' : undefined}));
-  for (const res of [await appCall(`${SHOP}.${BASE}`), await appCall(`nope${run}.${BASE}`), await appCall(`${SHOP}.${BASE}`, 'OPTIONS')]) assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  const appCall = async (host, method = 'POST', origin = 'https://localhost') => app.handle(new Request(`https://${host}/api`, {method, headers: {Host: host, Origin: origin, 'Content-Type': 'text/plain'}, body: method === 'POST' ? '{"action":"ping"}' : undefined}));
+  for (const res of [await appCall(`${SHOP}.${BASE}`), await appCall(`nope${run}.${BASE}`), await appCall(`${SHOP}.${BASE}`, 'OPTIONS')]) assert.equal(res.headers.get('access-control-allow-origin'), 'https://localhost');
   assert.equal((await appCall(`${SHOP}.${BASE}`, 'OPTIONS')).status, 204);
-  assert.equal((await app.handle(new Request(`https://${SHOP}.${BASE}/api/subscription`, {headers: {Host: `${SHOP}.${BASE}`}}))).headers.get('access-control-allow-origin'), '*');
+  // Only Karvio's own sites and apps get a CORS answer; any other website gets none.
+  for (const o of ['capacitor://localhost', 'null', `https://${SHOP}.${BASE}`, `https://${BASE}`]) assert.equal((await appCall(`${SHOP}.${BASE}`, 'POST', o)).headers.get('access-control-allow-origin'), o, o);
+  for (const o of ['https://evil.example', `https://${BASE}.evil.example`, `http://${SHOP}.${BASE}`, `https://evil${BASE}`]) assert.equal((await appCall(`${SHOP}.${BASE}`, 'POST', o)).headers.get('access-control-allow-origin'), null, o);
+  assert.equal((await app.handle(new Request(`https://${SHOP}.${BASE}/api/subscription`, {headers: {Host: `${SHOP}.${BASE}`, Origin: 'https://localhost'}}))).headers.get('access-control-allow-origin'), 'https://localhost');
+  assert.equal((await app.handle(new Request(`https://${SHOP}.${BASE}/api/subscription`, {headers: {Host: `${SHOP}.${BASE}`, Origin: 'https://evil.example'}}))).headers.get('access-control-allow-origin'), null);
   const p2 = await admin('payment.record', {subdomain: SHOP, amount: 7500, method: 'Bank', plan: 'half-yearly'});
   assert.equal(p2.resumed, true); assert.equal(p2.paid_until, plusMonths(today, 6));
   a = (await admin('overview')).shops.find(s => s.subdomain === SHOP);

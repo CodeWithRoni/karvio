@@ -14,7 +14,18 @@ import {ownerResetStore} from './shops.mjs';
 import {pauseExpired, subscriptionOf} from './billing.mjs';
 import {runReminders} from './reminders.mjs';
 
-const CORS = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS'};
+const CORS = {'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Vary': 'Origin'};
+/** Who may call a shop's API from a browser: the Karvio sites themselves, the Android app (https://localhost),
+ *  the iPhone app (capacitor://localhost) and the desktop app (a file page, which sends Origin "null"). */
+export function allowedOrigin(origin, base, scheme = 'https') {
+  const o = String(origin || '').toLowerCase();
+  if (!o) return '';
+  if (o === 'null' || o === 'https://localhost' || o === 'capacitor://localhost') return origin;
+  if (!base) return '';
+  const m = /^([a-z]+):\/\/([a-z0-9.-]+)(:\d+)?$/.exec(o);
+  if (!m || (m[1] !== 'https' && !(scheme === 'http' && m[1] === 'http'))) return '';
+  return m[2] === base || m[2].endsWith('.' + base) ? origin : '';
+}
 const json = (status, data) => new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}});
 
 /**
@@ -109,16 +120,23 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
       const known = sub && (await loadShops()).get(sub);
       // The desktop and mobile apps ask from their own origin.
       const res = known ? json(200, {ok: true, data: await subscriptionOf(control, sub)}) : json(404, {ok: false});
-      res.headers.set('Access-Control-Allow-Origin', '*');
+      const ok = allowedOrigin(request.headers.get('origin'), base, scheme);
+      if (ok) res.headers.set('Access-Control-Allow-Origin', ok);
+      res.headers.set('Vary', 'Origin');
       return res;
     }
     if (url.pathname !== '/api' && url.pathname !== '/api/') return json(404, {ok: false, error: 'Not found'});
     let shop = sub ? (await loadShops()).get(sub) : null;
     if (sub && !shop) shop = (await loadShops(true)).get(sub); // a shop created a moment ago
     // The desktop and mobile apps call from their own origin, so these answers carry CORS headers too.
-    const withCors = res => { for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v); return res; };
+    const origin = allowedOrigin(request.headers.get('origin'), base, scheme);
+    const withCors = res => {
+      for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+      if (origin) res.headers.set('Access-Control-Allow-Origin', origin); else res.headers.delete('Access-Control-Allow-Origin');
+      return res;
+    };
     if (!shop) return withCors(json(404, {ok: false, error: 'Unknown shop address'}));
-    if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: {...CORS, 'Cache-Control': 'no-store'}});
+    if (request.method === 'OPTIONS') return withCors(new Response(null, {status: 204, headers: {'Cache-Control': 'no-store'}}));
     if (shop.status !== 'active') return withCors(json(403, {ok: false, error: shop.pause_reason === 'expired'
       ? 'Your Karvio subscription has ended. Renew it to continue; your data is safe.'
       : 'This shop is paused. Contact Karvio support.'}));
@@ -126,7 +144,7 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
     track(ensureRegistered(t));
     // The Google sign-in window comes back here with ?code=…&state=….
     if (request.method === 'GET' && url.searchParams.has('state')) return driveCallback(url, t.rpc, {...t.drive, backupKey: await t.backupKey()});
-    return t.handler(request);
+    return withCors(await t.handler(request));
   }
 
   /** One scheduler minute: each active shop's due jobs, then the calls they queued (pg_net's part). */

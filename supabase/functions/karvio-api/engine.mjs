@@ -1962,6 +1962,28 @@ function shiftAccounts_(user) {
   return all_('Accounts').filter(function (a) { return a.active && allowed(a.id); }).sort(function (a, b) { return (a.type === 'cash' ? 0 : 1) - (b.type === 'cash' ? 0 : 1); })
     .map(function (a) { return { id: a.id, name: a.name, type: a.type, last_counted: last[a.id] === undefined ? null : last[a.id] }; });
 }
+/** Money entries carry the user's name, not their id: each name a person had is kept with the day it stopped
+ *  being theirs, so a renamed person keeps their past collections (Settings 'uname_hist' = { user id: [{name, until}] }). */
+function userNameHistory_() { return jsonSetting_('uname_hist', {}) || {}; }
+function userNameHistoryAdd_(userId, name) {
+  name = String(name || '').trim(); if (!name) return;
+  var h = userNameHistory_(), list = Array.isArray(h[userId]) ? h[userId] : [];
+  h[userId] = list.concat([{ name: name, until: today_() }]).slice(-20); setSetting_('uname_hist', JSON.stringify(h));
+}
+/** (name, date) → user id: whoever had that name on that day; otherwise whoever has it today. */
+function userIdByName_() {
+  var now = {}, past = {}, users = all_('Users'), hist = userNameHistory_();
+  users.forEach(function (u) { now[u.name] = u.id; });
+  users.forEach(function (u) {
+    (Array.isArray(hist[u.id]) ? hist[u.id] : []).forEach(function (e) { if (e && e.name) (past[e.name] = past[e.name] || []).push({ id: u.id, until: String(e.until || '') }); });
+  });
+  Object.keys(past).forEach(function (n) { past[n].sort(function (a, b) { return a.until.localeCompare(b.until); }); });
+  return function (name, date) {
+    var d = String(date || '').slice(0, 10), list = past[name] || [];
+    for (var i = 0; i < list.length; i++) if (d && d <= list[i].until) return list[i].id;
+    return now[name] || '';
+  };
+}
 function shiftView_(s) { return Object.assign({}, s, shiftFigures_(s)); }
 /** Money is booked under the user's name, so a cashier renamed during an open shift keeps every name the shift knew. */
 function shiftNames_(s) { return Array.isArray(s.user_names) && s.user_names.length ? s.user_names : [s.user]; }
@@ -3413,7 +3435,7 @@ function userSave_(p, user) {
     if (p.password) { requirePassword_(p.password); row.salt = uid_(); row.password_hash = pwHash_(row.salt, p.password); }
     var oldName = (all_('Users').filter(function (x) { return x.id === p.id; })[0] || {}).name; // read before update_ changes the row
     var saved = update_('Users', p.id, row);
-    if (oldName !== undefined && row.name !== oldName) shiftRenamed_(p.id, row.name);
+    if (oldName !== undefined && row.name !== oldName) { shiftRenamed_(p.id, row.name); userNameHistoryAdd_(p.id, oldName); }
     return keepBranch(pubUser_(saved));
   }
   requirePassword_(p.password);
@@ -3788,7 +3810,7 @@ function databaseReset_(p, user) {
 var SECRET_KEYS = ['sms_api_key', 'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_redx_token'];
 function settingsGet_(p, user) {
   var m = Object.assign({}, settingsMap_());
-  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k.indexOf('imei2_') === 0 || k.indexOf('bb_') === 0 || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k.indexOf('imei2_') === 0 || k.indexOf('bb_') === 0 || k === 'uname_hist' || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
   // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
   Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
@@ -8476,8 +8498,10 @@ function dashboard_(p, user) {
   // Last 30 days (today included) for the dashboard chart.
   for (var i = 29; i >= 0; i--) {
     var d = addDays_(today, -i), ds = sales.filter(function (x) { return x.date === d; });
-    var row = { date: d, sales: round_(sum_(ds, function (x) { return x.total; })), invoices: ds.length };
-    if (showCost) row.profit = round_(sum_(ds, function (x) { return x.profit; }));
+    // Same rule as the cards above: returns made that day come off the day's profit (and are shown beside its sales).
+    var dr = srAll.filter(function (x) { return String(x.date).slice(0, 10) === d; });
+    var row = { date: d, sales: round_(sum_(ds, function (x) { return x.total; })), invoices: ds.length, returns: round_(sum_(dr, function (x) { return x.total; })) };
+    if (showCost) row.profit = round_(sum_(ds, function (x) { return x.profit; }) - (full ? sum_(dr, function (x) { return returnProfit_(x); }) : 0));
     series.push(row);
   }
   out.series = series;
@@ -9366,7 +9390,7 @@ function hrMine_(p, user) {
 }
 function staffReport_(p, user, period) {
   var from = p.from || '', to = p.to || '', cost = can_(user, 'cost'), all = can_(user, 'sales.all');
-  var users = indexBy_(all_('Users')), byName = {}; all_('Users').forEach(function (u) { byName[u.name] = u.id; });
+  var users = indexBy_(all_('Users')), byName = userIdByName_();
   var only = all ? String(p.staff_id || '') : user.id, mine = function (id) { return all || id === user.id; };
   var sales = {}, inPeriod = [], cancelled = {};
   all_('Sales').forEach(function (s) {
@@ -9376,7 +9400,7 @@ function staffReport_(p, user, period) {
     if (s.status === 'active') inPeriod.push(s);
     else if (!/^Edited — /.test(String(s.cancel_reason || ''))) cancelled[s.user_id] = (cancelled[s.user_id] || 0) + 1;
   });
-  var blank = function (id, name) { return { staff_id: id, staff: name || (users[id] || {}).name || 'Unknown', role: (users[id] || {}).role || '', invoices: 0, qty: 0, gross: 0, discount: 0, returns: 0, returns_count: 0,
+  var blank = function (id, name) { return { staff_id: id, staff: (users[id] || {}).name || name || 'Unknown', role: (users[id] || {}).role || '', invoices: 0, qty: 0, gross: 0, discount: 0, returns: 0, returns_count: 0,
     net: 0, profit: 0, paid: 0, due_given: 0, collected: 0, customers: 0, cash_sales: 0, cancelled: 0, first: '', last: '', _cust: {} }; };
   var g = {}, row = function (id, name) { return g[id] = g[id] || blank(id, name); };
   inPeriod.forEach(function (s) {
@@ -9397,7 +9421,7 @@ function staffReport_(p, user, period) {
   // Money they took in for customer dues (by the name on the money entry).
   all_('AccountTxns').forEach(function (t) {
     if (t.voided || t.ref_type !== 'cpay' || t.direction !== 'in' || !inRange_(t.date, from, to)) return;
-    var id = byName[t.user]; if (!id || !mine(id)) return;
+    var id = byName(t.user, t.date); if (!id || !mine(id)) return;
     var r = row(id, t.user); r.collected = round_(r.collected + num_(t.amount));
   });
   Object.keys(cancelled).forEach(function (id) { row(id).cancelled = cancelled[id]; });

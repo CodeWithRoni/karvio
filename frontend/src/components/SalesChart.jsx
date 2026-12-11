@@ -44,6 +44,7 @@ export default function SalesChart({ series = [] }) {
         <div className="chart-tip" style={{ left: `${(cx(hover) / W) * 100}%` }}>
           <b>{h.date.slice(8)}/{h.date.slice(5, 7)}</b>
           <span>Sales {money(h.sales)} · {h.invoices} inv</span>
+          {h.returns > 0 && <span>Returns {money(h.returns)}</span>}
           {h.profit !== undefined && <span>Profit {money(h.profit)}</span>}
         </div>
       )}
