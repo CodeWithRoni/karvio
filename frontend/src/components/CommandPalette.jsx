@@ -34,7 +34,7 @@ export default function CommandPalette() {
     const words = norm(q).trim().split(/\s+/).filter(Boolean);
     const hit = (text) => words.every((w) => text.includes(w));
     const out = [];
-    const pages = NAV.filter((n) => n.to && (!n.perm || can(n.perm)) && (!n.staffOnly || useStore.getState().user?.role !== 'admin') && (!words.length || hit(norm(n.label))));
+    const pages = NAV.filter((n) => n.to && (!n.perm || can(n.perm)) && (!n.staffOnly || useStore.getState().user?.role !== 'admin') && (!n.phoneShop || useStore.getState().settings?.imei_on === 'true') && (!words.length || hit(norm(n.label))));
     pages.slice(0, words.length ? LIMIT : 8).forEach((n) => out.push({ section: 'Pages', key: 'p' + n.to, title: n.label, sub: n.key ? `Alt+${n.key}` : '', icon: n.to, go: () => nav(n.to) }));
     if (words.length) {
       products.filter((p) => p.active && hit(norm(`${p.name} ${p.sku} ${p.barcode}`))).slice(0, LIMIT).forEach((p) => out.push({

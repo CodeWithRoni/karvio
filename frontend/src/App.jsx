@@ -87,6 +87,13 @@ function Guard({ perm, children }) {
   return children;
 }
 
+/** Buy Back is for a mobile phone shop: shown only when Settings → Shop type → "Mobile phone shop" is ticked. */
+function PhoneShopOnly({ children }) {
+  const on = useStore((s) => s.settings?.imei_on === 'true');
+  if (!on) return <div className="empty"><b>Buy Back is for mobile phone shops</b><div>Turn on “Mobile phone shop — use IMEI” in Settings → Shop to use it.</div></div>;
+  return children;
+}
+
 export default function App() {
   const { theme, token, user, booting, bootError, boot, logout } = useStore();
   const [connected, setConnected] = useState(() => navigator.onLine);
@@ -143,7 +150,7 @@ export default function App() {
               <Route path="sales/:id" element={<Guard perm="pos"><Sales /></Guard>} />
               <Route path="sales-returns" element={<Guard perm="sales.return"><Sales key="returns" mode="returns" /></Guard>} />
               <Route path="sales-exchanges" element={<Guard perm="sales.return"><Sales key="exchanges" mode="exchanges" /></Guard>} />
-              <Route path="buy-back" element={<Guard perm="buy_back"><BuyBack /></Guard>} />
+              <Route path="buy-back" element={<Guard perm="buy_back"><PhoneShopOnly><BuyBack /></PhoneShopOnly></Guard>} />
               <Route path="quotation" element={<Guard perm="pos"><Quotation /></Guard>} />
               <Route path="customers" element={<Guard perm={{ any: ['customers.view', 'customers', 'collect'] }}><Customers /></Guard>} />
               <Route path="customers/:id" element={<Guard perm={{ any: ['customers.view', 'customers', 'collect'] }}><Customers /></Guard>} />

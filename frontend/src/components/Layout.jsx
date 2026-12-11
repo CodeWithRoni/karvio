@@ -44,7 +44,7 @@ export const NAV = [
   { to: '/sales', label: 'Sales', perm: 'pos', key: '3' },
   { to: '/sales-returns', label: 'Sales Return', perm: 'sales.return' },
   { to: '/sales-exchanges', label: 'Sales Exchange', perm: 'sales.return' },
-  { to: '/buy-back', label: 'Buy Back', perm: 'buy_back' },
+  { to: '/buy-back', label: 'Buy Back', perm: 'buy_back', phoneShop: true }, // only for a mobile phone shop (Settings → Shop type)
   { to: '/online-orders', label: 'Online Orders', perm: 'pos' },
   { to: '/quotation', label: 'Quotation', perm: 'pos' },
   { to: '/customers', label: 'Customers', key: '4', perm: { any: ['customers.view', 'customers', 'collect'] } },
@@ -149,9 +149,10 @@ export default function Layout() {
   }, []);
 
   const branchesOn = useStore((s) => !!s.branches?.on);
+  const phoneShop = useStore((s) => s.settings?.imei_on === 'true');
   // Approval pages: admins see all of them; a staff member sees the kinds of work that wait for an admin's approval
   const mineToApprove = user?.role === 'admin' ? null : user?.approvals || [];
-  const items = NAV.filter((n) => (n.group || !n.perm || can(n.perm)) && (!n.branches || branchesOn) && (!n.approval || !mineToApprove || mineToApprove.includes(n.approval)) && (!n.adminOnly || user?.role === 'admin') && (!n.staffOnly || user?.role !== 'admin'));
+  const items = NAV.filter((n) => (n.group || !n.perm || can(n.perm)) && (!n.branches || branchesOn) && (!n.phoneShop || phoneShop) && (!n.approval || !mineToApprove || mineToApprove.includes(n.approval)) && (!n.adminOnly || user?.role === 'admin') && (!n.staffOnly || user?.role !== 'admin'));
   // drop empty groups, then bundle each group with its links so every group is its own card
   const visible = items.filter((n, i) => !n.group || (items[i + 1] && !items[i + 1].group));
   const groups = [];
