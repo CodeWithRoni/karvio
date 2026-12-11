@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup, allMenuLinks } from './menu.mjs';
 const endpoint = 'http://localhost:8787';
 // Opening a page for the first time: the menu must stay on screen the whole time, even when the page's file is slow.
 for (const preload of [false, true]) test(`menu never leaves the screen when a page opens (${preload ? 'after preload' : 'file still loading'})`, async ({ page, request }) => {
@@ -13,7 +14,8 @@ for (const preload of [false, true]) test(`menu never leaves the screen when a p
   await page.goto('/#/');
   await expect(page.locator('nav a', { hasText: 'Dashboard' })).toBeVisible();
   if (preload) await page.waitForTimeout(6000);
-  for (const name of ['Make Purchase', 'Reports Hub', 'Expenses', 'Cash, Bank & MFS']) {
+  for (const [group, name] of [['Purchase', 'Make Purchase'], ['Money & Reports', 'Reports Hub'], ['Money & Reports', 'Expenses'], ['Money & Reports', 'Cash, Bank & MFS']]) {
+    await openMenuGroup(page, group);
     await page.locator('nav').getByRole('link', { name: new RegExp(`^${name}( Alt \\d)?$`) }).click(); // the name, maybe with its shortcut key
     await expect(page.locator('.page-head h1')).not.toHaveText('Dashboard');
     await page.waitForTimeout(300);

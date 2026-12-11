@@ -38,7 +38,9 @@ export default function Purchases({ mode = 'list' }) {
 
   return (
     <>
-      <PageHead title={PURCHASE_PAGES[mode][0]} sub={PURCHASE_PAGES[mode][1]} />
+      <PageHead title={PURCHASE_PAGES[mode][0]} sub={PURCHASE_PAGES[mode][1]}>
+        {tab === 'list' && can('purchase') && <Btn kind="primary" onClick={() => nav('/purchase-new')}>+ New purchase</Btn>}
+      </PageHead>
       {tab === 'new' ? <NewPurchase onDone={() => nav('/purchases')} /> : (
         <>
           {tab === 'list' ? <PurchaseList list={list} f={lf} setF={setLf} onOpen={setOpen} /> : <div className="filters"><DateRange {...range} onChange={setRange} /></div>}
@@ -116,14 +118,14 @@ function PurchaseList({ list, f, setF, onOpen }) {
             <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={!!sel[r.id]} onChange={() => toggle(r)} aria-label={`Select ${r.invoice_no}`} /></td>
             <td className="nowrap">{fdate(r.date)}</td><td>{r.invoice_no}</td><td>{r.supplier_invoice || <span className="muted">—</span>}</td><td>{r.supplier_name || '—'}</td><td className="clip">{r.items_text}</td>
             <td className="r num">{money(r.total, false)}</td><td className="r num">{money(r.paid, false)}</td><td className="r num">{money(r.due, false)}</td><td className="r num">{money(r.due_now ?? r.due, false)}</td>
-            <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
+            <td>{r.status === 'cancelled' ? <Badge tone="bad">Cancelled</Badge> : Number(r.due_now ?? r.due) > 0.004 ? <Badge tone="warn">Due</Badge> : <Badge tone="ok">Paid</Badge>}</td>
           </tr>
         ))}</tbody>
         {d.total > 0 && <tfoot><tr><td /><td colSpan={5}><b>Total of {d.total} purchase{d.total === 1 ? '' : 's'}</b> <span className="muted">(cancelled not counted)</span></td>
           <td className="r num"><b>{money(d.sums.total, false)}</b></td><td className="r num"><b>{money(d.sums.paid, false)}</b></td><td className="r num"><b>{money(d.sums.due, false)}</b></td><td className="r num"><b>{money(d.sums.due_now ?? d.sums.due, false)}</b></td><td /></tr></tfoot>}
       </table>
       {list.loading && !d.rows.length && <Loading />}
-      {!list.loading && !d.rows.length && <div className="empty"><b>No purchases found</b><div>{f.supplier_id || f.from || f.to ? 'Change the supplier or dates.' : 'Record your first purchase in New purchase.'}</div></div>}
+      {!list.loading && !d.rows.length && <div className="empty"><b>No purchases found</b><div>{f.supplier_id || f.from || f.to ? 'Change the supplier or dates.' : 'Record your first purchase with + New purchase.'}</div></div>}
       </div>
       <Pager page={d.page - 1} pageSize={d.per} total={d.total} label="purchases" onPage={(n) => set({ page: n + 1 })} onPageSize={(n) => set({ per: n })} />
       </div>

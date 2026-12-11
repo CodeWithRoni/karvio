@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup } from './menu.mjs';
 const endpoint = 'http://localhost:8787';
 // Party Ledger menu card above Money & Reports with four admin-only pages: Customer / Supplier Ledger Report, then Adjust.
 test('Party Ledger menu card sits above Money & Reports and opens its four pages', async ({ page, request }) => {
@@ -6,12 +7,12 @@ test('Party Ledger menu card sits above Money & Reports and opens its four pages
   await page.addInitScript(({ endpoint, token }) => { localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint })); localStorage.setItem('erp_token', token); }, { endpoint, token });
   await page.setViewportSize({ width: 1366, height: 1000 });
   await page.goto('/#/');
-  await expect(page.locator('.nav-card .nav-group', { hasText: /^Party Ledger$/i })).toBeVisible(); // the menu has loaded
-  const titles = await page.locator('.nav-card .nav-group').allInnerTexts();
+  await expect(page.locator('.nav-card .nav-group-label', { hasText: /^Party Ledger$/i })).toBeVisible(); // the menu has loaded
+  const titles = await page.locator('.nav-card .nav-group-label').allInnerTexts();
   const at = titles.findIndex((t) => /^party ledger$/i.test(t));
   expect(at).toBeGreaterThan(-1);
   expect(titles[at + 1]).toMatch(/money & reports/i);
-  const card = page.locator('.nav-card', { hasText: 'Party Ledger' });
+  const card = await openMenuGroup(page, 'Party Ledger');
   await expect(card.getByRole('link')).toHaveCount(4);
   expect((await card.getByRole('link').allInnerTexts()).map((t) => t.split('\n')[0].trim())).toEqual(['Customer Ledger Report', 'Supplier Ledger Report', 'Customer Ledger Adjust', 'Supplier Ledger Adjust']);
   await card.getByRole('link', { name: 'Customer Ledger Adjust' }).click();

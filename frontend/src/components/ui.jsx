@@ -52,7 +52,8 @@ export function useAction() {
   const [busy, setBusy] = useState(false);
   const pending = useRef(null);
   const toast = useStore((s) => s.toast);
-  const run = async (fn, okMsg) => {
+  // opts.onError(e): return true when the form shows the error itself (e.g. under the field), so no toast.
+  const run = async (fn, okMsg, opts) => {
     // State updates render later; a ref closes the gap between two rapid events.
     if (pending.current) return pending.current;
     setBusy(true);
@@ -65,7 +66,7 @@ export function useAction() {
       else if (okMsg) toast(okMsg);
       return r;
     }
-    catch (e) { if (!e.quiet && !isReloading()) toast(e.message, 'err'); throw e; } // quiet = the user chose to stop; reloading = a new version is loading
+    catch (e) { if (!e.quiet && !isReloading() && !(opts?.onError && opts.onError(e))) toast(e.message, 'err'); throw e; } // quiet = the user chose to stop; reloading = a new version is loading
     finally { pending.current = null; setBusy(false); }
   };
   return [busy, run];
@@ -104,11 +105,13 @@ export function useHotkeys(map, deps = []) {
 
 /* ---------- primitives ---------- */
 
-export function Btn({ kind = 'ghost', size, busy, children, className = '', ...p }) {
+// While busy a plain "Save…" button reads "Saving…" (busyText overrides it for any button).
+const busyLabel = (children) => (typeof children === 'string' && /^Save\b/.test(children) ? 'Saving…' : children);
+export function Btn({ kind = 'ghost', size, busy, busyText, children, className = '', ...p }) {
   return (
     <button {...p} className={`btn btn-${kind} ${size ? 'btn-' + size : ''} ${busy ? 'is-busy' : ''} ${className}`} disabled={!!(busy || p.disabled)} aria-busy={busy ? 'true' : undefined}>
       {busy && <span className="spin" aria-hidden />}
-      {children}
+      {busy ? (busyText || busyLabel(children)) : children}
     </button>
   );
 }
@@ -262,4 +265,23 @@ export function Select({ value, onChange, options, placeholder = 'Select…', al
 
 export function DeleteBtn({ onClick, label = 'Delete', ...p }) {
   return <button type="button" className="del-btn" onClick={onClick} {...p}><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>{label}</button>;
+}
+
+/** A small ⓘ beside a short line: the longer explanation shows on hover, focus or tap. */
+export function Info({ children, label = 'More information', wide = false }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <span className="info-tip" ref={ref} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" className="info-btn" aria-label={label} aria-expanded={open} onClick={() => setOpen((o) => !o)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}>i</button>
+      {open && <span role="tooltip" className={`info-pop${wide ? ' wide' : ''}`}>{children}</span>}
+    </span>
+  );
 }

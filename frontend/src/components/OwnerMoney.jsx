@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { monthStart, today, money, fdate } from '../lib/format';
-import { useApi, Btn, Badge, ErrorBox, Empty, Loading, Tabs } from './ui';
+import { useApi, Btn, Badge, ErrorBox, Empty, Loading, Tabs, Info } from './ui';
 
 const PERIODS = { month: ['This month', () => ({ from: monthStart(), to: today() })], year: ['This year', () => ({ from: today().slice(0, 4) + '-01-01', to: today() })], all: ['All time', () => ({ from: '', to: '' })] };
 
@@ -37,7 +37,7 @@ export default function OwnerMoney({ onEntry, version }) {
             ))}</tbody>
           </table></div>
         ) : <Empty compact icon="wallet" title="Nothing in this period">Record it when the owner puts money into the shop or takes money out.</Empty>}
-        <p className="muted sess-note">These entries change the account balance but never count as sales, expenses or profit. To cancel one, open the account's ledger. Cash-count corrections from Day close are not listed here.</p>
+        <p className="muted sess-note">These change the account balance but are never sales, expenses or profit.<Info>To cancel one, open the account's ledger. Cash-count corrections from Day close are not listed here.</Info></p>
       </section>
     </>
   );

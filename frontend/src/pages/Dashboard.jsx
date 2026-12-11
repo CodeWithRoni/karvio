@@ -101,6 +101,41 @@ function WorkCards({ w, can }) {
   );
 }
 
+const SETUP_STEPS = [
+  ['shop', 'Shop details', 'Phone and address for invoices', '/settings'],
+  ['logo', 'Shop logo', 'Prints on invoices and receipts', '/settings'],
+  ['product', 'First product', 'What you sell', '/products'],
+  ['purchase', 'First purchase', 'Brings the stock in', '/purchase-new'],
+  ['sale', 'First sale', 'Sell from the POS', '/pos']
+];
+const SETUP_HIDE = 'karvio_setup_hidden';
+/** New shop: five first steps with a progress bar; it goes away by itself when all five are done. */
+function SetupChecklist({ s }) {
+  const [hide, setHide] = useState(() => { try { return localStorage.getItem(SETUP_HIDE) === '1'; } catch { return false; } });
+  if (hide) return null;
+  const done = SETUP_STEPS.filter(([k]) => s[k]).length;
+  const next = SETUP_STEPS.find(([k]) => !s[k]);
+  return (
+    <section className="card setup-card" aria-label="Get your shop ready">
+      <div className="setup-head">
+        <div><h2>Get your shop ready</h2><span className="muted">{done} of {SETUP_STEPS.length} done</span></div>
+        <button type="button" className="link" onClick={() => { setHide(true); try { localStorage.setItem(SETUP_HIDE, '1'); } catch { /* private mode */ } }}>Hide</button>
+      </div>
+      <div className="setup-bar" role="progressbar" aria-valuemin={0} aria-valuemax={SETUP_STEPS.length} aria-valuenow={done}><span style={{ width: `${(done / SETUP_STEPS.length) * 100}%` }} /></div>
+      <ol className="setup-steps">
+        {SETUP_STEPS.map(([k, label, sub, to], i) => (
+          <li key={k} className={s[k] ? 'done' : next?.[0] === k ? 'next' : ''}>
+            <Link to={to}>
+              <b aria-hidden="true">{s[k] ? '✓' : i + 1}</b>
+              <span><strong>{label}</strong><small>{s[k] ? 'Done' : sub}</small></span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const { data: d, loading, error, reload } = useApi('dashboard', {}, [], { refreshMs: 30000 });
   const can = useStore((s) => s.can);
@@ -155,6 +190,7 @@ export default function Dashboard() {
         {can('pos') && <Link to="/pos" className="btn btn-primary">New sale</Link>}
       </PageHead>
 
+      {d.setup && <SetupChecklist s={d.setup} />}
       {error && <ErrorBox error={`Could not update the dashboard. Showing the last loaded balances. ${error}`} onRetry={reload} />}
       {alerts > 0 && (
         <div className={`dash-alerts ${alerts > 1 ? 'two' : ''}`}>

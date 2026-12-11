@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { Btn, Loading } from './ui';
-import { isOffline, endpoint } from '../lib/api';
+import { isOffline, endpoint, api } from '../lib/api';
 import { saveBrand } from '../lib/brand';
 import NavIcon from './NavIcon';
 import RenewNotice from './RenewNotice';
@@ -29,8 +29,11 @@ const nameSize = (n) => (n.length > 22 ? 12 : n.length > 17 ? 13 : 15);
 const NAV_KEY = 'karvio_nav_hidden';
 // Remembered per browser; with no choice saved yet, tablets (narrower than 1024px) start with the slim icon menu.
 const readHidden = () => { try { const v = localStorage.getItem(NAV_KEY); if (v === '1' || v === '0') return v === '1'; } catch { /* private mode */ } return typeof window !== 'undefined' && window.innerWidth > 640 && window.innerWidth < 1024; };
-const CLOSED_KEY = 'karvio_nav_closed';
-const readClosed = () => { try { const v = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+// ★ Favorites: this user's pinned pages, saved on the server (settings.nav_favorites, their own only).
+const readFavs = (settings) => { try { const v = JSON.parse(settings?.nav_favorites || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+const StarIcon = ({ on }) => (
+  <svg viewBox="0 0 24 24" width="13" height="13" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
+);
 const Chevron = () => <svg className="nav-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
 
 /** Navigation. `key` = Alt+key shortcut. */
@@ -104,16 +107,25 @@ export default function Layout() {
   const branchKey = useStore((s) => s.branchEpoch || 0); // switching the working branch remounts the page, so it loads that branch's data at once
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(readHidden); // desktop: menu tucked away
-  const [closed, setClosed] = useState(readClosed); // menu groups folded away by this user on this browser
+  // Only the group of the open page is unfolded; tapping another group opens it (and closes the last one opened).
+  const [openGroup, setOpenGroup] = useState(null);
   const [showKeys, setShowKeys] = useState(false); // Alt held: every shortcut shows
-  const toggleGroup = (title) => setClosed((c) => { const next = c.includes(title) ? c.filter((x) => x !== title) : [...c, title]; try { localStorage.setItem(CLOSED_KEY, JSON.stringify(next)); } catch { /* private mode */ } return next; });
+  const toggleGroup = (title) => setOpenGroup((g) => (g === title ? null : title));
+  const favs = readFavs(settings);
+  const toggleFav = async (to) => {
+    const before = useStore.getState().settings;
+    const next = favs.includes(to) ? favs.filter((x) => x !== to) : [...favs, to].slice(0, 12);
+    useStore.setState({ settings: { ...before, nav_favorites: JSON.stringify(next) } });
+    try { await api('nav.favorites', { pages: next }); }
+    catch (e) { useStore.setState((st) => ({ settings: { ...st.settings, nav_favorites: before.nav_favorites } })); useStore.getState().toast(`Could not save favorites: ${e.message}`, 'err'); }
+  };
   const [tip, setTip] = useState(null);
   const showTip = (e, text) => { if (!hidden) return; const r = e.currentTarget.getBoundingClientRect(); setTip({ text, top: r.top + r.height / 2, left: r.right + 14 }); };
   const hideTip = () => setTip(null);
   const toggleHidden = () => setHidden((h) => { try { localStorage.setItem(NAV_KEY, h ? '0' : '1'); } catch { /* private mode */ } return !h; });
   const loc = useLocation();
   const nav = useNavigate();
-  useEffect(() => setOpen(false), [loc.pathname]);
+  useEffect(() => { setOpen(false); setOpenGroup(null); }, [loc.pathname]);
   // Browser tab title: the open page's menu name, in capitals (e.g. "BARCODE LABELS").
   useEffect(() => {
     const p = loc.pathname;
@@ -157,6 +169,13 @@ export default function Layout() {
   const visible = items.filter((n, i) => !n.group || (items[i + 1] && !items[i + 1].group));
   const groups = [];
   visible.forEach((n) => { if (n.group) groups.push({ title: n.group, links: [] }); else if (groups.length) groups[groups.length - 1].links.push(n); });
+  const navItem = (n, where = '') => (
+    <div className="nav-row" key={n.to + where}>
+      <NavLink key={n.to + where} to={n.to} end={n.end} onMouseEnter={(e) => showTip(e, n.label)} onMouseLeave={hideTip} onFocus={(e) => showTip(e, n.label)} onBlur={hideTip} title={hidden ? undefined : n.key ? `${n.label} (Alt+${n.key})` : n.label}><NavIcon name={n.to} /><span className="nav-item-label">{n.label}</span>{n.key && <kbd>Alt {n.key}</kbd>}</NavLink>
+      {!hidden && <button type="button" className={`nav-star ${favs.includes(n.to) ? 'on' : ''}`} onClick={() => toggleFav(n.to)} aria-pressed={favs.includes(n.to)} aria-label={favs.includes(n.to) ? 'Unpin from favorites' : 'Pin to favorites'} title={favs.includes(n.to) ? `Unpin ${n.label} from ★ Favorites` : `Pin ${n.label} to ★ Favorites`}><StarIcon on={favs.includes(n.to)} /></button>}
+    </div>
+  );
+  const favItems = favs.map((to) => items.find((n) => !n.group && n.to === to)).filter(Boolean);
   const tone = { Home: 'g-search', Sales: 'g-daily', Purchase: 'g-purchase', Stock: 'g-stock', 'Service & Warranty': 'g-service', 'Party Ledger': 'g-adjust', 'Money & Reports': 'g-money', Approval: 'g-approval', Admin: 'g-admin' };
 
   return (
@@ -176,16 +195,22 @@ export default function Layout() {
           </button>
         </div>
         <nav className="nav">
+          {favItems.length > 0 && (
+            <section className="nav-card g-fav nav-favs" aria-label="Favorites">
+              <div className="nav-group nav-fav-head"><span className="nav-fav-ico"><StarIcon on /></span><span className="nav-group-label">Favorites</span></div>
+              {favItems.map((n) => navItem(n, ':fav'))}
+            </section>
+          )}
           {groups.map((g) => {
             // The group holding the open page never folds away.
             const here = g.links.some((n) => (n.end ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(n.to + '/')));
-            const shut = closed.includes(g.title) && !here && !hidden; // the slim icon menu always shows every page
+            const shut = g.title !== 'Home' && !here && openGroup !== g.title && !hidden; // Home (Dashboard, Search) always shows; the slim icon menu shows every page
             return (
               <section className={`nav-card ${tone[g.title] || ''} ${shut ? 'closed' : ''}`} key={g.title}>
                 <button type="button" className="nav-group" aria-expanded={!shut} aria-label={`${g.title} menu group`} onClick={() => toggleGroup(g.title)} title={shut ? `Show ${g.title}` : `Fold ${g.title}`}>
                   <NavIcon name={g.title} group /><span className="nav-group-label">{g.title}</span>{shut && <span className="nav-count">{g.links.length}</span>}<Chevron />
                 </button>
-                {!shut && g.links.map((n) => <NavLink key={n.to} to={n.to} end={n.end} onMouseEnter={(e) => showTip(e, n.label)} onMouseLeave={hideTip} onFocus={(e) => showTip(e, n.label)} onBlur={hideTip} title={hidden ? undefined : n.key ? `${n.label} (Alt+${n.key})` : n.label}><NavIcon name={n.to} /><span className="nav-item-label">{n.label}</span>{n.key && <kbd>Alt {n.key}</kbd>}</NavLink>)}
+                {!shut && g.links.map((n) => navItem(n))}
               </section>
             );
           })}

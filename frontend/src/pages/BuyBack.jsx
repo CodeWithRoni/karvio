@@ -5,8 +5,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { money, fdate, round2, isLifetimeDate } from '../lib/format';
-import { useApi, useAction, PageHead, Tabs, Btn, Field, ErrorBox, Loading, Badge, Empty } from '../components/ui';
+import { money, fdate, round2, isLifetimeDate, today } from '../lib/format';
+import { useApi, useAction, PageHead, Tabs, Btn, Field, ErrorBox, Loading, Badge, Empty, Info } from '../components/ui';
 import { CustomerPicker, ProductSearch, ReverseDialog } from '../components/widgets';
 import { useStore } from '../lib/store';
 import { esc, printHtml, shopContacts } from '../lib/export';
@@ -18,16 +18,17 @@ const tk = (v) => money(v);
 
 export default function BuyBack() {
   const [tab, setTab] = useState('new');
+  const [saved, setSaved] = useState(0);
   return (
     <section className="page bb-page">
-      <PageHead title="Buy back" sub="Buy a used phone or serial item from a customer: it goes into stock as (Used) at the price you pay. The old sale stays as it was." />
+      <PageHead title="Buy back" sub={<>Buy a used phone back from a customer.<Info>It goes into stock as “(Used)” at the price you pay. The old sale stays as it was.</Info></>} />
       <Tabs value={tab} onChange={setTab} tabs={[['new', 'New buy back'], ['list', 'Buy back list']]} />
-      {tab === 'new' ? <NewBuyBack /> : <BuyBackList />}
+      {tab === 'new' ? <><BuyBackSteps /><NewBuyBack onSaved={() => setSaved((n) => n + 1)} /><TodayBuyBacks key={saved} onAll={() => setTab('list')} /></> : <BuyBackList />}
     </section>
   );
 }
 
-function NewBuyBack() {
+function NewBuyBack({ onSaved }) {
   const navigate = useNavigate();
   const accounts = useStore((s) => s.accounts).filter((a) => a.active !== false);
   const customers = useStore((s) => s.customers);
@@ -90,6 +91,7 @@ function NewBuyBack() {
     if (!r || r.pending_approval) return;
     const b = r.buyback;
     useStore.getState().toast(`Buy back ${b.no} saved — ${b.used_name} is in stock`, 'ok');
+    onSaved?.();
     await refresh('products', 'customers', 'accounts');
     if (f.print) printBuybackSlip(b);
     if (f.mode === 'exchange') {
@@ -194,6 +196,37 @@ function NewBuyBack() {
         {missing && found && <p className="bb-miss">{missing}</p>}
         <Btn kind="primary" size="lg" style={{ width: '100%', marginTop: 10 }} busy={busy} disabled={!!missing} onClick={save}>{f.mode === 'exchange' ? 'Save and open the POS' : 'Save buy back'}</Btn>
       </div>
+    </div>
+  );
+}
+
+/** How a buy back works, in three steps. */
+function BuyBackSteps() {
+  return (
+    <ol className="bb-steps" aria-label="How buy back works">
+      <li><b>1</b><span><strong>Find the phone</strong><small>Scan or type the IMEI / serial.</small></span></li>
+      <li><b>2</b><span><strong>Set the price</strong><small>Cut % from the sold price, or type the amount.</small></span></li>
+      <li><b>3</b><span><strong>Pay the customer</strong><small>Cash, take off their due, keep as advance, or exchange.</small></span></li>
+    </ol>
+  );
+}
+
+/** Buy backs made today, under the form. */
+function TodayBuyBacks({ onAll }) {
+  const { data } = useApi('buyback.list', {}, []);
+  const day = today();
+  const rows = (data || []).filter((o) => String(o.date || '').slice(0, 10) === day && o.status === 'active');
+  const sum = rows.reduce((a, o) => a + (Number(o.price) || 0), 0);
+  return (
+    <div className="card bb-today">
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: rows.length ? 8 : 0 }}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>Today's buy backs</h2>
+        <span className="muted">{rows.length ? <>{rows.length} · <b>{tk(sum)}</b> paid</> : 'None yet today'}</span>
+      </div>
+      {rows.slice(0, 5).map((o) => (
+        <div key={o.id} className="bb-today-row"><span><b>{o.used_name}</b><small className="muted"> · {o.customer_name}</small></span><b>{tk(o.price)}</b></div>
+      ))}
+      {rows.length > 0 && <button type="button" className="link" onClick={onAll}>See the full list</button>}
     </div>
   );
 }

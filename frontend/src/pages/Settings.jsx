@@ -4,7 +4,7 @@ import { useStore, shopDay } from '../lib/store';
 import { api, isOffline, getToken } from '../lib/api';
 import { fdatetime, fdate } from '../lib/format';
 import DataTable from '../components/DataTable';
-import { PageHead, Btn, Field, useAction, Tabs, useApi, Badge, Modal } from '../components/ui';
+import { PageHead, Btn, Field, useAction, useApi, Badge, Modal, Info } from '../components/ui';
 import { DASH_CARDS, hiddenCards } from '../lib/dashboardCards';
 import { PAPERS, TEMPLATES, printInvoice } from '../lib/receipt';
 import { MRAM, PRESETS, matchPreset } from '../lib/smsPresets';
@@ -21,9 +21,22 @@ export default function Settings() {
   const owner = useStore((s) => s.user?.owner === true); // the Administrator account only — not every admin
   const [tab, setTab] = useState(can('settings') ? 'shop' : 'me');
   const tabs = [...(can('settings') ? [['shop', 'Shop'], ['invoice', 'Invoice'], ['dashboard', 'Dashboard'], ...(!offline ? [['sms', 'SMS gateway'], ['smsfeatures', 'SMS settings']] : [])] : []), ...(offline && admin ? [['local', 'Offline data & backup']] : []), ...(admin && can('settings') ? [['branches', 'Branches'], ['shifts', 'Shift'], ['courier', 'Courier'], ['books', 'Close books']] : []), ['me', 'My password'], ...(owner ? [['database', 'Database']] : [])];
+  const label = Object.fromEntries(tabs);
   return (
     <>
-      <PageHead title="Settings"><Tabs tabs={tabs} value={tab} onChange={setTab} /></PageHead>
+      <PageHead title="Settings" sub={SECTION_SUB[tab]} />
+      <div className="set-layout">
+        <nav className="set-nav" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
+          {SECTION_GROUPS.map(([group, keys]) => {
+            const shown = keys.filter((k) => label[k]);
+            if (!shown.length) return null;
+            return <div key={group} className="set-group">
+              <div className="set-group-label">{group}</div>
+              {shown.map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label[k]}</button>)}
+            </div>;
+          })}
+        </nav>
+        <div className="set-body">
       {tab === 'shop' && <><ShopSettings />{admin && <ShopTypeCard />}</>}
       {tab === 'invoice' && <InvoiceSettings />}
       {tab === 'dashboard' && <DashboardSettings />}
@@ -36,9 +49,33 @@ export default function Settings() {
       {tab === 'books' && admin && <BooksSettings />}
       {tab === 'me' && <MyPassword />}
       {tab === 'database' && owner && <DatabaseTab Reset={DatabaseReset} />}
+        </div>
+      </div>
     </>
   );
 }
+
+// Settings sections in groups (left menu); each section's one-line purpose shows under the page title.
+const SECTION_GROUPS = [
+  ['Shop', ['shop', 'invoice', 'dashboard', 'branches']],
+  ['Messages', ['sms', 'smsfeatures', 'courier']],
+  ['Money', ['shifts', 'books']],
+  ['Security & data', ['database', 'local', 'me']]
+];
+const SECTION_SUB = {
+  shop: 'Name, logo and contact that print on invoices and receipts.',
+  invoice: 'Invoice layout, paper size and what prints on it.',
+  dashboard: 'Which cards the dashboard shows.',
+  branches: 'Showrooms or warehouses and who works in each.',
+  sms: 'The SMS company and its key.',
+  smsfeatures: 'Which messages go out, and their wording.',
+  courier: 'Courier companies and delivery charges.',
+  shifts: 'Cash counting at shift start and end.',
+  books: 'Lock past days so no one can change them.',
+  database: 'Backups, restore and Google Drive.',
+  local: 'Data kept on this computer.',
+  me: 'Change your own password.'
+};
 
 function OfflineSettings() {
   const [info, setInfo] = useState(null);
@@ -87,13 +124,13 @@ function ShopSettings() {
       <Field label="Email"><input type="email" {...bind('shop_email')} placeholder="shop@example.com" /></Field>
       <Field label="Website"><input {...bind('shop_web')} placeholder="www.example.com" /></Field>
       <Field label="Social"><input {...bind('shop_social')} placeholder="facebook.com/yourshop" /></Field>
-      <Field label="Address" wide hint="Phone, Tel, Email, Website and Social print under the shop name on invoices, receipts, quotations and statements. Leave one empty to hide it."><input {...bind('shop_address')} /></Field>
+      <Field label="Address" wide hint="Printed under the shop name. Leave a box empty to hide it."><input {...bind('shop_address')} /></Field>
       <Field label="Currency label"><input {...bind('currency')} placeholder="Tk" /></Field>
       <Field label="Invoice prefix" hint="Applies to new invoices."><input {...bind('invoice_prefix')} /></Field>
       <Field label="Default low-stock alert"><input type="number" {...bind('low_stock_default')} /></Field>
 
       <label className="check wide"><input type="checkbox" role="switch" checked={f.pos_sms_default === "true"} onChange={(e) => setF({ ...f, pos_sms_default: String(e.target.checked) })} />
-        <span><b>Send POS sale SMS by default</b><br /><span className="muted">Starts each new sale with SMS on. The cashier can switch it per sale. Requires an enabled SMS gateway, Sale invoice SMS, and a customer phone number.</span></span>
+        <span><b>Send POS sale SMS by default</b><br /><span className="muted">New sales start with SMS on; the cashier can switch it off.<Info>Needs an SMS gateway that is turned on, “Sale invoice SMS” in SMS settings, and the customer's phone number.</Info></span></span>
       </label>
       <div className="wide row end"><Btn kind="primary" busy={busy} onClick={save}>Save settings</Btn></div>
     </div>
@@ -107,7 +144,7 @@ function ShopTypeCard() {
     <div className="card form" style={{ marginTop: 14 }}>
       <div className="wide"><h2 style={{ margin: '0 0 4px', fontSize: 16 }}>Shop type</h2><p className="muted" style={{ margin: 0, fontSize: 13 }}>Turn on what your shop sells; Karvio shows the extra boxes only when they are on.</p></div>
       <label className="check wide" style={{ alignItems: 'flex-start' }}><input type="checkbox" checked={f.imei_on === 'true'} onChange={(e) => setF({ ...f, imei_on: String(e.target.checked) })} style={{ marginTop: 3 }} />
-        <span><b>Mobile phone shop — use IMEI</b><br /><span className="muted" style={{ fontSize: 12.5 }}>Products can be set to “IMEI (mobile)”. Make Purchase then asks for IMEI 1 and IMEI 2 of every phone (15 digits, checked for mistakes); the POS, invoices, warranty claims and search show both, and either IMEI finds the phone. Turning this off later keeps every IMEI already saved.</span></span></label>
+        <span><b>Mobile phone shop — use IMEI</b><br /><span className="muted" style={{ fontSize: 12.5 }}>Asks for IMEI 1 and IMEI 2 when you buy phones; turns on Buy Back.<Info>Products can be set to “IMEI (mobile)”. Make Purchase then asks for IMEI 1 and IMEI 2 of every phone (15 digits, checked for mistakes); the POS, invoices, warranty claims and search show both, and either IMEI finds the phone. Buy Back (Sales menu) shows only for a mobile phone shop. Turning this off later keeps every IMEI already saved.</Info></span></span></label>
       <div className="wide row end"><Btn kind="primary" busy={busy} onClick={save}>Save</Btn></div>
     </div>
   );
@@ -146,9 +183,10 @@ function LogoPicker({ value, onChange }) {
           <label className="btn">Choose picture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
           {value && <Btn onClick={() => onChange('')}>Remove</Btn>}
           <small className="muted logo-help">
-            <b>Best size:</b> a wide logo about <b>600 × 200 px</b> (3 : 1), or a square one at least <b>300 × 300 px</b>. PNG with a transparent background looks best;
+            600 × 200 px PNG works best.
+            <Info wide>A wide logo about <b>600 × 200 px</b> (3 : 1), or a square one at least <b>300 × 300 px</b>. PNG with a transparent background looks best;
             JPEG, WebP, GIF and SVG also work. Keep the edges tight (no extra empty space). Larger pictures are shrunk automatically to fit within 480 × 160 px.
-            It prints on invoices and receipts and shows on the sign-in screen and menu. Save settings to keep it.
+            It prints on invoices and receipts and shows on the sign-in screen and menu. Save settings to keep it.</Info>
           </small>
         </div>
       </div>
@@ -584,7 +622,7 @@ function WarrantySmsCard({ gateway }) {
   return (
     <section className={`card smsf-card ${on ? 'on' : 'off'}`}>
       <div className="smsf-head">
-        <div><h2>Warranty ending soon — to customers</h2><p className="muted">A reminder a few days before an item's warranty ends. Sent by itself once a day (with the daily summary check), at most once per item, only to customers with a phone number. Also from Warranty claims → Ending soon.</p></div>
+        <div><h2>Warranty ending soon — to customers</h2><p className="muted">A reminder a few days before an item's warranty ends.<Info>Sent by itself once a day (with the daily summary check), at most once per item, only to customers with a phone number. You can also send it from Warranty claims → Ending soon.</Info></p></div>
         <label className="tgl" title={on ? 'On' : 'Off'}><input type="checkbox" checked={on} onChange={(e) => setF({ ...f, sms_on_warranty: String(e.target.checked) })} aria-label="Warranty ending soon SMS on" /><span /></label>
       </div>
       <div className="form-grid">
@@ -641,18 +679,22 @@ function DailySummary() {
 function MyPassword() {
   const [f, setF] = useState({ old_password: '', new_password: '', confirm: '' });
   const [busy, run] = useAction();
+  const [errs, setErrs] = useState({});
+  const put = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErrs((e) => ({ ...e, [k]: undefined })); };
   const save = async () => {
-    if (f.new_password !== f.confirm) return useStore.getState().toast('New passwords do not match', 'err');
-    await run(() => api('password.change', f));
+    if (!f.old_password) return setErrs({ old_password: 'Write your current password' });
+    if (String(f.new_password || '').length < 12) return setErrs({ new_password: 'Use at least 12 characters' });
+    if (f.new_password !== f.confirm) return setErrs({ confirm: 'The two new passwords are not the same' });
+    await run(() => api('password.change', f), null, { onError: (e) => { const m = String(e.message || ''); const k = /current password/i.test(m) ? 'old_password' : /password/i.test(m) ? 'new_password' : null; if (k) setErrs({ [k]: m }); return !!k; } });
     await useStore.getState().logout();
     useStore.getState().toast('Password changed. Sign in again.');
   };
   return (
     <div className="card form" style={{ maxWidth: 480 }}>
-      <Field label="Current password" wide><input type="password" value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.target.value })} autoComplete="current-password" /></Field>
-      <Field label="New password" wide hint="At least 12 characters."><input type="password" minLength={12} value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} autoComplete="new-password" /></Field>
-      <Field label="Repeat new password" wide><input type="password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} autoComplete="new-password" /></Field>
-      <div className="wide row end"><Btn kind="primary" busy={busy} onClick={save}>Change password</Btn></div>
+      <Field label="Current password" wide error={errs.old_password}><input type="password" value={f.old_password} onChange={(e) => put('old_password', e.target.value)} autoComplete="current-password" /></Field>
+      <Field label="New password" wide hint="At least 12 characters." error={errs.new_password}><input type="password" minLength={12} value={f.new_password} onChange={(e) => put('new_password', e.target.value)} autoComplete="new-password" /></Field>
+      <Field label="Repeat new password" wide error={errs.confirm}><input type="password" value={f.confirm} onChange={(e) => put('confirm', e.target.value)} autoComplete="new-password" /></Field>
+      <div className="wide row end"><Btn kind="primary" busy={busy} busyText="Changing…" onClick={save}>Change password</Btn></div>
     </div>
   );
 }

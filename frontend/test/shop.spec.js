@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup } from './menu.mjs';
 import fs from 'node:fs/promises';
 
 const endpoint = 'http://localhost:8787';
@@ -364,8 +365,8 @@ test('side menu cards and links appear in order', async ({ page }) => {
   await page.goto('/#/');
   const cards = page.locator('.nav-card');
   await expect(cards.locator('.nav-group')).toHaveCount(10);
-  expect((await cards.locator('.nav-group').allInnerTexts()).map((t) => t.trim().toLowerCase())).toEqual(['home', 'sales', 'courier', 'purchase', 'stock', 'service & warranty', 'party ledger', 'money & reports', 'approval', 'admin']);
-  const links = async (title) => (await page.locator('.nav-card', { has: page.locator('.nav-group', { hasText: new RegExp(`^${title}$`, 'i') }) }).getByRole('link').allInnerTexts()).map((t) => t.split('\n')[0].trim());
+  expect((await cards.locator('.nav-group-label').allInnerTexts()).map((t) => t.trim().toLowerCase())).toEqual(['home', 'sales', 'courier', 'purchase', 'stock', 'service & warranty', 'party ledger', 'money & reports', 'approval', 'admin']);
+  const links = async (title) => (await (await openMenuGroup(page, title)).getByRole('link').allInnerTexts()).map((t) => t.split('\n')[0].trim());
   expect(await links('Home')).toEqual(['Dashboard', 'Advanced Search']);
   // Buy Back shows only for a mobile phone shop (Settings → Shop type).
   expect(await links('Sales')).toEqual(['Point Of Sale', 'Sales', 'Sales Return', 'Sales Exchange', 'Online Orders', 'Quotation', 'Customers', 'Collection']);

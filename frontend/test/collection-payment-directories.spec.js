@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup, allMenuLinks } from './menu.mjs';
 
 // Customers / Suppliers are plain directories; dues, ledgers and payments live under Collection / Payment.
 const endpoint = 'http://localhost:8787';
@@ -25,7 +26,7 @@ test('Customers is a directory; Collection shows the dues and takes the payment'
 
   await page.goto('/#/customers');
   await expect(page.locator('.page-head h1')).toHaveText('Customers');
-  const menu = (await page.locator('nav a').allTextContents()).map((t) => t.replace(/Alt.*$/, '').trim());
+  const menu = await allMenuLinks(page);
   for (const name of ['Customers', 'Collection', 'Payment', 'Suppliers']) expect(menu).toContain(name);
   expect(menu).not.toContain('Customers & dues');
   await expect(page.getByRole('tab', { name: 'With dues' })).toHaveCount(0);

@@ -19,7 +19,7 @@ import DataTable from '../components/DataTable';
 import DocViewer, { DOC_PERM } from '../components/DocViewer';
 import { ExpenseEdit, expenseCategories } from './Expenses';
 import Statement from '../components/Statement';
-import { useApi, PageHead, Field, DateRange, ErrorBox, Tabs, Badge, Modal, Btn } from '../components/ui';
+import { useApi, PageHead, Field, DateRange, ErrorBox, Tabs, Badge, Modal, Btn, Info } from '../components/ui';
 
 const REPORTS = [
   ['sales', 'Sales'], ['service_sales', 'Service'], ['purchases', 'Purchases'], ['sales_returns', 'Sales returns'], ['purchase_returns', 'Purchase returns'], ['sales_exchanges', 'Sales exchanges'],
@@ -195,8 +195,7 @@ export default function Reports() {
         onStockFilter={() => { setGroup('product'); setSf({ ...sf, stock_filter: 'idle3' }); }}
         onWarranty={() => { setGroup('lots'); setSerialView('with'); setSf({ ...sf, stock_filter: 'expiring' }); }} />}
       {stock && r?.quantities && <div className="stock-report-summary">{r.quantities.map(x=><div className="card" key={x.unit}><b>{x.unit}</b><span>{r.quantity_scope==='lots'?'Filtered lot quantity':'Stock'} {qty(x.stock)}{r.quantity_scope!=='lots' && <> · Available {qty(x.available)} · Reserved {qty(x.reserved)}</>}</span><span>Over 3 / 6 / 12 months: {qty(x.age3)} / {qty(x.age6)} / {qty(x.age12)}</span><span>Warranty ending {qty(x.expiring)} · Expired {qty(x.expired)} · Not set {qty(x.warranty_unknown)}</span></div>)}</div>}
-      {stock && r?.note && <p className="muted summary-note">{r.note}</p>}
-      {stock && <p className="muted summary-note">Scroll the table sideways for all age, warranty and value columns. Quantities are shown separately by unit; age groups overlap.</p>}
+      {stock && <p className="muted summary-note">Stock in hand today. Age and warranty come from purchases.<Info wide>{r?.note ? <>{r.note} </> : null}Quantities are kept separate by unit; age groups overlap (an item over 1 year is also over 3 and 6 months). Use the Columns button to show or hide columns.</Info></p>}
       {slow && r?.slow && (
         <div className="om-kpis">
           <div className="card"><span>Money tied up</span><b className="warn">{money(r.slow.tied)}</b><small>at purchase cost</small></div>
@@ -247,7 +246,7 @@ export default function Reports() {
       )}
       {statement ? (r?.lines ? <Statement s={r} shopName={settings.shop_name || 'Karvio'} /> : rep.loading ? <div className="card"><span className="sr-only">Loading…</span><div className="loading-lines"><span className="bone" style={{ height: 14, width: '40%' }} /><span className="bone" style={{ height: 12 }} /><span className="bone" style={{ height: 12, width: '80%' }} /></div></div> : null) : <>
       {r && <h2 style={{ marginBottom: 10 }}>{title}</h2>}
-      <div className={stock ? 'stock-summary-report' : ''}><DataTable title={title || 'Report'} loading={rep.loading} rows={type === 'sales' && g === 'invoice' && dueOnly ? rows.filter((row) => row.due_now > 0) : rows} onRowClick={openReportRow} totals={stock || salesReturns || (type === 'sales' && g === 'invoice' && dueOnly) ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
+      <div className={stock ? 'stock-summary-report' : ''}><DataTable columnPicker title={title || 'Report'} loading={rep.loading} rows={type === 'sales' && g === 'invoice' && dueOnly ? rows.filter((row) => row.due_now > 0) : rows} onRowClick={openReportRow} totals={stock || salesReturns || (type === 'sales' && g === 'invoice' && dueOnly) ? undefined : r?.totals} sumFilter={(row) => status === 'cancelled' || row.status === undefined || row.status === 'active'}
         rowClass={(row) => (row.status === 'cancelled' ? 'dim' : row.cheapest ? 'best' : '')}
         columns={(r?.columns || []).filter((c) => !stock || showSerials || !['serial', 'serial_numbers'].includes(c.key)).map((c) => ({ ...c, ...(stock && STOCK_QTY.includes(c.key) ? { sum: true, total: (rows) => quantityTotal(rows, c.key) } : {}), ...((type === 'product_sales' && c.key === 'qty') || (type === 'service_sales' && ['qty', 'returned_qty'].includes(c.key)) ? { total: rows => quantityTotal(rows, c.key) } : type==='daily_summary' && c.key==='items' ? {total:rows=>quantityTotal(rows,'item_quantities')} : {}), ...(stock && c.type==='money' && c.sum ? {total:rows=>Math.round(rows.reduce((n,row)=>n+(Number(row[c.key]) || 0),0)*100)/100} : {}), className: c.key === 'serial_numbers' ? 'stock-serial-numbers' : c.key === 'items' || c.key === 'items_text' || c.key === 'issue' ? 'clip' : '' }))} /></div>
       {stock && canSetWarranty && sf.stock_filter === 'warranty_unknown' && <p className="muted">Click a product to open its purchase and set the supplier warranty date.</p>}

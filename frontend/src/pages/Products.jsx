@@ -12,7 +12,7 @@ import ProductBulkEdit from '../components/ProductBulkEdit';
 import PurchaseOrderForm, { suggestQty } from '../components/PurchaseOrderForm';
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
-import { PageHead, Modal, Btn, ClearFiltersButton, Field, Badge, Select, Empty, useAction, useConfirm, noWheel } from '../components/ui';
+import { PageHead, Modal, Btn, ClearFiltersButton, Field, Badge, Select, Empty, useAction, useConfirm, noWheel, Info } from '../components/ui';
 
 /** A–Z by name, so the pickers in the product form are easy to scan. */
 const az = (list) => [...list].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, { sensitivity: 'base', numeric: true }));
@@ -103,7 +103,7 @@ export default function Stock() {
             } : undefined}
             empty={products.length ? <Empty icon="search" title="No products match these filters">Clear a filter above, or tick "Show inactive" to include hidden products.</Empty>
               : <Empty icon="box" title="No products yet" action={<>{can('products') && <Btn onClick={() => setDialog('import')}>Import from Excel</Btn>}{can('purchase') && <Link to="/purchase-new" className="btn">Record a purchase</Link>}{can('products') && <Btn kind="primary" onClick={() => setEdit({ ...blank, low_stock: '' })}>Add product</Btn>}</>}>Add your first product. Its cost comes from purchases; the selling price from a purchase or the Price manager.</Empty>} />
-          {qtyOn && <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Totals include all matching stock products across pages and table search. Quantities are grouped by unit; services are excluded. Cost and Stock value totals = stock × unit cost; Price total = stock × selling price, including reserved stock.</p>}
+          {qtyOn && <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Totals cover every matching product, on all pages.<Info wide>Quantities are grouped by unit; services are excluded. Cost and Stock value totals = stock × unit cost; Price total = stock × selling price, including reserved stock.</Info></p>}
       </>
 
       {edit && <ProductForm initial={edit} onClose={() => setEdit(null)} />}

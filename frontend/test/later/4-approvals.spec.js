@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup, allMenuLinks } from '../menu.mjs';
 
 // Approval: an admin ticks which work of a manager needs approval (Users & Roles); that work is held, shows on the
 // admin dashboard and the Approval pages, and is saved only when an admin approves it.
@@ -57,7 +58,7 @@ test('the manager\'s purchase and expense wait for an admin', async ({ page, req
   await form.getByRole('button', { name: 'Add expense' }).click();
   await expect(page.locator('.toasts')).toContainText('Sent to admin for approval');
   // the menu shows only his two approval pages
-  const card = page.locator('.nav-card', { has: page.locator('.nav-group', { hasText: /^Approval$/i }) });
+  const card = await openMenuGroup(page, 'Approval');
   await expect(card.getByRole('link')).toHaveText([/Purchase Approval/, /Expenses Approval/]);
   await card.getByRole('link', { name: /Purchase Approval/ }).click();
   await expect(page.locator('.dt tbody tr')).toContainText([ids.held.approval.no]);
@@ -70,7 +71,7 @@ test('admin: dashboard alert, review, approve and reject', async ({ page, reques
   const alert = page.locator('section[aria-label="Waiting for approval"]');
   await expect(alert).toContainText(ids.held.approval.no);
   await page.screenshot({ path: `${shots}/approval-dashboard.png` });
-  const card = page.locator('.nav-card', { has: page.locator('.nav-group', { hasText: /^Approval$/i }) });
+  const card = await openMenuGroup(page, 'Approval');
   await expect(card.getByRole('link')).toHaveText([/Purchase Approval/, /Payment Approval/, /Collection Approval/, /Expenses Approval/, /Branch Transfer Approval/]);
   await card.getByRole('link', { name: /Purchase Approval/ }).click();
   await page.locator('.dt tbody tr', { hasText: ids.held.approval.no }).getByRole('button', { name: 'Review' }).click();

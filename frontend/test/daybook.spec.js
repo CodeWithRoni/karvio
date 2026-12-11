@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup } from './menu.mjs';
 
 // Day book: opening, money in and out, closing; the day's business; every entry with a running balance.
 const endpoint = 'http://localhost:8787';
@@ -19,6 +20,7 @@ test('day book shows the balances, the business and every entry of the day', asy
   const book = await call(request, 'daybook', { account_id: acc.id });
   await page.setViewportSize({ width: 1400, height: 950 });
   await page.goto('/#/daybook');
+  await openMenuGroup(page, 'Money & Reports');
   await expect(page.locator('.nav-card', { hasText: 'Money & Reports' }).getByRole('link', { name: /Day Book/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Day book' })).toBeVisible();
   await expect(page.locator('.db-sum')).toContainText('Opening balance');

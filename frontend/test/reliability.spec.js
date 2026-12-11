@@ -66,7 +66,7 @@ test('a pending purchase remains disabled and rapid clicks add stock only once',
     count++; await gate; return route.continue();
   });
   try {
-    const save = page.getByRole('button', { name: 'Save purchase', exact: true });
+    const save = page.getByRole('button', { name: /^(Save purchase|Saving…)$/ }); // reads Saving… while it saves
     await save.evaluate((el) => { el.click(); el.click(); });
     await expect.poll(() => count).toBe(1);
     await expect(save).toBeDisabled();

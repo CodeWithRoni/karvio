@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup, allMenuLinks } from '../menu.mjs';
 
 // Stock → Branch Stock: every product with each branch's stock; the POS price card shows the same for one product.
 const endpoint = 'http://localhost:8787';
@@ -29,6 +30,7 @@ test.beforeEach(async ({ page }) => page.addInitScript(({ endpoint, token }) => 
 test('Branch Stock: each branch, on the way and the total for every product', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 950 });
   await page.goto('/#/');
+  await openMenuGroup(page, 'Stock');
   await page.locator('.nav-card', { hasText: 'Stock' }).getByRole('link', { name: /Branch Stock/ }).click();
   await expect(page.locator('h1').first()).toContainText('Branch stock');
   const heads = page.locator('.dt thead th');

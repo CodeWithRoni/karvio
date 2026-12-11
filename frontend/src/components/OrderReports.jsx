@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { money, fdate, qty as fqty } from '../lib/format';
 import DataTable from './DataTable';
-import { useApi, Field, ErrorBox, Tabs, Badge, Btn, DateRange, Empty } from './ui';
+import { useApi, Field, ErrorBox, Tabs, Badge, Btn, DateRange, Empty, Info } from './ui';
 import { PERIODS } from '../pages/PartyReports';
 
 const STATUS = { new: ['New', 'info'], confirmed: ['Confirmed', 'info'], shipped: ['Shipped', 'warn'], delivered: ['Delivered', 'ok'], settled: ['Settled', 'ok'], returned: ['Returned', 'bad'], cancelled: ['Cancelled', 'muted'] };
@@ -337,7 +337,7 @@ export function CourierReport({ picker }) {
       <div className="or-tabbar"><h2>{title}</h2><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
       <DataTable key={tab} title={`${title} — ${tabs.find((t) => t[0] === tab)[1]}`} loading={rep.loading} rows={table.rows} columns={table.columns}
         empty={<Empty title="No parcels here">Change the period or the filters.</Empty>} />
-      <p className="muted">Charges are the courier’s delivery charge (from the settlement, or the charge written at booking) plus return charges. Success rate counts delivered parcels against delivered + returned.</p>
+      <p className="muted">Charges = delivery charge + return charges.<Info>The delivery charge comes from the courier's settlement, or the charge written at booking. Success rate counts delivered parcels against delivered + returned.</Info></p>
     </>
   );
 }

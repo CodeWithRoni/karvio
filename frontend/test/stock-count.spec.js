@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup } from './menu.mjs';
 
 // Stock count: start, scan and type counts, see short / over, apply in one step, see it in past counts.
 const endpoint = 'http://localhost:8787';
@@ -21,6 +22,7 @@ test('count the shelf by scanning, see the short items and fix the stock in one 
   await call(request, 'purchase.create', { supplier_id: sup.id, items: [{ product_id: a.id, qty: 5, cost: 300, sale_price: 500 }, { product_id: b.id, qty: 4, cost: 100, sale_price: 200 }], payments: [] });
   await page.setViewportSize({ width: 1400, height: 950 });
   await page.goto('/#/stock-count');
+  await openMenuGroup(page, 'Stock');
   await expect(page.locator('.nav-card', { hasText: 'Stock' }).getByRole('link', { name: /Stock Count/ })).toBeVisible();
   await page.getByRole('button', { name: '▶ Start counting' }).click();
   const scan = page.getByPlaceholder(/Scan a barcode or serial/);

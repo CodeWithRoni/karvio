@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { money, fdate, today } from '../lib/format';
-import { useApi, Btn, Field, Badge, Modal, Select, Empty, ErrorBox, useAction } from './ui';
+import { useApi, Btn, Field, Badge, Modal, Select, Empty, ErrorBox, useAction, Info } from './ui';
 import { TableSkeleton } from './Skeleton';
 import DateInput from './DateInput';
 const isSalaryCat = (c) => /salary|salaries|wage|বেতন/i.test(String(c || ''));
@@ -77,7 +77,7 @@ function EditList({ list, cats, accounts, staff, onClose, onSaved }) {
           </div>
         ))}
         <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Days 1–28 only, so every month has the day. Pausing keeps the line but stops it coming due.</p>
-        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>The amount is also the most that can be spent in a month: a salary line limits that person's salary (it can be paid in parts from Daily expenses), any other line limits its category.</p>
+        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>The amount is also the most that can be spent in a month.<Info>A salary line limits that person's salary (it can be paid in parts from Daily expenses); any other line limits its category.</Info></p>
       </div>
     </Modal>
   );

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup, allMenuLinks } from './menu.mjs';
 
 // Repairs page: new job with a new customer, a part from stock and an advance; mark ready; deliver with an invoice; cancel.
 const endpoint = 'http://localhost:8787';
@@ -32,6 +33,7 @@ test('repair job: receive, mark completed, deliver with an invoice', async ({ pa
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/#/customers');
   // the menu item opens the Service & Warranty card (wait for the menu first)
+  await openMenuGroup(page, 'Service & Warranty');
   await expect(page.locator('nav a', { hasText: 'Repairs' })).toBeVisible();
   const links = await page.locator('nav a').allTextContents();
   const i = links.findIndex((t) => t.trim().startsWith('Repairs'));

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup } from './menu.mjs';
 
 // Online orders: take an order, confirm it into an invoice, send it with a courier (by hand), settle the cash on delivery.
 const endpoint = 'http://localhost:8787';
@@ -21,6 +22,7 @@ test('take a Facebook order, confirm it, send it with a courier and settle the c
   await call(request, 'purchase.create', { supplier_id: sup.id, items: [{ product_id: p.id, qty: 5, cost: 500, sale_price: 900 }], payments: [] });
   await page.setViewportSize({ width: 1400, height: 950 });
   await page.goto('/#/online-orders');
+  await openMenuGroup(page, 'Sales');
   await expect(page.locator('.nav-card', { hasText: 'Sales' }).getByRole('link', { name: /Online Orders/ })).toBeVisible();
   await page.getByRole('button', { name: '+ New order' }).click();
   const dlg = page.getByRole('dialog');
@@ -60,6 +62,7 @@ test('take a Facebook order, confirm it, send it with a courier and settle the c
   const courierIndex = groups.indexOf('Courier');
   expect(courierIndex).toBeGreaterThan(0);
   expect(groups.slice(courierIndex - 1, courierIndex + 2)).toEqual(['Sales', 'Courier', 'Purchase']);
+  await openMenuGroup(page, 'Courier');
   await page.getByRole('link', { name: 'Courier Information' }).click();
   await expect(page.getByRole('heading', { name: 'Steadfast', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Delivery Report' }).click();

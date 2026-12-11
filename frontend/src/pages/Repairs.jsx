@@ -6,7 +6,7 @@ import { esc } from '../lib/export';
 import { printInvoice } from '../lib/receipt';
 import { useStore } from '../lib/store';
 import DataTable from '../components/DataTable';
-import { useApi, PageHead, Tabs, Modal, Btn, ClearFiltersButton, Field, Badge, useAction, ErrorBox, Select } from '../components/ui';
+import { useApi, PageHead, Tabs, Modal, Btn, ClearFiltersButton, Field, Badge, useAction, ErrorBox, Select, Info } from '../components/ui';
 import { CustomerPicker, ProductSearch, SerialChooser } from '../components/widgets';
 import {repairPeriods,jobsInPeriod,repairCounts} from '../lib/repairDashboard';
 import DateInput from '../components/DateInput';
@@ -74,7 +74,7 @@ export default function Repairs() {
       </PageHead>
       <ErrorBox error={list.error || meta.error} onRetry={() => { list.reload(); meta.reload(); }} />
       <>
-        <p className="muted">By received date · week starts Saturday · Last 3/6 Months includes the current month. Pending = Received; Complete = Completed. Delivered and Cancelled remain available in each period’s list.</p>
+        <p className="muted">By received date · week starts Saturday.<Info>Last 3/6 Months includes the current month. Pending = Received; Complete = Completed. Delivered and Cancelled remain available in each period’s list.</Info></p>
         {meta.loading&&!meta.data&&<p role="status">Loading repair dashboard…</p>}
         {(()=>{
           const all = focus === 'all';

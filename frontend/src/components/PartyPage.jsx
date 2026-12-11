@@ -201,17 +201,22 @@ function PartyForm({ kind, initial, onClose, onSaved }) {
   const booksClosed = useStore((s) => !!s.settings.books_locked_until);
   const [f, setF] = useState({ ...initial, phones: initial.phones?.length ? initial.phones : [''], addresses: initial.addresses?.length ? initial.addresses : [''] });
   const [busy, run] = useAction();
+  const [errs, setErrs] = useState({}); // shown under the field they belong to
+  const edit = (patch) => { setF((x) => ({ ...x, ...patch })); setErrs((e0) => { const e1 = { ...e0 }; Object.keys(patch).forEach((k) => delete e1[k]); return e1; }); };
   const save = async () => {
+    if (!String(f.name || '').trim()) return setErrs({ name: `Write the ${kind}'s name` });
     const payload = { ...f, phones: f.phones.filter(Boolean), addresses: kind === 'customer' ? f.addresses.filter(Boolean) : undefined };
-    await run(() => api(c.save, payload), f.id ? 'Saved' : `${kind === 'customer' ? 'Customer' : 'Supplier'} added`);
+    await run(() => api(c.save, payload), f.id ? 'Saved' : `${kind === 'customer' ? 'Customer' : 'Supplier'} added`, {
+      onError: (e) => { const m = String(e.message || ''); const k = /phone|mobile/i.test(m) ? 'phones' : /\bname\b/i.test(m) ? 'name' : /address/i.test(m) ? (kind === 'customer' ? 'addresses' : 'address') : null; if (k) setErrs({ [k]: m }); return !!k; }
+    });
     useStore.getState().refresh('customers', 'suppliers').catch(() => {});
     onSaved(); onClose();
   };
   const listEdit = (key, label, ph) => (
-    <Field label={label} wide>
+    <Field label={label} wide error={errs[key]}>
       {f[key].map((v, i) => (
         <div className="row" key={i} style={{ marginBottom: 6 }}>
-          <input value={v} placeholder={ph} onChange={(e) => setF({ ...f, [key]: f[key].map((x, j) => (j === i ? e.target.value : x)) })} style={{ flex: 1 }} />
+          <input value={v} placeholder={ph} aria-invalid={errs[key] ? 'true' : undefined} onChange={(e) => edit({ [key]: f[key].map((x, j) => (j === i ? e.target.value : x)) })} style={{ flex: 1 }} />
           {f[key].length > 1 && <button type="button" className="x" onClick={() => setF({ ...f, [key]: f[key].filter((_, j) => j !== i) })}>×</button>}
         </div>
       ))}
@@ -222,9 +227,9 @@ function PartyForm({ kind, initial, onClose, onSaved }) {
     <Modal open onClose={onClose} title={f.id ? `Edit ${f.name}` : `Add ${kind}`}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={save}>Save</Btn></>}>
       <div className="form">
-        <Field label="Name" wide><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></Field>
+        <Field label="Name" wide error={errs.name}><input value={f.name} aria-invalid={errs.name ? 'true' : undefined} onChange={(e) => edit({ name: e.target.value })} autoFocus /></Field>
         {listEdit('phones', 'Phone numbers', '01XXXXXXXXX')}
-        {kind === 'customer' ? listEdit('addresses', 'Addresses', 'House, road, area') : <Field label="Address" wide><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>}
+        {kind === 'customer' ? listEdit('addresses', 'Addresses', 'House, road, area') : <Field label="Address" wide error={errs.address}><input value={f.address} onChange={(e) => edit({ address: e.target.value })} /></Field>}
         {can(c.perm) && <Field label="Opening balance" hint={booksClosed ? 'Books are closed. Reopen them before changing opening balances.' : kind === 'customer' ? 'Old due carried over (negative = advance).' : 'Amount we already owed (negative = advance paid).'}><input type="number" step="any" value={f.opening_balance} disabled={booksClosed} onChange={(e) => setF({ ...f, opening_balance: e.target.value })} /></Field>}
         <Field label="Note" wide><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         {(can('customers') && can('suppliers')) && (

@@ -108,7 +108,13 @@ test('Stock Summary toggles current serial numbers on screen and in Excel', asyn
 
   await page.getByRole('combobox', { name: 'View', exact: true }).selectOption('lots');
   const lotSerial = page.getByRole('columnheader', { name: 'Serial', exact: true });
+  // No lot has a supplier warranty yet, so that empty column starts hidden; the Columns button lists it.
+  await expect(page.getByRole('columnheader', { name: 'Supplier warranty expiry', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Columns/ }).click();
+  await page.getByRole('checkbox', { name: 'Supplier warranty expiry', exact: true }).check();
   await expect(page.getByRole('columnheader', { name: 'Supplier warranty expiry', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Reset to default' }).click();
+  await page.keyboard.press('Escape');
   await expect(lotSerial).toHaveCount(0);
   await view.selectOption('with');
   await expect(lotSerial).toBeVisible();

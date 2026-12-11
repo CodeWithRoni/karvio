@@ -2,6 +2,7 @@
 // boxes, the Profit page and dashboard row, and the Administrator-only database reset.
 // The file name sorts last on purpose: the final test empties the in-memory test database.
 import { test, expect } from '@playwright/test';
+import { openMenuGroup, allMenuLinks } from '../menu.mjs';
 
 const endpoint = 'http://localhost:8787';
 let token, cash, router, cable;
@@ -152,9 +153,9 @@ test('Profit page and the dashboard profit row', async ({ page, request }) => {
   await expect(tiles.first()).toContainText('Tk ' + dash.profit[0].gross.toLocaleString('en-IN'));
 
   // nav: Profit sits right after Expenses under Money & Reports
-  const navText = await page.locator('nav a, .nav a').allTextContents();
-  const clean = navText.map((t) => t.replace(/Alt\s*\d/, '').trim());
+  const clean = await allMenuLinks(page);
   expect(clean.indexOf('Profit')).toBe(clean.indexOf('Expenses') + 1);
+  await openMenuGroup(page, 'Money & Reports');
   await page.locator('nav a, .nav a').filter({ hasText: /^Profit/ }).first().click();
   await expect(page.locator('.page-head h1')).toHaveText('Profit');
   const rep = await call(request, 'profit.report', {});

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openMenuGroup, allMenuLinks } from '../menu.mjs';
 
 // Runs last: once branches are on they stay on. Add branches, switch the working branch, move stock, see the report.
 const endpoint = 'http://localhost:8787';
@@ -39,6 +40,7 @@ test('add branches, work in one, send stock to the other and see every branch in
   // an admin (any branch) gets the dropdown inside the badge
   await expect(page.locator('.branch-badge')).toContainText('Main branch');
   await expect(page.getByRole('combobox', { name: 'Working branch' })).toHaveValue(/.+/);
+  await openMenuGroup(page, 'Stock');
   await expect(page.locator('.nav-card', { hasText: 'Stock' }).getByRole('link', { name: /Branch Transfer/ })).toBeVisible();
 
   // send 2 fans from the main branch to the second branch

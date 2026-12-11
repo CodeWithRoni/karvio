@@ -3708,6 +3708,8 @@ function settingsGet_(p, user) {
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
   // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
   Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
+  // Each user's own ★ menu favorites reach only that user, as nav_favorites.
+  Object.keys(m).forEach(function (k) { if (k.indexOf('nav_fav_') === 0) { if (user && k === 'nav_fav_' + user.id) m.nav_favorites = m[k]; delete m[k]; } });
   return m;
 }
 /** Dashboard → Customize: the cards this user hides for themselves (on top of what the admin hides for everyone). */
@@ -3716,6 +3718,13 @@ function dashboardMine_(p, user) {
   var seen = {}; list = list.map(function (k) { return String(k || ''); }).filter(function (k) { if (!/^[a-z_]{1,40}$/.test(k) || seen[k]) return false; seen[k] = true; return true; }).slice(0, 80);
   setSetting_('dash_mine_' + user.id, JSON.stringify(list));
   return { hidden: list };
+}
+/** Menu ★ Favorites: the pages this user pinned to the top of their menu (their own, on every device). */
+function navFavorites_(p, user) {
+  var list = Array.isArray(p.pages) ? p.pages : null; if (!list) fail_('Choose the pages to pin');
+  var seen = {}; list = list.map(function (k) { return String(k || ''); }).filter(function (k) { if (!/^\/[a-z0-9\-\/]{1,60}$/.test(k) || seen[k]) return false; seen[k] = true; return true; }).slice(0, 12);
+  setSetting_('nav_fav_' + user.id, JSON.stringify(list));
+  return { pages: list };
 }
 /** Expense categories live in the Expenses module (staff with the expenses permission manage them). */
 function expenseCategoryUsage_() {
@@ -8508,6 +8517,18 @@ function dashboard_(p, user) {
     out.leaderboard[per] = Object.keys(g).map(function (k) { var r = g[k]; return { name: r.name, invoices: r.invoices, total: round_(r.total), profit: showCost ? round_(r.profit) : undefined }; })
       .sort(function (a, b) { return b.total - a.total; });
   });
+  // New shop: the five first steps, for the admin, until all of them are done.
+  if (user.role === 'admin') {
+    var anyActive = function (t) { return all_(t).some(function (r) { return r.status === undefined || r.status === '' || r.status === 'active'; }); };
+    var setup = {
+      shop: !!(String(getSetting_('shop_phone', '')).trim() && String(getSetting_('shop_address', '')).trim()),
+      logo: !!String(getSetting_('shop_logo', '')).trim(),
+      product: all_('Products').some(function (r) { return r.active !== false; }),
+      purchase: anyActive('Purchases'),
+      sale: anyActive('Sales')
+    };
+    if (!(setup.shop && setup.logo && setup.product && setup.purchase && setup.sale)) out.setup = setup;
+  }
   return out;
 }
 
@@ -9741,6 +9762,7 @@ var ROUTES = {
   daybook:            r_('accounts', daybook_),
   'dashboard.below_cost': r_(null, belowCostCard_),
   'dashboard.mine':   r_(null, dashboardMine_, true),
+  'nav.favorites':    r_(null, navFavorites_, true),
   'notes.list':       r_(null, notesList_),
   'note.save':        r_(null, noteSave_, true),
   'note.delete':      r_(null, noteDelete_, true),

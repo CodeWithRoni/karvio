@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useStore, shopDay } from '../lib/store';
 import { api } from '../lib/api';
 import { money, qty as fqty, fdate } from '../lib/format';
-import { Tabs, Btn, Empty } from './ui';
+import { Tabs, Btn, Empty, Info } from './ui';
 import DateInput from './DateInput';
 import { ApprovalDialog } from '../pages/Approvals';
 
@@ -173,7 +173,7 @@ function ProductSummary({ data = [], cost }) {
   return <div className="inv-part product-summary" role="region" aria-label="Product Summary">
     <h3>Stock age & supplier warranty</h3>
     <div className="inv-tiles six">{cards.map(([key,label,note]) => <Link className={`stat stat-link ${key==='expired'?'down':key==='expiring'?'warn':''}`} key={key} to={`/reports?type=stock_summary&filter=${key}`}><span>{label}</span><b>{quantity(key)}</b><small>{note}</small>{cost?.[key] !== undefined && <small className="stock-purchase-cost">Purchase cost · {money(cost[key])}</small>}</Link>)}</div>
-    <p className="muted summary-note">Current stock quantities, kept separate by unit. Nonserial stock age and supplier warranty use a FIFO estimate; serial lots use their purchase records. Missing history stays unknown.</p>
+    <p className="muted summary-note">Stock in hand today, by unit.<Info>Age and supplier warranty of items without serial numbers are estimated oldest-first (FIFO); serial items use their own purchase. Missing history stays unknown.</Info></p>
   </div>;
 }
 

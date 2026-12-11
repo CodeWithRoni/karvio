@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { money, fdate, today } from '../lib/format';
-import { useApi, useAction, useConfirm, PageHead, Tabs, Btn, Modal, Field, ErrorBox, Loading, Badge, Empty, Select } from '../components/ui';
+import { useApi, useAction, useConfirm, PageHead, Tabs, Btn, Modal, Field, ErrorBox, Loading, Badge, Empty, Select, Info } from '../components/ui';
 import DateInput from '../components/DateInput';
 import Payslip from '../components/Payslip';
 import { KIND_LABEL } from '../lib/payslip';
@@ -206,7 +206,7 @@ function Sheet({ d, setData, onSlip }) {
           </table>
         </div>
       )}
-      <p className="muted hr-help">Net salary = salary − absent cut − advance − other cut + bonus. Paying books a Salary expense for that person, so Expenses and profit include it. Salary and advances stay within the person's Monthly expenses line for the month; bonus and commission are outside it.</p>
+      <p className="muted hr-help">Net salary = salary − absent cut − advance − other cut + bonus.<Info wide>Paying books a Salary expense for that person, so Expenses and profit include it. Salary and advances stay within the person's Monthly expenses line for the month; bonus and commission are outside it.</Info></p>
       {pay && <PayForm d={d} pay={pay} onClose={() => setPay(null)} onDone={(r) => { setPay(null); if (r.pending_approval) return; setData(r); if (r.slip) onSlip(r.slip); }} />}
       {all && <PayAll d={d} onClose={() => setAll(false)} onDone={(r) => { setAll(false); if (!r.pending_approval) setData(r); }} />}
       {adj && <AdjustForm d={d} row={adj} onClose={() => setAdj(null)} onDone={(r) => { setData(r); setAdj(null); }} />}

@@ -6,7 +6,7 @@ import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { money } from '../lib/format';
 import DataTable from './DataTable';
-import { useApi, Field, ErrorBox, Empty, Btn, Modal, useAction } from './ui';
+import { useApi, Field, ErrorBox, Empty, Btn, Modal, useAction, Info } from './ui';
 
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const shift = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -44,7 +44,7 @@ export function CommissionReport({ picker }) {
           ? <span className={`cm-bar ${row.achieved >= 100 ? 'done' : ''}`} title={`${row.achieved}% of ${money(row.target)}`}><span className="cm-track"><i style={{ width: `${Math.min(row.achieved, 100)}%` }} /></span><b>{row.achieved}%</b></span>
           : <span className="muted">no target</span> } : col.key === 'staff' ? { ...col, render: (row) => <b>{row.staff}</b> } : col)}
         empty={<Empty title="No sales in this month">Choose another month.</Empty>} />
-      <p className="muted">Commission is worked out on each line after the invoice discount. A return takes the commission back from the seller of the invoice, in the month of the return. Delivery charges earn no commission.</p>
+      <p className="muted">Commission on each line, after the invoice discount.<Info>A return takes the commission back from the seller of the invoice, in the month of the return. Delivery charges earn no commission.</Info></p>
       {edit && <CommissionSettings onClose={() => setEdit(false)} onSaved={() => { setEdit(false); rep.reload(); }} />}
     </>
   );
