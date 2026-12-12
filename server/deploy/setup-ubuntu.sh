@@ -76,7 +76,12 @@ printf '[Service]\nEnvironmentFile=-/etc/default/caddy\n' > /etc/systemd/system/
 sed "s/karvioerp\.com/$KARVIO_BASE_DOMAIN/g" "$HERE/Caddyfile" > /etc/caddy/Caddyfile
 install -m 644 "$HERE/karvio.service" /etc/systemd/system/karvio.service
 install -m 755 "$HERE/backup.sh" /usr/local/bin/karvio-backup
-echo '30 20 * * * karvio /usr/local/bin/karvio-backup >> /srv/karvio/logs/backup.log 2>&1' > /etc/cron.d/karvio-backup  # 02:30 Dhaka
+install -m 755 "$HERE/nightly.sh" /usr/local/bin/karvio-nightly
+install -m 755 "$HERE/drive-backup-setup.sh" /usr/local/bin/karvio-drive-backup-setup
+install -m 755 "$HERE/restore-server.sh" /usr/local/bin/karvio-restore-server
+# Every night at 00:00 Dhaka (18:00 UTC): database copies here, and the Google Drive backup once set up.
+rm -f /etc/cron.d/karvio-backup
+echo '0 18 * * * root /usr/local/bin/karvio-nightly >> /srv/karvio/logs/nightly.log 2>&1' > /etc/cron.d/karvio-nightly
 systemctl daemon-reload
 systemctl enable karvio caddy
 systemctl restart caddy

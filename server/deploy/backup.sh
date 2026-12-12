@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nightly safety copy of every shop database on the VPS (cron runs it as karvio at 02:30 Dhaka).
+# Safety copy of every shop database on the VPS (karvio-nightly runs it as karvio at 00:00 Dhaka).
 # These are full PostgreSQL dumps, kept 7 days in /srv/karvio/backups. Shops' own encrypted
 # Google Drive backups run separately from the app; this is the server owner's extra copy.
 # Optional: KARVIO_OFFSITE (an rclone remote such as "gdrive:karvio-server") copies them off the VPS.

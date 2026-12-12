@@ -57,6 +57,12 @@ chmod 755 /usr/local/bin/karvio
 install -m 755 "$SRC/server/deploy/update.sh" /usr/local/bin/karvio-update
 install -m 755 "$SRC/server/deploy/backup.sh" /usr/local/bin/karvio-backup
 install -m 755 "$SRC/server/deploy/rollback.sh" /usr/local/bin/karvio-rollback
+install -m 755 "$SRC/server/deploy/nightly.sh" /usr/local/bin/karvio-nightly
+install -m 755 "$SRC/server/deploy/drive-backup-setup.sh" /usr/local/bin/karvio-drive-backup-setup
+install -m 755 "$SRC/server/deploy/restore-server.sh" /usr/local/bin/karvio-restore-server
+# Nightly backup at 00:00 Dhaka (replaces the old 02:30 database-only job).
+rm -f /etc/cron.d/karvio-backup
+echo '0 18 * * * root /usr/local/bin/karvio-nightly >> /srv/karvio/logs/nightly.log 2>&1' > /etc/cron.d/karvio-nightly
 # Caddy settings from this release, for this domain (kept as they are if the new file has a mistake).
 DOMAIN="$(. /etc/karvio/karvio.env; echo "$KARVIO_BASE_DOMAIN")"
 sed "s/karvioerp\.com/$DOMAIN/g" "$SRC/server/deploy/Caddyfile" > /etc/caddy/Caddyfile.new

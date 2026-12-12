@@ -17,7 +17,7 @@ What replaces Supabase pieces:
 | Edge Function | `server/main.mjs` (Node 22) |
 | pg_cron | the server runs each shop's `cron.job` rows once a minute (UTC) |
 | pg_net | jobs queue calls in `net.calls`; the server hands them to that shop's API |
-| Daily backups | the app's encrypted Google Drive backup per shop, plus `backup.sh` nightly dumps on the server |
+| Daily backups | the app's encrypted Google Drive backup per shop, plus the whole server every night at 00:00 Dhaka (local copies, and your own Google Drive once set up) |
 
 ## First setup (once, on a fresh Ubuntu 24.04 VPS)
 
@@ -91,6 +91,32 @@ inside, so new features reach them with a new app release; the website updates a
 
 `karvio-update` (or `karvio-update <commit>`) on the VPS does the same as the button. The last five releases are
 kept in `/srv/karvio/releases`.
+
+## Whole-server backup to Google Drive, and moving to another VPS
+
+Every night at 00:00 (Dhaka) `karvio-nightly` copies every database on the VPS: `karvio.bd` and `admin.karvio.bd`
+(the control database) and every shop, including shops made later. The copies stay 7 days in `/srv/karvio/backups`.
+
+To send it to **your** Google Drive as well (once, as root):
+
+    ssh -L 53682:127.0.0.1:53682 root@<vps-ip>     # this lets the Google sign-in page open on your computer
+    karvio-drive-backup-setup
+
+It connects your Google Drive (Karvio can only see the files it makes), asks for a backup password and makes the
+first backup. Then every night one file, `karvio-server-<date>.tar.gpg`, goes to the Drive folder
+"Karvio server backup" and the last 30 days are kept. The file holds all databases and the server settings
+(`/etc/karvio/karvio.env`, the Caddy e-mail, the Android signing key if it is on the VPS), locked with your
+password (AES-256). **Keep the password safe, away from the VPS: without it the backups cannot be opened.**
+Log: `/srv/karvio/logs/nightly.log`. Run a backup now: `karvio-nightly`.
+
+**Move everything to a new VPS** (old one broken, or just a better server):
+
+1. On the new VPS: `curl -fsSL https://raw.githubusercontent.com/CodeWithRoni/karvio/main/server/deploy/install.sh | bash -s -- karvio.bd you@example.com`
+2. Log in again with `ssh -L 53682:127.0.0.1:53682 root@<new-vps-ip>` and run `karvio-restore-server`
+   (the newest backup; `karvio-restore-server <file name>` for an older one). Sign in to the same Google account,
+   type the backup password, then `RESTORE`. It puts back every database and setting, updates the code and starts
+   Karvio, and can keep the nightly Drive backup going from the new VPS.
+3. Point the DNS of `karvio.bd` and `*.karvio.bd` to the new VPS. Switch the old VPS off.
 
 ## App releases
 
