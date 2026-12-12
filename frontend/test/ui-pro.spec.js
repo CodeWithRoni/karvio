@@ -18,32 +18,30 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(({ endpoint, token }) => { localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint })); localStorage.setItem('erp_token', token); }, { endpoint, token });
 });
 
-test('menu: only the open page\'s group is unfolded, favorites pin pages, and shortcuts show on hover', async ({ page }) => {
+test('menu groups fold away, stay folded after a reload, favorites pin pages, and shortcuts show on hover', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/#/');
   const stock = page.locator('.nav-card', { hasText: 'Stock' });
-  // On the Dashboard only Home is open; Stock shows how many pages it holds.
+  await expect(stock.getByRole('link', { name: /^Product(?! Setup)/ })).toBeVisible();
+  await stock.getByRole('button', { name: 'Stock menu group' }).click();
   await expect(stock.getByRole('link')).toHaveCount(0);
   await expect(stock.locator('.nav-count')).toHaveText('5');
-  await stock.getByRole('button', { name: 'Stock menu group' }).click();
-  await expect(stock.getByRole('link', { name: /^Product(?! Setup)/ })).toBeVisible();
-  // Opening another group closes the one opened before.
-  await page.getByRole('button', { name: 'Sales menu group', exact: true }).click();
-  await expect(stock.getByRole('link')).toHaveCount(0);
-  // The group of the open page is unfolded and stays so.
+  await page.reload();
+  await expect(page.locator('.nav-card', { hasText: 'Stock' }).getByRole('link')).toHaveCount(0);
+  // Other groups stay open while one is folded.
+  await expect(page.locator('.nav-card', { hasText: 'Purchase' }).getByRole('link', { name: /Make Purchase/ })).toBeVisible();
+  // The group of the open page never stays folded.
   await page.goto('/#/products');
-  await expect(stock.getByRole('link', { name: /^Product(?! Setup)/ })).toBeVisible();
-  await expect(page.locator('.nav-card', { hasText: 'Admin' }).getByRole('link')).toHaveCount(0);
+  await expect(page.locator('.nav-card', { hasText: 'Stock' }).getByRole('link', { name: /^Product(?! Setup)/ })).toBeVisible();
+  await page.locator('.nav-card', { hasText: 'Stock' }).getByRole('button', { name: 'Stock menu group' }).click(); // unfold for later tests
   // ★ Favorites: pinned for this user on the server, shown on top after a reload.
   await page.locator('.nav-row', { has: page.getByRole('link', { name: /Price Manager/ }) }).getByRole('button', { name: 'Pin to favorites' }).click();
-  const favs = page.locator('.nav-favs');
-  await expect(favs.getByRole('link', { name: /Price Manager/ })).toBeVisible();
+  await expect(page.locator('.nav-favs').getByRole('link', { name: /Price Manager/ })).toBeVisible();
   await page.reload();
   await expect(page.locator('.nav-favs').getByRole('link', { name: /Price Manager/ })).toBeVisible();
   await page.locator('.nav-favs').getByRole('button', { name: 'Unpin from favorites' }).click();
   await expect(page.locator('.nav-favs')).toHaveCount(0);
   await page.goto('/#/');
-  await page.getByRole('button', { name: 'Sales menu group', exact: true }).click();
   const pos = page.getByRole('link', { name: /Point Of Sale/ });
   await expect(pos.locator('kbd')).toHaveCSS('opacity', '0');
   await pos.hover();

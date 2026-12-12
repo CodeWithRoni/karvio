@@ -29,6 +29,8 @@ const nameSize = (n) => (n.length > 22 ? 12 : n.length > 17 ? 13 : 15);
 const NAV_KEY = 'karvio_nav_hidden';
 // Remembered per browser; with no choice saved yet, tablets (narrower than 1024px) start with the slim icon menu.
 const readHidden = () => { try { const v = localStorage.getItem(NAV_KEY); if (v === '1' || v === '0') return v === '1'; } catch { /* private mode */ } return typeof window !== 'undefined' && window.innerWidth > 640 && window.innerWidth < 1024; };
+const CLOSED_KEY = 'karvio_nav_closed';
+const readClosed = () => { try { const v = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 // ★ Favorites: this user's pinned pages, saved on the server (settings.nav_favorites, their own only).
 const readFavs = (settings) => { try { const v = JSON.parse(settings?.nav_favorites || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 const StarIcon = ({ on }) => (
@@ -107,10 +109,9 @@ export default function Layout() {
   const branchKey = useStore((s) => s.branchEpoch || 0); // switching the working branch remounts the page, so it loads that branch's data at once
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(readHidden); // desktop: menu tucked away
-  // Only the group of the open page is unfolded; tapping another group opens it (and closes the last one opened).
-  const [openGroup, setOpenGroup] = useState(null);
+  const [closed, setClosed] = useState(readClosed); // menu groups folded away by this user on this browser
   const [showKeys, setShowKeys] = useState(false); // Alt held: every shortcut shows
-  const toggleGroup = (title) => setOpenGroup((g) => (g === title ? null : title));
+  const toggleGroup = (title) => setClosed((c) => { const next = c.includes(title) ? c.filter((x) => x !== title) : [...c, title]; try { localStorage.setItem(CLOSED_KEY, JSON.stringify(next)); } catch { /* private mode */ } return next; });
   const favs = readFavs(settings);
   const toggleFav = async (to) => {
     const before = useStore.getState().settings;
@@ -125,7 +126,7 @@ export default function Layout() {
   const toggleHidden = () => setHidden((h) => { try { localStorage.setItem(NAV_KEY, h ? '0' : '1'); } catch { /* private mode */ } return !h; });
   const loc = useLocation();
   const nav = useNavigate();
-  useEffect(() => { setOpen(false); setOpenGroup(null); }, [loc.pathname]);
+  useEffect(() => setOpen(false), [loc.pathname]);
   // Browser tab title: the open page's menu name, in capitals (e.g. "BARCODE LABELS").
   useEffect(() => {
     const p = loc.pathname;
@@ -204,7 +205,7 @@ export default function Layout() {
           {groups.map((g) => {
             // The group holding the open page never folds away.
             const here = g.links.some((n) => (n.end ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(n.to + '/')));
-            const shut = g.title !== 'Home' && !here && openGroup !== g.title && !hidden; // Home (Dashboard, Search) always shows; the slim icon menu shows every page
+            const shut = closed.includes(g.title) && !here && !hidden; // the slim icon menu always shows every page
             return (
               <section className={`nav-card ${tone[g.title] || ''} ${shut ? 'closed' : ''}`} key={g.title}>
                 <button type="button" className="nav-group" aria-expanded={!shut} aria-label={`${g.title} menu group`} onClick={() => toggleGroup(g.title)} title={shut ? `Show ${g.title}` : `Fold ${g.title}`}>
