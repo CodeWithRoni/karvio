@@ -85,7 +85,7 @@ test('a part typed by hand goes on the quote but not to the POS', async ({ page 
   // Send to POS: only the stocked mouse goes; the typed processor is reported.
   await page.getByRole('button', { name: 'Send to POS' }).click();
   await expect(page.locator('.toast').last()).toContainText('1 typed part was not sent to the POS');
-  await expect(page).toHaveURL(/#\/pos/);
+  await expect(page).toHaveURL(/\/pos(\?|$)/);
   await expect(page.getByText('PCB Test Mouse').first()).toBeVisible();
   await expect(page.getByText('Ryzen 7 7700')).toHaveCount(0);
 });
@@ -103,10 +103,10 @@ test('quotation warranty is kept and replacing an existing POS cart requires con
   const dialog = page.getByRole('dialog', {name:'Replace the POS cart?'});
   await dialog.getByRole('button', {name:'Cancel',exact:true}).click();
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key)).toEqual(old);
-  await expect(page).toHaveURL(/#\/quotation/);
+  await expect(page).toHaveURL(/\/quotation(\?|$)/);
   await page.getByRole('button', {name:'Send to POS'}).click();
   await dialog.getByRole('button', {name:'Replace cart',exact:true}).click();
-  await expect(page).toHaveURL(/#\/pos/);
+  await expect(page).toHaveURL(/\/pos(\?|$)/);
   await expect(page.getByLabel('Warranty period')).toHaveValue('300');
 });
 

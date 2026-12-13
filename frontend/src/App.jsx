@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { PATH_ROUTES, currentRoute } from './lib/routing';
 import { useStore } from './lib/store';
 import { endpoint } from './lib/api';
 import { loadAccent, applyAccent } from './lib/accent';
@@ -65,10 +66,11 @@ const PurchaseOrders = page(() => import('./pages/PurchaseOrders'));
 const PublicInvoice = lazy(() => import('./pages/PublicInvoice'));
 const PublicQuote = lazy(() => import('./pages/PublicQuote'));
 
-/** #/i/<key>: a customer's invoice link (from the sale SMS) — shown without signing in. */
-const linkToken = () => (/^#\/i\/([A-Za-z0-9]{1,64})\/?$/.exec(window.location.hash) || [])[1] || '';
-/** #/q/<key>: a quotation link (from the PC builder SMS) — shown without signing in, valid 3 days. */
-const quoteToken = () => (/^#\/q\/([A-Za-z0-9]{1,64})\/?$/.exec(window.location.hash) || [])[1] || '';
+const Router = PATH_ROUTES ? BrowserRouter : HashRouter;
+/** /i/<key> (or #/i/<key>): a customer's invoice link (from the sale SMS) — shown without signing in. */
+const linkToken = () => (/^\/i\/([A-Za-z0-9]{1,64})\/?$/.exec(currentRoute()) || [])[1] || '';
+/** /q/<key> (or #/q/<key>): a quotation link (from the PC builder SMS) — shown without signing in, valid 3 days. */
+const quoteToken = () => (/^\/q\/([A-Za-z0-9]{1,64})\/?$/.exec(currentRoute()) || [])[1] || '';
 
 // The hash listener switches to public views after this render. Do not erase
 // a valid public URL through the private router's fallback in the meantime.
@@ -116,7 +118,7 @@ export default function App() {
     document.addEventListener('wheel', guard, {capture:true, passive:true});
     return () => document.removeEventListener('wheel', guard, true);
   }, []);
-  useEffect(() => { const h = () => { setPub(linkToken()); setPubQuote(quoteToken()); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
+  useEffect(() => { const h = () => { setPub(linkToken()); setPubQuote(quoteToken()); }; window.addEventListener('hashchange', h); window.addEventListener('popstate', h); return () => { window.removeEventListener('hashchange', h); window.removeEventListener('popstate', h); }; }, []);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   // ERP Color: each user's own colour on this device, switched at sign-in.
@@ -140,7 +142,7 @@ export default function App() {
     );
   } else {
     body = (
-      <HashRouter future={{ v7_startTransition: true }}>
+      <Router future={{ v7_startTransition: true }}>
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route element={<Layout />}>
@@ -205,7 +207,7 @@ export default function App() {
             </Route>
           </Routes>
         </Suspense>
-      </HashRouter>
+      </Router>
     );
   }
   return <><div className="online-app" inert={!connected ? '' : undefined} aria-hidden={!connected ? true : undefined}>{body}<Toasts /><NativeShell /><SelectPopup /></div>{!connected && <div role="alertdialog" aria-modal="true" aria-labelledby="connection-title" style={{position:'fixed',inset:0,zIndex:100000,display:'grid',placeItems:'center',background:'#0d1b2a',padding:24}}><div className="auth-card"><h2 id="connection-title">Internet connection required</h2><p>Karvio works online only. Reconnect to continue. Your current form stays open.</p></div></div>}</>;

@@ -388,7 +388,7 @@ test('side menu cards and links appear in order', async ({ page }) => {
   expect(await links('Money & Reports')).toEqual(['Cash, Bank & MFS', 'Shift & Day Close', 'Day Book', 'Expenses', 'Profit', 'Reports Hub']);
   expect(await links('Admin')).toEqual(['Users & Roles', 'Activity Log', 'Staff & Salary', 'ERP Color', 'Settings']);
   await page.keyboard.press('Alt+8');
-  await expect(page).toHaveURL(/#\/advanced-search/);
+  await expect(page).toHaveURL(/\/advanced-search(\?|$)/);
 });
 
 test('SMS preset box keeps showing the chosen provider, also after saving and reloading', async ({ page, request }) => {
@@ -598,7 +598,7 @@ test('phone app: clear of status and gesture bars, POS cart fits, back button cl
 
   // back on a page goes back (here: to the dashboard), not out of the app
   expect(await page.evaluate(() => window.__karvioBack(true))).toBe('back');
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveURL(/:5178\/$/);
   // back on the dashboard asks first; back again = stay
   expect(await page.evaluate(() => window.__karvioBack(false))).toBe('ask');
   await expect(page.getByRole('alertdialog', { name: 'Exit Karvio?' })).toBeVisible();

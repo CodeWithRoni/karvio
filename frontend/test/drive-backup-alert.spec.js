@@ -17,8 +17,9 @@ test('dashboard warns the Administrator when the Google Drive backup has stopped
   await expect(alert).toContainText('Google Drive backup stopped');
   await expect(alert).toContainText('Google access expired');
   await expect(alert).toContainText('Last backup: 9 Dec 2026, 00:05');
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // the Database page then reads the real (not connected) state
   await alert.getByRole('link', { name: 'Connect Google Drive' }).click();
-  await expect(page).toHaveURL(/#\/settings\?tab=database$/);
+  await expect(page).toHaveURL(/\/settings\?tab=database$/);
   await expect(page.locator('.set-nav').getByRole('tab', { name: 'Database', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
 

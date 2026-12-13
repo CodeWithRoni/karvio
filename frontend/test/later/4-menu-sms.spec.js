@@ -24,7 +24,7 @@ test('menu: each list is its own page', async ({ page }) => {
   const nav = page.locator('nav');
   const HREF = { Sales: 'sales', 'Sales Return': 'sales-returns', 'Sales Exchange': 'sales-exchanges', Purchase: 'purchases', 'Purchase Return': 'purchase-returns', 'Make Purchase': 'purchase-new', Product: 'products', 'Product Setup': 'product-setup' };
   const GROUP = { Sales: 'Sales', 'Sales Return': 'Sales', 'Sales Exchange': 'Sales', Purchase: 'Purchase', 'Purchase Return': 'Purchase', 'Make Purchase': 'Purchase', Product: 'Stock', 'Product Setup': 'Stock' };
-  const go = async (name, title) => { await openMenuGroup(page, GROUP[name]); const a = nav.locator(`a[href="#/${HREF[name]}"]`); await expect(a).toContainText(name); await a.click(); await expect(page.locator('.page-head h1')).toHaveText(title); };
+  const go = async (name, title) => { await openMenuGroup(page, GROUP[name]); const a = nav.locator(`a[href="/${HREF[name]}"]`); await expect(a).toContainText(name); await a.click(); await expect(page.locator('.page-head h1')).toHaveText(title); };
   await go('Sales', 'Sales');
   await expect(page.locator('.page-head [role="tablist"]')).toHaveCount(0);
   await go('Sales Return', 'Sales return');

@@ -12,7 +12,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/verify-build.mjs",
-    "build:vps": "VITE_API_URL=/api vite build && node scripts/verify-build.mjs",
+    "build:vps": "VITE_API_URL=/api VITE_ROUTER=path vite build && node scripts/verify-build.mjs",
     "build:shops": "vite build --mode shops && node scripts/verify-build.mjs",
     "desktop:build:win:shops": "npm run build:shops && electron-builder --win nsis --x64 --publish never",
     "desktop:build:mac:shops": "npm run build:shops && electron-builder --mac dmg --publish never",

@@ -3989,6 +3989,8 @@ function linkDays_(key, def) {
 function invoiceLinkDays_() { return linkDays_('invoice_link_days', LINK_DAYS); }
 function quoteLinkDays_() { return linkDays_('quote_link_days', QUOTE_LINK_DAYS); }
 var DEFAULT_LINK_BASE = 'https://codewithroni.github.io/karvio/';
+/** Customer links: '#/i/…' for the hash-address app (GitHub Pages, desktop); the VPS overrides it to '' (plain /i/…). */
+function linkPath_() { return '#/'; }
 function linkHash_(token) { return hash_('karvio-invoice-link', token); }
 function linkBase_() {
   var b = String(getSetting_('invoice_link_base', '') || DEFAULT_LINK_BASE).trim();
@@ -4004,7 +4006,7 @@ function newLinkToken_() {
   }
   return out;
 }
-function maskLink_(url) { return String(url).replace(/(#\/i\/)([A-Za-z0-9]{4})[A-Za-z0-9]+/, '$1$2…'); }
+function maskLink_(url) { return String(url).replace(/((?:#\/|\/)i\/)([A-Za-z0-9]{4})[A-Za-z0-9]+$/, '$1$2…'); }
 function linkExpiry_(fromIso) {
   var days = invoiceLinkDays_();
   if (!days) return LIFETIME_ISO;
@@ -4015,7 +4017,7 @@ function invoiceLinkCreate_(saleId) {
   cleanupLinks_();
   var token = newLinkToken_(), created = now_();
   var row = insert_('InvoiceLinks', { token_hash: linkHash_(token), sale_id: saleId, created_at: created, expires_at: linkExpiry_(created) });
-  return { id: row.id, url: linkBase_() + '#/i/' + token, expires_at: row.expires_at };
+  return { id: row.id, url: linkBase_() + linkPath_() + 'i/' + token, expires_at: row.expires_at };
 }
 function removeLink_(id) { try { remove_('InvoiceLinks', id); } catch (e) {} }
 /** Delete every expired link row (bottom-up, so row numbers stay valid). */
@@ -4207,13 +4209,13 @@ function quoteSend_(p, user) {
   ensureRows_(sh, row);
   sh.getRange(row, 1, 1, 3).setValues([[quoteLinkHash_(token), expires, json]]);
   flush_();
-  var url = linkBase_() + '#/q/' + token;
+  var url = linkBase_() + linkPath_() + 'q/' + token;
   var tpl = getSetting_('sms_quote_template', DEFAULT_QUOTE_SMS);
   // A lifetime link has no "valid N days" to tell the customer.
   if (!qDays) tpl = String(tpl).replace(/\s*\(?\s*valid\s*(for\s*)?\{days\}\s*days?\s*\)?/i, '');
   var msg = fillTpl_(tpl, { name: quote.customer || 'customer', shop: getSetting_('shop_name'), title: quote.title, total: smsAmt_(quote.total), days: qDays || 'unlimited', link: url }, 'raw');
   if (String(tpl).indexOf('{link}') < 0) msg += ' View: ' + url;
-  var masked = msg.split(url).join(url.replace(/(#\/q\/[A-Za-z0-9]{4})[A-Za-z0-9]+/, '$1…'));
+  var masked = msg.split(url).join(url.replace(/(\/q\/[A-Za-z0-9]{4})[A-Za-z0-9]+$/, '$1…'));
   var sms = sendSms_(quote.phone, msg, masked);
   if (sms && (sms.status === 'failed' || sms.status === 'skipped')) fail_('SMS could not be sent: ' + (sms.response || sms.status) + '. The quotation link was not kept');
   audit_(user, 'quote_send', { no: quote.no, phone: quote.phone, total: quote.total, parts: clean.length });

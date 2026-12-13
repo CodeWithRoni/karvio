@@ -10,7 +10,8 @@ test('old page addresses open the renamed pages', async ({ page }) => {
   const pages = [['stock?filter=low', 'products?filter=low'], ['pc-builder', 'quotation'], ['history', 'advanced-search'], ['prices', 'price-manager'], ['accounts', 'cash-bank']];
   for (const [from, to] of pages) {
     await page.goto('/#/' + from);
-    await expect(page).toHaveURL(new RegExp('#/' + to.replace('?', '\\?') + '$'));
+    await expect(page).toHaveURL(new RegExp(':5178/' + to.replace('?', '\\?') + '$'));
     await expect(page.locator('.page-head h1')).toBeVisible();
+    expect(page.url()).not.toContain('#'); // an old "#/page" address becomes a plain one
   }
 });

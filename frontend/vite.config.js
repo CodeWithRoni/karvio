@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs';
 // on <karvioShopDomain> (package.json). Works the same on Windows, macOS and Linux (no shell variables).
 const shopDomain = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).karvioShopDomain || '';
 
-// base './' so the same build works on any static host AND inside Tauri / Electron (file://)
+// base './' so the same build works on any static host AND inside Tauri / Electron (file://).
+// VITE_ROUTER=path (the VPS build) uses plain page addresses (/pos, /settings): files then load from '/'.
+const pathRoutes = process.env.VITE_ROUTER === 'path';
 export default defineConfig(({ mode }) => ({
   plugins: [react(), {
     name: 'disable-editor-launch',
@@ -21,9 +23,13 @@ export default defineConfig(({ mode }) => ({
         next();
       });
     }
+  }, {
+    name: 'root-page-files',
+    // index.html's "./favicon.ico" etc. would resolve under /repairs/… on a plain page address.
+    transformIndexHtml: (html) => (pathRoutes ? html.replace(/(href|src)="\.\//g, '$1="/') : html)
   }],
   server: { host: '127.0.0.1', cors: false, fs: { strict: true } },
-  base: './',
+  base: pathRoutes ? '/' : './',
   build: { chunkSizeWarningLimit: 1500 },
   define: mode === 'shops' ? { 'import.meta.env.VITE_SHOP_DOMAIN': JSON.stringify(shopDomain) } : {}
 }));

@@ -60,7 +60,7 @@ test('buy back a phone sold by the shop, then an exchange opens the POS with the
   await page.getByText('Exchange for another item').click();
   await page.getByText('Print the Buy back slip').click();
   await page.getByRole('button', { name: 'Save and open the POS' }).click();
-  await expect(page).toHaveURL(/#\/pos/);
+  await expect(page).toHaveURL(/\/pos(\?|$)/);
   await expect(page.getByText(/Exchange — Buy back BB-\d+/)).toBeVisible();
   await expect(page.getByLabel(/Use customer advance/)).toBeChecked();
 });

@@ -143,6 +143,8 @@ ROUTES['courier.call'].fn = function () { fail_('Courier requests go through the
 // the "web address" setting says. Elsewhere (Supabase) the setting or the default page is used as before.
 var settingLinkBase_ = linkBase_;
 linkBase_ = function () { var own = security.linkBase && security.linkBase(); return own ? String(own).replace(/[#?].*$/, '').replace(/\/*$/, '/') : settingLinkBase_(); };
+// The shop's own address serves the app with plain page addresses (no #): https://shop.karvio.bd/i/<key>.
+linkPath_ = function () { return security.linkBase && security.linkBase() ? '' : '#/'; };
 // Forgotten Administrator password: the gateway checks the one-time reset key the server owner gave out (handler.mjs,
 // owner.reset), then runs this step. A new salt signs every device out (authUser_ compares the credential).
 ROUTES['owner.reset_password'] = { public: true, write: true, fn: function (p) { if (!security.internalCall || !security.internalCall()) fail_('Not allowed'); return ownerResetPassword_(p); } };

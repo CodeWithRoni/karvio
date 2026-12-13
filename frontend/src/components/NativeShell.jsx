@@ -1,3 +1,4 @@
+import { currentRoute } from '../lib/routing';
 // Phone app behaviour (Android / iOS builds made with Capacitor):
 //  - Android back button: closes an open dialog or the side menu first, then goes back a page,
 //    and on the Dashboard asks before leaving the app.
@@ -11,7 +12,7 @@ import { isOffline } from '../lib/api';
 import { DoorIcon } from './Layout';
 
 const isAndroid = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
-const route = () => (window.location.hash.replace(/^#/, '') || '/').split('?')[0] || '/';
+const route = currentRoute;
 const greeting = () => {
   const h = new Date().getHours();
   return h < 5 ? 'Good night' : h < 12 ? 'Have a good morning' : h < 17 ? 'Have a good afternoon' : h < 21 ? 'Have a good evening' : 'Good night';

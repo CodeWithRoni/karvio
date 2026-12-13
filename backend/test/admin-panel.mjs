@@ -228,11 +228,11 @@ try {
   const custA = await sq('customer.save', {name: 'Rahim', phones: ['01711000999']});
   const saleA = await sq('sale.create', {customer_id: custA.id, items: [{product_id: prodA.id, qty: 1, price: 550}], payments: [{account_id: cashA, amount: 550}], send_sms: false});
   let linkA = await sq('sale.link', {id: saleA.sale.id});
-  assert.ok(linkA.url.startsWith(`https://${SHOP}.${BASE}/#/i/`), linkA.url);
+  assert.ok(linkA.url.startsWith(`https://${SHOP}.${BASE}/i/`), linkA.url);
   await sq('settings.save', {values: {invoice_link_base: 'https://codewithroni.github.io/karvio/'}});
   linkA = await sq('sale.link', {id: saleA.sale.id});
-  assert.ok(linkA.url.startsWith(`https://${SHOP}.${BASE}/#/i/`), 'an old GitHub address in Settings is not used');
-  assert.equal((await shopCall(SHOP, 'invoice.public', {token: linkA.url.split('#/i/')[1]})).data.sale.invoice_no, saleA.sale.invoice_no, 'the link opens on the shop');
+  assert.ok(linkA.url.startsWith(`https://${SHOP}.${BASE}/i/`), 'an old GitHub address in Settings is not used');
+  assert.equal((await shopCall(SHOP, 'invoice.public', {token: linkA.url.split('/i/')[1]})).data.sale.invoice_no, saleA.sale.invoice_no, 'the link opens on the shop');
 
   // A manual pause stays until you resume it, whatever is paid.
   await admin('shop.pause', {subdomain: SHOP2});

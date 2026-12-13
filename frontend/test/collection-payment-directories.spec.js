@@ -41,7 +41,7 @@ test('Customers is a directory; Collection shows the dues and takes the payment'
   await expect(profile).not.toContainText('2,500');
   await profile.getByRole('button', { name: 'Open in Collection' }).click();
 
-  await expect(page).toHaveURL(new RegExp(`#/collection/${owes.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/collection/${owes.id}$`));
   await expect(page.locator('.page-head h1')).toHaveText('Collection');
   const ledger = page.getByRole('dialog', { name: owes.name, exact: true });
   await expect(ledger).toContainText('Tk 2,500 (customer owes)');

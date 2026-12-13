@@ -11,6 +11,7 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'node ../backend/test/server.mjs', url: 'http://localhost:8787/__fetchlog', reuseExistingServer: false, timeout: 120000 },
-    { command: 'npm run dev -- --host 127.0.0.1 --port 5178 --strictPort', url: 'http://127.0.0.1:5178', reuseExistingServer: false }
+    // Plain page addresses, as on the VPS (old "#/page" links are turned into "/page" by the app).
+    { command: 'npm run dev -- --host 127.0.0.1 --port 5178 --strictPort', env: { VITE_ROUTER: process.env.KARVIO_ROUTER ?? 'path' }, url: 'http://127.0.0.1:5178', reuseExistingServer: false }
   ]
 });
