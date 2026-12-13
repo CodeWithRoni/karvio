@@ -57,6 +57,7 @@ const driveOf = value => {
   try {
     const d = JSON.parse(value);
     return {connected: !!d.refresh, enabled: d.enabled !== false, email: d.email || '', time: d.time || '',
+      needs_reconnect: !!d.needs_reconnect, connected_at: d.connected_at || '',
       last: d.last ? {at: d.last.at || '', status: d.last.status || '', error: d.last.status === 'failed' ? String(d.last.error || '').slice(0, 200) : ''} : null};
   } catch { return {connected: false}; }
 };

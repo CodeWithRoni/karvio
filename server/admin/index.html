@@ -230,7 +230,7 @@ const L = {
   st_active:'Active',st_due:'Due soon',st_grace:'Grace period',st_unpaid:'Unpaid · paused',st_paused:'Paused',
   no_shops:'No shops yet. Create the first one with “New shop”.',no_match:'No shop matches.',
   back_shops:'Shops',edit:'Edit',setup_key:'New setup key',users:'Users',branches:'Branches',sales_month:'Sales this month',last_signin:'Last sign-in',last_sale:'Last sale',db_size:'Database',db_where:'Where the space goes',db_details:'Details',db_title:'Database space · {shop}',db_total:'Total',db_system:'PostgreSQL itself (fixed)',db_system_note:'Every database has this, even when empty. It does not grow with sales.',db_yours:'Shop data (tables + indexes)',db_rows:'Rows',db_size_col:'Size',db_table:'Table',db_show_all:'Show all {n} tables',db_hint:'Size includes the search indexes. Deleted or edited rows leave reusable free space, so a table can look bigger than its rows.',close:'Close',bk_dl:'Download a backup',bk_title:'Download a backup · {shop}',bk_karvio:'Karvio backup — restore in the shop',bk_karvio_txt:'A fresh, encrypted copy of this shop right now. Restore it from the shop: Settings → Database → Restore.',bk_now:'Download now',bk_pg:'PostgreSQL copy — for the server',bk_pg_txt:'The server’s own copies (nightly, and before each update). Restore on the VPS with pg_restore.',bk_none:'No server copy of this shop yet. The nightly copy runs at 2:30 AM.',bk_nightly:'Nightly',bk_pre:'Before update',bk_making:'Making the backup… the download starts in a moment.',bk_off:'This shop cannot make a backup right now.',drive:'Google Drive backup',
-  connected_to:'On · {e}',drive_off:'Not connected',last_ok:'Last backup {d}',last_fail:'Last try failed {d}',not_set_up:'Owner has not set up yet',
+  connected_to:'On · {e}',drive_off:'Not connected',drive_col:'Drive backup',drive_bad_n:'{n} shops: Drive backup off',drive_expired:'Google access expired',drive_failed:'Last try failed',drive_stale:'No backup for 2+ days',drive_unread:'Could not read',drive_last:'last {d}',last_ok:'Last backup {d}',last_fail:'Last try failed {d}',not_set_up:'Owner has not set up yet',
   details:'Details',address:'Address',phone:'Owner phone',created:'Created',note:'Notes',save_note:'Save notes',
   pay_history:'Payments',receipt:'Receipt',no_payments:'No payments yet.',reminders:'SMS reminders',no_reminders:'No reminders sent yet.',
   from:'From',to:'To',method:'Paid by',any:'Any',all_shops:'All shops',export_xlsx:'Excel',total:'Total',count:'{n} payments',load_more:'Load more',date:'Date',amount:'Amount',period:'Period',
@@ -270,7 +270,7 @@ const L = {
   st_active:'চালু',st_due:'শিগগির শেষ',st_grace:'বাড়তি সময়',st_unpaid:'বকেয়া · বন্ধ',st_paused:'বন্ধ',
   no_shops:'এখনো কোনো দোকান নেই। “নতুন দোকান” দিয়ে প্রথমটি খুলুন।',no_match:'কোনো দোকান মেলেনি।',
   back_shops:'দোকান',edit:'সম্পাদনা',setup_key:'নতুন setup key',users:'ব্যবহারকারী',branches:'শাখা',sales_month:'এই মাসের বিক্রি',last_signin:'শেষ লগইন',last_sale:'শেষ বিক্রি',db_size:'ডেটাবেস',db_where:'জায়গা কোথায় যাচ্ছে',db_details:'বিস্তারিত',db_title:'ডেটাবেসের জায়গা · {shop}',db_total:'মোট',db_system:'PostgreSQL নিজে (স্থির)',db_system_note:'খালি ডেটাবেসেও এটা থাকে। বিক্রির সাথে বাড়ে না।',db_yours:'দোকানের ডেটা (টেবিল + index)',db_rows:'সারি',db_size_col:'সাইজ',db_table:'টেবিল',db_show_all:'সব {n}টি টেবিল দেখাও',db_hint:'সাইজে খোঁজার index-ও ধরা আছে। মুছে ফেলা বা বদলানো সারির খালি জায়গা পরে আবার কাজে লাগে, তাই টেবিল তার সারির চেয়ে বড় দেখাতে পারে।',close:'বন্ধ',bk_dl:'ব্যাকআপ ডাউনলোড',bk_title:'ব্যাকআপ ডাউনলোড · {shop}',bk_karvio:'Karvio ব্যাকআপ — দোকানে restore করা যায়',bk_karvio_txt:'এই মুহূর্তের ডেটা দিয়ে নতুন, encrypted কপি। দোকানের Settings → Database → Restore থেকে ফিরিয়ে আনা যায়।',bk_now:'এখনই ডাউনলোড',bk_pg:'PostgreSQL কপি — সার্ভারের জন্য',bk_pg_txt:'সার্ভারের নিজের কপি (প্রতি রাতে, আর প্রতিটা update-এর আগে)। VPS-এ pg_restore দিয়ে ফেরানো যায়।',bk_none:'এই দোকানের সার্ভার কপি এখনো হয়নি। রাতের কপি হয় রাত ২:৩০-এ।',bk_nightly:'রাতের কপি',bk_pre:'Update-এর আগে',bk_making:'ব্যাকআপ তৈরি হচ্ছে… একটু পরেই ডাউনলোড শুরু হবে।',bk_off:'এই দোকান এখন ব্যাকআপ বানাতে পারছে না।',drive:'Google Drive ব্যাকআপ',
-  connected_to:'চালু · {e}',drive_off:'সংযুক্ত নয়',last_ok:'শেষ ব্যাকআপ {d}',last_fail:'শেষ চেষ্টা ব্যর্থ {d}',not_set_up:'মালিক এখনো সেটআপ করেননি',
+  connected_to:'চালু · {e}',drive_off:'সংযুক্ত নয়',drive_col:'Drive ব্যাকআপ',drive_bad_n:'{n}টি দোকানে Drive ব্যাকআপ বন্ধ',drive_expired:'Google অনুমতির মেয়াদ শেষ',drive_failed:'শেষ চেষ্টা ব্যর্থ',drive_stale:'২ দিনের বেশি ব্যাকআপ নেই',drive_unread:'পড়া যায়নি',drive_last:'শেষ {d}',last_ok:'শেষ ব্যাকআপ {d}',last_fail:'শেষ চেষ্টা ব্যর্থ {d}',not_set_up:'মালিক এখনো সেটআপ করেননি',
   details:'বিস্তারিত',address:'ঠিকানা',phone:'মালিকের ফোন',created:'খোলা হয়েছে',note:'নোট',save_note:'নোট সেভ',
   pay_history:'পেমেন্ট',receipt:'রসিদ',no_payments:'এখনো পেমেন্ট নেই।',reminders:'SMS রিমাইন্ডার',no_reminders:'এখনো কোনো রিমাইন্ডার যায়নি।',
   from:'থেকে',to:'পর্যন্ত',method:'মাধ্যম',any:'সব',all_shops:'সব দোকান',export_xlsx:'Excel',total:'মোট',count:'{n}টি পেমেন্ট',load_more:'আরও দেখুন',date:'তারিখ',amount:'টাকা',period:'সময়কাল',
@@ -462,6 +462,20 @@ function lineChart(series) {
 }
 
 /* ---------- Dashboard ---------- */
+/* Google Drive backup of a shop: [ok?, text]. Red for not connected, expired, failed, unreadable, or no backup for 2+ days. */
+function driveHealth(d) {
+  if (!d || d.error) return [false, t('drive_unread')];
+  if (!d.connected) return [false, t('drive_off')];
+  const lastAt = d.last?.at ? Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(d.last.at) ? d.last.at : d.last.at + '+06:00') : NaN;
+  const lastTxt = d.last?.at ? ' · ' + t('drive_last', {d: String(d.last.at).slice(0, 16).replace('T', ' ')}) : '';
+  if (d.needs_reconnect) return [false, t('drive_expired') + lastTxt];
+  if (d.last?.status === 'failed') return [false, t('drive_failed') + lastTxt];
+  const since = Number.isFinite(lastAt) ? lastAt : Date.parse(d.connected_at || '');
+  if (Number.isFinite(since) && Date.now() - since > 2 * 864e5) return [false, t('drive_stale') + lastTxt];
+  return [true, d.last?.at ? String(d.last.at).slice(0, 16).replace('T', ' ') : (d.email || 'Google')];
+}
+const driveCell = d => { const [ok, txt] = driveHealth(d); return `<span class="${ok ? 'c-ok' : 'c-bad'}">${ok ? '●' : '▲'} ${esc(txt)}</span>`; };
+
 async function pageDashboard(_, seq) {
   const T = ov.totals, s = ov.series || [], warn = ov.settings.warn_days ?? 7;
   const diff = T.last_month_received ? Math.round((T.month_received - T.last_month_received) / T.last_month_received * 100) : null;
@@ -469,7 +483,7 @@ async function pageDashboard(_, seq) {
   const unpaid = ov.shops.filter(x => x.status !== 'active' && x.pause_reason === 'expired').length;
   const upcoming = ov.shops.filter(x => x.status === 'active' && x.days_left !== null && x.days_left <= 30).sort((a, b) => a.days_left - b.days_left).slice(0, 7);
   const planCounts = ov.plans.map(p => ({p, n: ov.shops.filter(x => !x.lifetime && x.plan === p.code).length})).concat(ov.shops.some(x => x.lifetime) ? [{p: {label: '∞ ' + t('never_short'), price: null}, n: ov.shops.filter(x => x.lifetime).length}] : []), pmax = Math.max(1, ...planCounts.map(x => x.n));
-  const drive = ov.drive || {}, driveOn = ov.shops.filter(x => drive[x.subdomain]?.connected).length;
+  const drive = ov.drive || {}, driveOn = ov.shops.filter(x => driveHealth(drive[x.subdomain])[0]).length;
   const B = ov.backups || {}, S = ov.server;
   if (!setMain(seq, `
   <div class="head"><div><h1>${t('dashboard')}</h1><div class="sub">${esc(location.hostname)} · ${day(dhakaToday())}</div></div>
@@ -493,7 +507,7 @@ async function pageDashboard(_, seq) {
       ${S ? (S.disk ? meter(t('disk'), S.disk.used_percent, `${bytes(S.disk.total - S.disk.free)} / ${bytes(S.disk.total)}`) : '') + meter(t('memory'), S.memory.used_percent, `${bytes(S.memory.total - S.memory.available)} / ${bytes(S.memory.total)}`) + meter(t('cpu'), S.cpu_percent, S.load.join(' · ')) : '<div class="muted">—</div>'}
       <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:13px;display:grid;gap:3px">
        ${B.available ? `<div><span class="${B.latest ? 'c-ok' : 'c-warn'}">●</span> ${t('nightly_copy')}: ${B.latest ? day(B.latest) : t('never')}</div>` : `<div><span class="c-muted">●</span> ${t('no_backup_dir')}</div>`}
-       <div><span class="${driveOn === ov.shops.length ? 'c-ok' : 'c-warn'}">●</span> ${t('drive_on')}: ${driveOn}/${ov.shops.length}</div>
+       <div><span class="${driveOn === ov.shops.length ? 'c-ok' : 'c-bad'}">●</span> ${t('drive_on')}: ${driveOn}/${ov.shops.length}${driveOn < ov.shops.length ? ` · <a href="#/shops" class="c-bad">${esc(t('drive_bad_n', {n: ov.shops.length - driveOn}))}</a>` : ''}</div>
       </div></div>
   </div>`)) return;
   $('[data-new]').onclick = newShop;
@@ -510,11 +524,12 @@ async function pageShops(_, seq) {
     const q = shopsView.q.trim().toLowerCase();
     const list = ov.shops.filter(s => (shopsView.tab === 'all' || kindOf(s) === shopsView.tab) && (!q || s.name.toLowerCase().includes(q) || s.subdomain.includes(q) || (s.phone || '').includes(q)))
       .sort(shopsView.sort === 'due' ? (a, b) => String(a.paid_until || '9999').localeCompare(String(b.paid_until || '9999')) : shopsView.sort === 'new' ? (a, b) => String(b.created_at).localeCompare(String(a.created_at)) : (a, b) => a.name.localeCompare(b.name));
-    $('#shopTable').innerHTML = list.length ? `<div class="tablewrap"><table><thead><tr><th>${t('shop')}</th><th class="hide-sm">${t('plan')}</th><th>${t('paid_until')}</th><th>${t('status')}</th><th class="r">${t('actions')}</th></tr></thead><tbody>
+    $('#shopTable').innerHTML = list.length ? `<div class="tablewrap"><table><thead><tr><th>${t('shop')}</th><th class="hide-sm">${t('plan')}</th><th>${t('paid_until')}</th><th>${t('status')}</th><th>${t('drive_col')}</th><th class="r">${t('actions')}</th></tr></thead><tbody>
       ${list.map(s => { const [c] = statusOf(s); return `<tr class="link" data-open="${esc(s.subdomain)}"><td><div class="shopname">${esc(s.name)}</div><a class="addr" href="https://${esc(s.subdomain)}.${esc(base)}" target="_blank" rel="noopener" data-stop>${esc(s.subdomain)}.${esc(base)}</a></td>
         <td class="hide-sm">${shopPlan(s)}</td>
         <td class="nowrap">${s.lifetime ? `<span class="c-aqua">∞ ${t('always_on')}</span>` : s.paid_until ? day(s.paid_until) : `<span class="muted">${t('no_end')}</span>`}${s.days_left !== null && s.days_left !== undefined ? `<div class="small ${c === 'c-ok' || s.status !== 'active' ? 'muted' : c}">${leftText(s.days_left)}</div>` : ''}</td>
         <td>${pill(s)}</td>
+        <td class="small">${driveCell((ov.drive || {})[s.subdomain])}</td>
         <td class="r nowrap"><button type="button" class="sm" data-pay="${esc(s.subdomain)}">${t('payment')}</button> ${s.status === 'active' ? `<button type="button" class="sm" data-pause="${esc(s.subdomain)}">${t('pause')}</button>` : `<button type="button" class="sm" data-resume="${esc(s.subdomain)}">${t('resume')}</button>`}</td></tr>`; }).join('')}
       </tbody></table></div>` : `<div class="empty">${ov.shops.length ? t('no_match') : t('no_shops')}</div>`;
     document.querySelectorAll('[data-open]').forEach(r => r.onclick = e => { if (!e.target.closest('button,[data-stop]')) location.hash = '#/shops/' + encodeURIComponent(r.dataset.open); });
@@ -523,7 +538,8 @@ async function pageShops(_, seq) {
     document.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => pauseDialog(b.dataset.resume, false));
     document.querySelectorAll('.tab').forEach(b => { const on = b.dataset.tab === shopsView.tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   };
-  if (!setMain(seq, `<div class="head"><div><h1>${t('shops')}</h1><div class="sub">${ov.shops.length} · ${esc(base)}</div></div><div class="actions"><button type="button" class="primary" data-new>${ic('plus')}${t('new_shop')}</button></div></div>
+  const driveBad = ov.shops.filter(s => !driveHealth((ov.drive || {})[s.subdomain])[0]).length;
+  if (!setMain(seq, `<div class="head"><div><h1>${t('shops')}</h1><div class="sub">${ov.shops.length} · ${esc(base)}${driveBad ? ` · <span class="c-bad">▲ ${esc(t('drive_bad_n', {n: driveBad}))}</span>` : ''}</div></div><div class="actions"><button type="button" class="primary" data-new>${ic('plus')}${t('new_shop')}</button></div></div>
    <div class="card"><div class="toolbar"><div class="tabs">${tabs.map(([k, l]) => `<button type="button" class="tab" data-tab="${k}">${esc(l)}<span class="n">${count(k)}</span></button>`).join('')}</div>
     <div class="actions"><input type="search" id="q" placeholder="${esc(t('search_shops'))}" value="${esc(shopsView.q)}" aria-label="${esc(t('search_shops'))}"><select id="sort" aria-label="${esc(t('sort'))}">${[['name', t('sort_name')], ['due', t('sort_due')], ['new', t('sort_new')]].map(([k, l]) => `<option value="${k}" ${shopsView.sort === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div></div>
     <div id="shopTable"></div></div>`)) return;

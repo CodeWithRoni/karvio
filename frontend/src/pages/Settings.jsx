@@ -1,5 +1,6 @@
 import { clearShopDrafts } from '../lib/shopStorage';
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useStore, shopDay } from '../lib/store';
 import { api, isOffline, getToken } from '../lib/api';
 import { fdatetime, fdate } from '../lib/format';
@@ -19,9 +20,12 @@ export default function Settings() {
   const offline = isOffline();
   const admin = useStore((s) => s.user?.role === 'admin');
   const owner = useStore((s) => s.user?.owner === true); // the Administrator account only — not every admin
-  const [tab, setTab] = useState(can('settings') ? 'shop' : 'me');
+  const loc = useLocation();
+  // #/settings?tab=database opens that section (the Dashboard's Drive backup warning links there).
+  const [tab, setTab] = useState(() => new URLSearchParams(loc.search).get('tab') || (can('settings') ? 'shop' : 'me'));
   const tabs = [...(can('settings') ? [['shop', 'Shop'], ['invoice', 'Invoice'], ['dashboard', 'Dashboard'], ...(!offline ? [['sms', 'SMS gateway'], ['smsfeatures', 'SMS settings']] : [])] : []), ...(offline && admin ? [['local', 'Offline data & backup']] : []), ...(admin && can('settings') ? [['branches', 'Branches'], ['shifts', 'Shift'], ['courier', 'Courier'], ['books', 'Close books']] : []), ['me', 'My password'], ...(owner ? [['database', 'Database']] : [])];
   const label = Object.fromEntries(tabs);
+  useEffect(() => { if (!label[tab]) setTab(can('settings') ? 'shop' : 'me'); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <PageHead title="Settings" sub={SECTION_SUB[tab]} />

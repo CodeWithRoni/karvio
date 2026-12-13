@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { money, qty, fdate } from '../lib/format';
 import { useApi, PageHead, Tabs, ErrorBox, Btn, Empty, Badge } from '../components/ui';
+import DriveBackupAlert from '../components/DriveBackupAlert';
 import { DashboardSkeleton } from '../components/Skeleton';
 import LiveClock from '../components/LiveClock';
 import { useCardOn } from '../lib/dashboardCards';
@@ -190,6 +191,7 @@ export default function Dashboard() {
         {can('pos') && <Link to="/pos" className="btn btn-primary">New sale</Link>}
       </PageHead>
 
+      <DriveBackupAlert />
       {d.setup && <SetupChecklist s={d.setup} />}
       {error && <ErrorBox error={`Could not update the dashboard. Showing the last loaded balances. ${error}`} onRetry={reload} />}
       {alerts > 0 && (
