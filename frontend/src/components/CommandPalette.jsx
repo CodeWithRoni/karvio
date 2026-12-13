@@ -29,6 +29,13 @@ export default function CommandPalette() {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('karvio:search', onOpen); };
   }, []);
   useEffect(() => { if (open) { setQ(''); setHi(0); setTimeout(() => inputRef.current?.focus(), 0); } }, [open]);
+  // Escape closes it even before the search box has the focus (it gets it a moment after opening).
+  useEffect(() => {
+    if (!open) return undefined;
+    const esc = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); setOpen(false); } };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open]);
 
   const items = useMemo(() => {
     const words = norm(q).trim().split(/\s+/).filter(Boolean);

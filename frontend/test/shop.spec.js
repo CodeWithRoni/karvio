@@ -836,6 +836,7 @@ test('POS staff gets the configured wholesale price with compact warranty detail
     await railSearch.click();
     await expect(staff.getByRole('dialog', { name: 'Search everything' })).toBeVisible();
     await staff.keyboard.press('Escape');
+    await expect(staff.getByRole('dialog', { name: 'Search everything' })).toBeHidden();
     await staff.getByRole('button', { name: 'Show the menu' }).click();
     await expect(railSearch.locator('span')).toBeVisible();
     await staff.setViewportSize({ width: 390, height: 840 });
