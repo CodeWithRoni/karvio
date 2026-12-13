@@ -8,6 +8,7 @@
 # Run it by hand any time:  karvio-nightly
 set -euo pipefail
 export HOME=/root
+cd /   # cron and root shells start in /root, which the karvio user cannot enter (find fails there)
 [ "$(id -u)" = 0 ] || { echo "Run as root."; exit 1; }
 exec 8>/run/karvio-nightly.lock
 flock -n 8 || { echo "A backup is already running."; exit 1; }

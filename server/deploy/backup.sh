@@ -5,6 +5,7 @@
 # Optional: KARVIO_OFFSITE (an rclone remote such as "gdrive:karvio-server") copies them off the VPS.
 # `karvio-backup <label>` (e.g. before an update) writes to backups/<label> instead of today's folder.
 set -euo pipefail
+cd /   # started from /root by root (sudo -u karvio), where this user cannot enter
 set -a; . /etc/karvio/karvio.env; set +a
 LABEL="${1:-$(date -u +%Y-%m-%d)}"
 echo "$LABEL" | grep -Eq '^[A-Za-z0-9._-]{1,80}$' || { echo "Bad backup label"; exit 1; }
