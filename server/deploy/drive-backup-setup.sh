@@ -35,7 +35,12 @@ sign in with the Google account that should keep the backups, and press Allow.
 EOF
   echo "Tip: the link is long and may wrap onto two lines. Copy ALL of it, up to the end of auth?state=..."
   echo
-  if ! rclone config create "$REMOTE_NAME" drive scope=drive.file >/dev/null; then
+  # rclone's shared Google app is often at its sign-in limit, so your own Google "Desktop app" client is used
+  # when you give one (Google Cloud Console -> Google Auth Platform -> Clients -> Create client -> Desktop app).
+  read -rp "Your Google OAuth Client ID (press Enter to use rclone's shared one): " CID
+  EXTRA=()
+  if [ -n "$CID" ]; then read -rsp "Client secret: " CSEC; echo; EXTRA=("client_id=$CID" "client_secret=$CSEC"); fi
+  if ! rclone config create "$REMOTE_NAME" drive scope=drive.file "${EXTRA[@]}" >/dev/null; then
     rclone config delete "$REMOTE_NAME" 2>/dev/null || true
     echo
     echo "Google Drive was not connected (the sign-in did not finish). Run karvio-drive-backup-setup again"
