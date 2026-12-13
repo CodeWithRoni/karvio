@@ -1,10 +1,15 @@
 # Documentation index
 
-- [README](../README.md): product, current release and usage.
-- [Supabase setup](../SUPABASE-SETUP.md): backend setup.
-- [Bounded reads and backups](BOUNDED-BACKUPS.md): backup/restore transfer design and limits.
-- [Changes](../CHANGES.md): latest changes.
+| Document | Read it for |
+|---|---|
+| [README](../README.md) | **start here**: what Karvio is, what is live, the most common jobs |
+| [OPERATIONS.md](OPERATIONS.md) | the live VPS: log in, deploy, rollback, backups, **move to another VPS / restore from Google Drive**, DNS, capacity, speed, troubleshooting, command reference |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | how the code fits together, repository map, making changes, tests, shipping, security notes |
+| [server/README.md](../server/README.md) | the VPS server in more detail: first install, super admin panel, new shops, apps |
+| [CHANGES.md](../CHANGES.md) | change log |
+| [BOUNDED-BACKUPS.md](BOUNDED-BACKUPS.md) | design and limits of the in-app backup/restore transfer |
+| [SUPABASE-SETUP.md](../SUPABASE-SETUP.md) | the Supabase backend (now only the test site), kept for history |
+| `RELEASE-*.md` | notes of older app releases |
 
-`backend/engine.js` and `supabase/engine-overrides.txt` are authoritative. Generate hosted code with `node scripts/generate-supabase.cjs`, then release identity with `node scripts/generate-release.cjs`.
-
-`frontend/dist` is not kept in the repository: deploy and release workflows build it from source, test it and publish that exact build. Run `npm run build` in `frontend` before packaging locally. Older documents and reviews are in the git history.
+`frontend/dist` is not kept in the repository: workflows build it from source, test it and publish that exact
+build. Older documents and reviews are in the git history.

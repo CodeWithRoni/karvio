@@ -1,5 +1,8 @@
 # Karvio fresh Supabase backend — 11 November 2026
 
+> **History.** Real shops now run on the VPS (`karvio.bd`, see [docs/OPERATIONS.md](docs/OPERATIONS.md)).
+> This Supabase project is only the test site that GitHub Pages uses after each push to `main`.
+
 ## Owner-approved production release
 
 The owner approved main publication and live deployment of all collected changes. Edge `karvio-api` version 5 is deployed, including the shop date required by the repair dashboard. The first owner account was created by the user; its credentials and all business data are preserved. The frontend's built-in endpoint is Supabase. Historical setup/pending notes below describe earlier stages.

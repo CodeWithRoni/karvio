@@ -1,5 +1,8 @@
 # Karvio on your own VPS (Node.js + PostgreSQL)
 
+> Day-to-day running of the live server (deploys, backups, moving to another VPS, restore, DNS, capacity,
+> troubleshooting) is in [docs/OPERATIONS.md](../docs/OPERATIONS.md). This page explains the server itself.
+
 One VPS serves every shop. Each shop has its own address (`computerplus.karvio.bd`) and **its own PostgreSQL
 database** (`karvio_shop_computerplus`); shops never share data, sign-ins or backup keys. The API code is the same
 code that runs on Supabase (`supabase/functions/karvio-api`), and the database is built from the same
@@ -133,8 +136,9 @@ restore it on the new one (same Administrator password and RESTORE confirmation 
 
 ## Size
 
-The 2 GB / 2 CPU plan with `postgresql-2gb.conf` and 2 GB swap is comfortable for about 10–15 shops of
-2–5 users each. Watch `free -h` and `df -h`; move to 4 GB when memory stays above 75%.
+The 2 GB / 2 CPU plan with `postgresql-2gb.conf` (60 database connections) and 2 GB swap is comfortable for
+about 15–20 shops of 2–5 users each. Watch `free -h` and `df -h`; move to 4 GB when memory stays above 75%.
+Sizing for more shops: [docs/OPERATIONS.md §10](../docs/OPERATIONS.md#10-capacity-speed-and-when-to-upgrade).
 
 ## Tests
 
