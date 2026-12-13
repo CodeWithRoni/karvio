@@ -19,6 +19,10 @@ if ! command -v rclone >/dev/null || ! command -v gpg >/dev/null; then
   DEBIAN_FRONTEND=noninteractive apt-get -y -q install rclone gnupg >/dev/null
 fi
 
+# A connection left half-made by an earlier try (sign-in cancelled or failed) is removed first.
+if rclone listremotes | grep -qx "$REMOTE_NAME:" && ! rclone lsd "$REMOTE_NAME:" --max-depth 1 >/dev/null 2>&1; then
+  rclone config delete "$REMOTE_NAME"
+fi
 if ! rclone listremotes | grep -qx "$REMOTE_NAME:"; then
   cat <<'EOF'
 
@@ -29,7 +33,15 @@ sign in with the Google account that should keep the backups, and press Allow.
  If it does not open, press Ctrl+C, log out, log in with that command and run this again.)
 
 EOF
-  rclone config create "$REMOTE_NAME" drive scope=drive.file >/dev/null
+  echo "Tip: the link is long and may wrap onto two lines. Copy ALL of it, up to the end of auth?state=..."
+  echo
+  if ! rclone config create "$REMOTE_NAME" drive scope=drive.file >/dev/null; then
+    rclone config delete "$REMOTE_NAME" 2>/dev/null || true
+    echo
+    echo "Google Drive was not connected (the sign-in did not finish). Run karvio-drive-backup-setup again"
+    echo "and open the whole link, including the part after auth?state="
+    exit 1
+  fi
 fi
 rclone mkdir "$REMOTE_NAME:$FOLDER"
 rclone lsf "$REMOTE_NAME:$FOLDER" >/dev/null && echo "==> Google Drive connected (folder: $FOLDER)"
