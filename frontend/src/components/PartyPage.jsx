@@ -66,13 +66,13 @@ export default function PartyPage({ kind, mode = 'directory' }) {
       {collectFor && <CollectOnly party={collectFor} onClose={() => setCollectFor(null)} onDone={() => setView('mine')} />}
       {edit && <PartyForm kind={kind} initial={edit} onClose={() => setEdit(null)} onSaved={refreshAll} />}
       {id && canManage && money_ && <PartyDetail kind={kind} id={id} onClose={() => nav(path)} onChanged={list.reload} />}
-      {id && canManage && !money_ && !edit && <PartyProfile kind={kind} id={id} list={list.data} onClose={() => nav(path)} onEdit={startEdit} onMoney={() => nav(`${c.moneyPath}/${id}`)} onDeleted={() => { nav(path); refreshAll(); }} />}
+      {id && canManage && !money_ && !edit && <PartyProfile kind={kind} id={id} list={list.data} onClose={() => nav(path)} onEdit={startEdit} onMoney={() => nav(`${c.moneyPath}/${id}`)} onDeleted={() => { nav(path); refreshAll(); }} onChanged={refreshAll} />}
     </>
   );
 }
 
 /** Customers / Suppliers: who they are. Money (dues, ledger, payments) lives under Collection / Payment. */
-function PartyProfile({ kind, id, list, onClose, onEdit, onMoney, onDeleted }) {
+function PartyProfile({ kind, id, list, onClose, onEdit, onMoney, onDeleted, onChanged }) {
   const c = CFG[kind];
   const party = (list || []).find((x) => x.id === id);
   const [confirmUI, ask] = useConfirm();
@@ -98,9 +98,59 @@ function PartyProfile({ kind, id, list, onClose, onEdit, onMoney, onDeleted }) {
         <div><span>Status</span><b>{party.active ? 'Active' : 'Inactive'}{party.combined ? ` · also a ${kind === 'customer' ? 'supplier' : 'customer'}` : ''}</b></div>
         {party.note && <div><span>Note</span><b>{party.note}</b></div>}
       </div>
+      {kind === 'customer' && <CreditLimit party={party} onSaved={onChanged} />}
       <p className="muted pp-note">{kind === 'customer' ? 'Dues, the ledger and collecting payments are under Collection.' : 'What we owe, the ledger and payments are under Payment.'}{party.has_history ? ` This ${kind} has history, so it cannot be deleted — turn Active off in Edit details instead.` : ''}</p>
       {confirmUI}
     </Modal>
+  );
+}
+
+/** Customer popup: the credit limit. The Administrator sets, raises, lowers or removes it; others see it. A sale that
+ *  takes the due above it is refused by the server for managers and staff (an Administrator may go on). */
+function CreditLimit({ party, onSaved }) {
+  const admin = useStore((s) => s.user?.role === 'admin');
+  const has = party.credit_limit !== undefined && party.credit_limit !== null;
+  const [val, setVal] = useState(has ? String(party.credit_limit) : '');
+  const [none, setNone] = useState(!has);
+  const [err, setErr] = useState('');
+  const [busy, run] = useAction();
+  useEffect(() => { setVal(has ? String(party.credit_limit) : ''); setNone(!has); setErr(''); }, [party.id, party.credit_limit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const due = Math.max(Number(party.balance) || 0, 0), lim = has ? Number(party.credit_limit) : 0;
+  const pct = has && lim > 0 ? Math.min(100, (due / lim) * 100) : has ? 100 : 0;
+  const tone = !has ? '' : due > lim + 0.004 ? 'over' : pct >= 80 ? 'near' : 'ok';
+  const save = async () => {
+    const n = Number(val);
+    if (!none && (val.trim() === '' || !isFinite(n) || n < 0)) return setErr('Enter a credit limit of 0 or more, or tick No limit');
+    const r = await run(() => api('customer.credit_limit', { id: party.id, limit: none ? null : n }),
+      none ? 'Credit limit removed' : `Credit limit set to ${money(n)}`);
+    if (r?.above) useStore.getState().toast(`The due now (${money(r.balance)}) is above the new limit: new credit sales are blocked until it comes down.`, 'warn');
+    onSaved?.();
+  };
+  return (
+    <section className={`credit-box ${tone}`} aria-label="Credit limit">
+      <div className="credit-head">
+        <b>Credit limit</b>
+        <span className="muted">{has
+          ? <>Due now <b>{money(due)}</b> of <b>{money(lim)}</b> · {due > lim + 0.004 ? <span className="credit-over">{money(due - lim)} over</span> : <>{money(lim - due)} left</>}</>
+          : <>No limit · due now <b>{money(due)}</b></>}</span>
+      </div>
+      {has && <div className="credit-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}><span style={{ width: `${pct}%` }} /></div>}
+      {admin ? (
+        <>
+          <div className="credit-edit">
+            <Field label="Credit limit" error={err}>
+              <input inputMode="decimal" value={none ? '' : val} placeholder={none ? 'No limit' : '25000'} aria-invalid={err ? 'true' : undefined}
+                onChange={(e) => { setVal(e.target.value); setNone(false); setErr(''); }} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
+            </Field>
+            <label className="check"><input type="checkbox" checked={none} onChange={(e) => { setNone(e.target.checked); setErr(''); }} /> <span>No limit</span></label>
+            <Btn kind="primary" busy={busy} busyText="Saving…" onClick={save}>Save limit</Btn>
+          </div>
+          <p className="muted credit-note">Managers and staff can't make a sale that takes this customer's due above the limit; an Administrator can, after a warning. Payments and returns are never blocked.{has && party.credit_limit_by ? ` Set by ${party.credit_limit_by}${party.credit_limit_at ? ' · ' + fdate(party.credit_limit_at) : ''}.` : ''}</p>
+        </>
+      ) : (
+        <p className="muted credit-note">{has ? `Set by the Administrator. A sale that takes the due above ${money(lim)} is blocked.` : 'Only the Administrator can set a credit limit.'}</p>
+      )}
+    </section>
   );
 }
 

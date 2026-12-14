@@ -23,7 +23,11 @@ export class ApiError extends Error {
   constructor(msg, auth, uncertain = false) { super(msg); this.auth = auth; this.uncertain = uncertain; }
 }
 
-const WRITES = new Set(['approval.decide', 'sale.edit', 'purchase.edit', 'note.save', 'note.delete', 'branch.save', 'branch.assign', 'branch.transfer.send', 'branch.transfer.receive', 'branch.transfer.cancel', 'order.save', 'order.confirm', 'order.ship', 'order.deliver', 'order.settle', 'order.return', 'order.cancel', 'courier.call', 'courier.reset', 'stockcount.apply', 'shift.open', 'shift.close', 'quote.save', 'quote.delete', 'service.save', 'service.status', 'service.complete', 'service.cancel', 'service.type.save', 'service.type.delete', 'ledger.adjust', 'customer.promise', 'supplier.rebate', 'rebate.promise', 'rebate.promise.cancel', 'dayclose.reopen', 'sessions.revoke', 'customer.remind', 'dayclose.save', 'account.delete', 'summary.send', 'products.import', 'expense.recurring.save', 'expense.recurring.record', 
+// A sale above a customer's credit limit: the screen asks (Administrator: go on? others: change the payment).
+let creditHook = null;
+export function setCreditHook(fn) { creditHook = fn; }
+
+const WRITES = new Set(['customer.credit_limit', 'approval.decide', 'sale.edit', 'purchase.edit', 'note.save', 'note.delete', 'branch.save', 'branch.assign', 'branch.transfer.send', 'branch.transfer.receive', 'branch.transfer.cancel', 'order.save', 'order.confirm', 'order.ship', 'order.deliver', 'order.settle', 'order.return', 'order.cancel', 'courier.call', 'courier.reset', 'stockcount.apply', 'shift.open', 'shift.close', 'quote.save', 'quote.delete', 'service.save', 'service.status', 'service.complete', 'service.cancel', 'service.type.save', 'service.type.delete', 'ledger.adjust', 'customer.promise', 'supplier.rebate', 'rebate.promise', 'rebate.promise.cancel', 'dayclose.reopen', 'sessions.revoke', 'customer.remind', 'dayclose.save', 'account.delete', 'summary.send', 'products.import', 'expense.recurring.save', 'expense.recurring.record', 
   'password.change', 'dashboard.mine', 'nav.favorites', 'po.save', 'po.cancel', 'buyback.cancel', 'buyback.create', 'hr.adjust', 'hr.attendance', 'hr.attendance.fill', 'hr.pay', 'hr.pay.all', 'hr.setup', 'sale.vat', 'warranty.remind', 'commission.save', 'product.save', 'products.bulk', 'product.delete', 'product.barcodes', 'sale.promise',
   'stock.adjust', 'master.save', 'master.delete', 'master.deleteMany', 'master.import', 'customers.import', 'suppliers.import', 'price.update',
   'customer.save', 'customer.quickAdd', 'customer.delete', 'customer.payment',
@@ -134,6 +138,11 @@ export async function api(action, payload = {}, { url, requestId } = {}) {
   if (!body.ok) {
     const message = String(body.error || 'Unknown error').replace(/^AUTH:\s*/, '');
     if (body.auth) { setToken(null); onAuthLost(message); }
+    if (/^Credit limit reached:/.test(message) && creditHook && payload?.credit_override !== true) {
+      const goOn = await creditHook(message);
+      if (goOn) return api(action, { ...payload, credit_override: true }, { url });
+      const e = new ApiError(message, false, false); e.quiet = true; e.creditLimit = true; throw e; // the dialog said it
+    }
     throw new ApiError(message, body.auth, Boolean(body.uncertain || body.retryable));
   }
   if (action === 'ping' || action === 'bootstrap') endpointCapabilities.set(target, body.data?.apiCapabilities?.idempotency === true);

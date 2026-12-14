@@ -7,6 +7,7 @@ import { saveBrand } from '../lib/brand';
 import NavIcon from './NavIcon';
 import RenewNotice from './RenewNotice';
 import CommandPalette from './CommandPalette';
+import CreditLimitDialog from './CreditLimitDialog';
 import { cap1 } from '../lib/format';
 
 // Karvio app mark (files in public/, so they work on GitHub Pages, desktop and mobile builds).
@@ -235,6 +236,7 @@ export default function Layout() {
         </div>
         {/* A page whose file is still loading shows its placeholder here only: the menu never leaves the screen. */}
         <CommandPalette />
+        <CreditLimitDialog />
         <main className="content"><RenewNotice show={user?.role === 'admin'} /><Suspense fallback={<Loading />}><Outlet key={branchKey} /></Suspense></main>
       </div>
     </div>

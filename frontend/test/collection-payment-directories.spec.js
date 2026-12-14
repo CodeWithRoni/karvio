@@ -38,7 +38,7 @@ test('Customers is a directory; Collection shows the dues and takes the payment'
   const profile = page.getByRole('dialog', { name: owes.name });
   await expect(profile.getByRole('button', { name: 'Edit details' })).toBeVisible();
   await expect(profile.getByRole('button', { name: 'Collect payment' })).toHaveCount(0);
-  await expect(profile).not.toContainText('2,500');
+  await expect(profile.locator('.pp-kv')).not.toContainText('2,500'); // money lives under Collection; only the credit limit box shows the due beside its limit
   await profile.getByRole('button', { name: 'Open in Collection' }).click();
 
   await expect(page).toHaveURL(new RegExp(`/collection/${owes.id}$`));

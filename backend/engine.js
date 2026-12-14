@@ -1544,11 +1544,12 @@ function partyHistory_() {
   return history;
 }
 function customersList_() {
-  var bal = customerBalances_(), sb = null, history = partyHistory_().customer, promises = customerPromises_();
+  var bal = customerBalances_(), sb = null, history = partyHistory_().customer, promises = customerPromises_(), limits = creditLimits_();
   return all_('Customers').map(function (c) {
     var o = Object.assign({}, c); delete o._row; o.balance = bal[c.id] || 0;
     if (promises[c.id] && o.balance > 0.005) o.next_payment_date = promises[c.id]; o.has_history = !!history[c.id]; o.combined = !!c.link_id;
     if (c.link_id) { sb = sb || supplierBalances_(); o.link_balance = sb[c.link_id] || 0; }
+    var cl = limits[c.id]; if (cl && isFinite(Number(cl.limit))) { o.credit_limit = round_(Number(cl.limit)); o.credit_limit_by = cl.by || ''; o.credit_limit_at = cl.at || ''; }
     return o;
   });
 }
@@ -1561,6 +1562,44 @@ function visibleCustomers_(user) {
 }
 function visibleSuppliers_(user) {
   return suppliersList_().map(function(c) { var o=Object.assign({},c); if (!can_(user,'suppliers')) delete o.opening_balance; if (!can_(user,'customers')) delete o.link_balance; return o; });
+}
+/* ---- Customer credit limits. The Administrator sets them in the customer's popup (Customers); they are kept in
+ * Settings 'credit_limits' as { customer id: { limit, by, at } }. A sale (POS, edit, exchange, repair or service bill,
+ * online order) that leaves the customer owing more than the limit is refused for managers and staff. An
+ * Administrator gets the same message first and may go on (credit_override). Payments and returns never count. */
+var _creditOk = false;
+function creditLimits_() { var v = jsonSetting_('credit_limits', {}); return v && !Array.isArray(v) ? v : {}; }
+function creditLimitOf_(id) { var r = creditLimits_()[id]; return r && r.limit !== '' && r.limit !== null && isFinite(Number(r.limit)) ? round_(Number(r.limit)) : null; }
+function creditMoney_(n) {
+  var v = round_(n), neg = v < 0, parts = Math.abs(v).toFixed(2).replace(/\.00$/, '').split('.');
+  var x = parts[0], last = x.slice(-3), rest = x.slice(0, -3);
+  if (rest) last = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last; // 1,23,456 like the app
+  return (neg ? '-' : '') + String(getSetting_('currency', 'Tk') || 'Tk') + ' ' + last + (parts[1] ? '.' + parts[1] : '');
+}
+/** Refuse a sale that takes the customer's due above the limit (before: due before this sale, after: with it). */
+function creditGate_(user, customer, before, after) {
+  if (!customer || after <= before + 0.005) return;
+  var limit = creditLimitOf_(customer.id);
+  if (limit === null || after <= limit + 0.005) return;
+  if (user && user.role === 'admin' && _creditOk) return;
+  var over = round_(after - limit), need = round_(Math.min(over, after - before));
+  fail_('Credit limit reached: ' + customer.name + ' would owe ' + creditMoney_(after) + ', above the credit limit of ' + creditMoney_(limit) +
+    ' (' + creditMoney_(over) + ' over). Take at least ' + creditMoney_(need) + ' more now' +
+    (user && user.role === 'admin' ? ', or confirm to sell on credit anyway.' : ', or ask the Administrator to raise the limit.'));
+}
+/** Administrator only: set, change or remove (limit '' / null) a customer's credit limit. */
+function customerCreditLimit_(p, user) {
+  if (!user || user.role !== 'admin') fail_('Only an Administrator can set credit limits');
+  var c = all_('Customers').filter(function (x) { return x.id === p.id; })[0]; if (!c) fail_('Customer not found');
+  var off = p.limit === null || p.limit === '' || p.limit === undefined, lim = off ? null : Number(p.limit);
+  if (!off && (!isFinite(lim) || lim < 0 || lim > 1e12)) fail_('Enter a credit limit of 0 or more');
+  var all = creditLimits_(), before = all[c.id] ? all[c.id].limit : null;
+  if (off) delete all[c.id]; else all[c.id] = { limit: round_(lim), by: user.name || user.username || '', at: now_() };
+  setSetting_('credit_limits', JSON.stringify(all));
+  audit_(user, 'credit_limit', { customer: c.name, from: before === null || before === undefined ? 'no limit' : before, to: off ? 'no limit' : round_(lim) });
+  var due = round_(customerBalances_()[c.id] || 0);
+  return { id: c.id, credit_limit: off ? null : round_(lim), credit_limit_by: off ? '' : all[c.id].by, credit_limit_at: off ? '' : all[c.id].at, balance: due,
+    above: !off && due > round_(lim) + 0.005 };
 }
 function customerSave_(p, user) {
   var name = String(p.name || '').trim(); if (!name) fail_('Customer name is required');
@@ -5781,6 +5820,8 @@ function saleCreate_(p, user, edit) {
     if (!isFinite(Number(p.expected_previous_due)) || Math.abs(Number(p.expected_previous_due) - oldBalance) > 0.005) fail_('Customer balance changed. Refresh the customer balance and check the previous due payment before saving');
     if (oldBalance <= 0 || oldPaid > oldBalance + 0.005) fail_('Previous due payment cannot exceed the current previous due (' + Math.max(oldBalance, 0) + ')');
   }
+  // An edit is measured from the due with the old invoice still on it: an edit that lowers the due is never refused.
+  if (customer) creditGate_(user, customer, round_(Math.max(oldBalance - oldPaid, edit && edit.credit_before !== undefined && edit.credit_before !== null ? edit.credit_before : -Infinity)), round_(oldBalance - oldPaid + total - cashPaid));
   var inv = edit ? edit.invoice_no : nextNo_('seq_sale', getSetting_('invoice_prefix', 'INV-'));
   // Separate CP receipts precede the sale: cancellation/return of the sale never voids them.
   var oldReceipts = oldPays.map(function(x) { return customerPayment_({customer_id:customer.id,account_id:x.account_id,amount:x.amount,date:date,note:'Previous due collected while entering sale ' + inv},user); });
@@ -6881,13 +6922,14 @@ function saleEdit_(p, user) {
 function saleEditIn_(s, p, user, reason) {
   var before = saleDetail_({ id: s.id }, user), n = 1;
   while (all_('Sales').some(function (x) { return x.invoice_no === s.invoice_no + '-E' + n; })) n++;
+  var creditBefore = s.customer_id ? round_(customerBalances_()[s.customer_id] || 0) : 0; // the due with the invoice as it was
   reverseSale_({ id: s.id }, user, 'Edited — corrected invoice saved as ' + s.invoice_no + (reason ? ': ' + reason : ''), { voidAll: true });
   update_('Sales', s.id, { invoice_no: s.invoice_no + '-E' + n });
   var next = s.next_payment_date && String(s.next_payment_date) >= today_() ? s.next_payment_date : '';
   var customerId = p.customer_id === undefined ? s.customer_id : p.customer_id;
   var detail = saleCreate_({ customer_id: customerId, items: p.items, discount: p.discount, payments: p.payments, credit_used: customerId === s.customer_id ? p.credit_used : 0,
     note: p.note === undefined ? s.note : p.note, next_payment_date: p.next_payment_date === undefined ? next : p.next_payment_date, send_sms: false }, user,
-    { invoice_no: s.invoice_no, date: String(s.date).slice(0, 10), user_id: s.user_id, user_name: s.user_name, created_at: s.created_at });
+    { invoice_no: s.invoice_no, date: String(s.date).slice(0, 10), user_id: s.user_id, user_name: s.user_name, created_at: s.created_at, credit_before: customerId === s.customer_id ? creditBefore : null });
   var newId = detail.sale.id;
   // The corrected invoice keeps the VAT mark, or takes the POS tick sent with the edit.
   var vatOn = p.vat === undefined ? saleVat_(s) : p.vat === true;
@@ -9804,6 +9846,7 @@ var ROUTES = {
   'customer.statement': r_('customers', customerStatement_),
   'customer.statements': r_('customers', function (p, user) { return partyStatements_('customer', p, user); }),
   'customer.delete':  r_('customers', function (p, u) { return partyDelete_('customer', p, u); }, true),
+  'customer.credit_limit': r_('customers', customerCreditLimit_, true),
   'supplier.statements': r_('suppliers', function (p, user) { return partyStatements_('supplier', p, user); }),
   'supplier.delete':  r_('suppliers', function (p, u) { return partyDelete_('supplier', p, u); }, true),
   'customer.payment': r_(null, customerCollect_, true),
@@ -9954,7 +9997,7 @@ function doPost(e) {
     if (!route) fail_('Unknown action: ' + req.action);
     var user = null, info = null;
     var run = function () {
-      _branch = ''; _reqUser = null;
+      _branch = ''; _reqUser = null; _creditOk = !!(req.payload && req.payload.credit_override === true);
       if (!route.public) { user = authUser_(req.token); need_(user, route.perm); if (req.action !== 'logout') branchClosedFail_(user); _reqUser = user; _branch = branchFor_(user, req.branch); }
       if (route.write) {
         info = requestInfo_(req, user);

@@ -3186,3 +3186,22 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .drive-alert-text { flex: 1; display: grid; gap: 2px; font-size: 13.5px; }
 .drive-alert-text b { color: var(--bad); font-size: 14.5px; }
 @media (max-width: 600px) { .drive-alert { flex-wrap: wrap; } .drive-alert .btn { width: 100%; justify-content: center; } }
+/* Customer popup: credit limit */
+.credit-box { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--rack); }
+.credit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.credit-head > b { font-size: 14.5px; }
+.credit-head .muted { font-size: 12.5px; }
+.credit-head .muted b { color: var(--text); }
+.credit-over { color: var(--bad); font-weight: 700; }
+.credit-bar { height: 8px; border-radius: 99px; background: var(--panel-2); margin: 10px 0 12px; overflow: hidden; }
+.credit-bar span { display: block; height: 100%; border-radius: 99px; background: var(--ok); transition: width .3s; }
+.credit-box.near .credit-bar span { background: var(--warn); }
+.credit-box.over { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
+.credit-box.over .credit-bar span { background: var(--bad); }
+.credit-edit { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 6px; }
+.credit-edit .field { flex: 1; min-width: 180px; margin: 0; }
+.credit-edit .check { margin-bottom: 9px; }
+.credit-note { font-size: 12.5px; margin: 8px 0 0; }
+.credit-stop p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
+.credit-stop p.muted { font-size: 13px; }
+.toast-warn { border-left-color: var(--warn); }
