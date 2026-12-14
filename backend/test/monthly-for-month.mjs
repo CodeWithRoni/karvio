@@ -27,7 +27,7 @@ let list=q('expense.recurring.save',{templates:[
 const T=(n)=>list.templates.find((t)=>t.name===n);
 eq([T('Staff Salary').pays_for,T('Internet').pays_for],['last','this'],'pays for last month / this month');
 eq(T('Shop Rent').open.map((o)=>[o.month,o.pay_by]),[[prev,cur+'-10']],'a new "last month" line: last month is paid by the 10th of this month');
-eq(T('Shop Rent').next,{month:cur,pay_by:addM(cur,1)+'-10'},'this month comes next month');
+eq(T('Shop Rent').next,{month:cur,pay_by:addM(cur,1)+'-10',first:false},'this month comes next month');
 eq(T('Staff Salary').open.map((o)=>[o.month,o.amount]),[[prev,8000]],'salary: what the salary sheet says is left');
 // Internet started a month earlier: two months open
 const rows=state.tables.Settings, srow=rows.find((r)=>r.key==='recurring_expenses'), tpl=JSON.parse(srow.value);
@@ -88,3 +88,21 @@ eq(q('expense.limit',{category:'Rent',date:today}).spent,0,'rent paid today was 
 list=q('expense.recurring.save',{templates:list.templates.map((t)=>t.name==='Shop Rent'?{...t,pays_for:'this'}:t)});
 eq([T('Shop Rent').pays_for,T('Shop Rent').since,T('Shop Rent').open.map((o)=>o.month)],['this',cur,[cur]],'rent now pays for this month');
 console.log(`Monthly expenses for another month: ${checks} checks passed`);
+
+// "Starts from": the first month a line is for, whatever month it is saved in
+{
+  const nxt=addM(cur,1), old=addM(cur,-3);
+  let l=q('expense.recurring.save',{templates:[...q('expense.recurring').templates,
+    {name:'New staff',category:'Rent',amount:500,account_id:cash,day:10,pays_for:'last',start:nxt},
+    {name:'Old internet',category:'Internet',amount:700,account_id:cash,day:5,start:old},
+    {name:'Since opening',category:'Other',amount:100,account_id:cash,day:10,pays_for:'last',start:old}]});
+  const S=(n)=>l.templates.find((t)=>t.name===n);
+  eq([S('New staff').start,S('New staff').open,S('New staff').due,S('New staff').next],[nxt,[],false,{month:nxt,pay_by:addM(nxt,1)+'-10',first:true}],'starts next month: nothing due, first month shown');
+  eq(S('Old internet').open.map((o)=>o.month),[old,addM(old,1),addM(old,2),cur],'this-month line from 3 months ago: every month since');
+  eq(S('Since opening').open.map((o)=>o.month),[old,addM(old,1),addM(old,2)],'last-month line: up to last month');
+  bad('expense.recurring.save',{templates:[{name:'Bad',category:'Rent',amount:1,account_id:cash,day:1,start:'2026-13'}]},/month it starts from/);
+  // changing "Pays for" keeps the start month
+  l=q('expense.recurring.save',{templates:l.templates.map((t)=>t.name==='Since opening'?{...t,pays_for:'this'}:t)});
+  eq(S('Since opening').open.map((o)=>o.month),[old,addM(old,1),addM(old,2),cur],'"Pays for" changed: still from its start month');
+  console.log(`Starts from: ${checks} checks so far`);
+}

@@ -6739,7 +6739,9 @@ function recurringStatus_(full) {
     var paidBy = function (m) { var e = done[m] && exps[done[m]]; return e && e.status === 'active' ? e : null; };
     var payBy = function (m) { return (last ? monthAdd_(m, 1) : m) + '-' + dd; };
     var upto = last ? monthAdd_(month, -1) : month; // the newest month that can be paid now
-    var since = t.since || (fallback = fallback || recurringFirstMonth_()), start = last ? monthAdd_(since, -1) : since, from = monthAdd_(month, -RECURRING_BACKLOG);
+    // "Starts from": the first month the cost is for (the month the shop opened); without it, the month the line was turned on
+    var since = t.since || (fallback = fallback || recurringFirstMonth_()), first = /^\d{4}-\d{2}$/.test(String(t.start || '')) ? t.start : last ? monthAdd_(since, -1) : since;
+    var start = first, from = monthAdd_(month, -RECURRING_BACKLOG);
     if (start < from) start = from;
     var open = [], salaryLine = !!(t.staff_id && isSalaryCat_(t.category));
     if (on) for (var m = start; m <= upto; m = monthAdd_(m, 1)) {
@@ -6750,10 +6752,10 @@ function recurringStatus_(full) {
     }
     var lastPaid = null;
     Object.keys(done).sort().reverse().some(function (k) { var e = k <= upto && paidBy(k); if (e) lastPaid = { month: k, date: e.date, amount: num_(e.amount) }; return !!e; });
-    var next = monthAdd_(upto, 1), rec = !!paidBy(upto);
-    var out = Object.assign({}, t, { pays_for: last ? 'last' : 'this', open: open, last_paid: lastPaid, next: on ? { month: next, pay_by: payBy(next) } : null,
+    var next = monthAdd_(upto, 1) < first ? first : monthAdd_(upto, 1), rec = !!paidBy(upto);
+    var out = Object.assign({}, t, { pays_for: last ? 'last' : 'this', start: t.start || '', open: open, last_paid: lastPaid, next: on ? { month: next, pay_by: payBy(next), first: next === first } : null,
       // older names: the month paid now, whether it is paid, and the earlier months still open
-      month: upto, due_date: payBy(upto), recorded: rec, due: on && !rec,
+      month: upto, due_date: payBy(upto), recorded: rec, due: on && !rec && upto >= first,
       missed: open.filter(function (o) { return o.month < upto; }).map(function (o) { return { month: o.month, due_date: o.pay_by }; }),
       due_count: open.length, late_count: open.filter(function (o) { return o.late; }).length });
     delete out.done; return out;
@@ -6780,8 +6782,9 @@ function recurringSave_(p, user) {
     var staffId = isSalaryCat_(cat) ? String(t.staff_id || '') : '';
     if (staffId && !users[staffId]) fail_(name + ': choose the staff member');
     if (staffId && staffSeen[staffId + '|' + nameKey_(cat)]) fail_(users[staffId].name + ' has two salary lines. Keep one line per person'); if (staffId) staffSeen[staffId + '|' + nameKey_(cat)] = 1;
-    var prev = t.id && old[t.id] ? old[t.id] : {}, paysFor = t.pays_for === 'last' ? 'last' : 'this';
-    return { id: prev.id || uid_(), name: name, category: String(cat).trim(), amount: amount, account_id: t.account_id, day: day, active: t.active !== false, staff_id: staffId, pays_for: paysFor,
+    var prev = t.id && old[t.id] ? old[t.id] : {}, paysFor = t.pays_for === 'last' ? 'last' : 'this', start = String(t.start || '').slice(0, 7);
+    if (start && !/^\d{4}-(0[1-9]|1[0-2])$/.test(start)) fail_(name + ': choose the month it starts from');
+    return { id: prev.id || uid_(), name: name, category: String(cat).trim(), amount: amount, account_id: t.account_id, day: day, active: t.active !== false, staff_id: staffId, pays_for: paysFor, start: start,
       // a paused line that is switched back on, or that changes which month it pays for, starts counting again from this month
       since: !prev.id || (prev.active === false && t.active !== false) || (prev.pays_for === 'last' ? 'last' : 'this') !== paysFor ? today_().slice(0, 7) : prev.since || recurringFirstMonth_(), done: recurringDone_(prev),
       last_month: prev.last_month || '', last_expense_id: prev.last_expense_id || '' };

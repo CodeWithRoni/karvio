@@ -54,3 +54,35 @@ test('a "last month" line: pay last month now, counted in last month\'s profit',
   await expect(page.locator('.profit-note[data-note="elsewhere"]')).toContainText(nameOf(prev));
   await expect(page.locator('.profit-note[data-note="pending"]')).toContainText(name);
 });
+
+test('"Starts from": a month picker; nothing is due before that month', async ({ page }) => {
+  const name = `Branch rent ${Date.now()}`;
+  const today = await page.evaluate(() => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10));
+  const next = addM(today.slice(0, 7), 1), nextYear = +next.slice(0, 4);
+  await page.goto('/#/expenses?tab=monthly');
+  await page.getByRole('button', { name: /Set up|Edit list/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Monthly expenses' });
+  if (await dlg.locator('.mx-edit-row').last().getByLabel('Name').inputValue()) await dlg.getByRole('button', { name: 'Add another' }).click();
+  const last = dlg.locator('.mx-edit-row').last();
+  await last.getByLabel('Name').fill(name);
+  await last.getByLabel('Category').selectOption('Rent');
+  await last.getByLabel('Amount').fill('2000');
+  await last.getByLabel('Pays for').selectOption('last');
+  await last.getByRole('button', { name: /^Starts from/ }).click();
+  const pop = last.getByRole('dialog', { name: 'Starts from' });
+  await expect(pop).toBeVisible();
+  await page.keyboard.press('Escape'); // closes the picker only
+  await expect(pop).toHaveCount(0);
+  await expect(dlg).toBeVisible();
+  await last.getByRole('button', { name: /^Starts from/ }).click();
+  const yearNow = +(await pop.locator('.mpick-head b').textContent());
+  if (yearNow < nextYear) await pop.getByRole('button', { name: 'Next year' }).click();
+  await pop.getByRole('button', { name: `${FULL[+next.slice(5, 7) - 1]} ${nextYear}` }).click();
+  await expect(last.getByRole('button', { name: /^Starts from/ })).toContainText(nameOf(next));
+  await dlg.getByRole('button', { name: 'Save list' }).click();
+  await expect(dlg).toHaveCount(0);
+  const row = page.locator(`.mx-row[data-line="${name}"]`);
+  await expect(row).toContainText(`starts ${nameOf(next)}`);
+  await expect(row).not.toHaveClass(/due/);
+  await expect(row).toContainText('first month');
+});
