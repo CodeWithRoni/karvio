@@ -48,6 +48,27 @@ export default function Profit() {
   );
 }
 
+const MONTH_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthFull = (p) => `${MONTH_FULL[Number(p.slice(5, 7)) - 1]} ${p.slice(0, 4)}`;
+const listJoin = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+
+/** Expenses count in the month they are for: say what was paid after the period, what was paid in it for another
+ *  month, and which Monthly expenses of its months are still to pay (so the profit will still go down). */
+function ExpenseMonths({ m }) {
+  if (!m) return null;
+  const boxes = [];
+  if (m.later.length) boxes.push(['later', 'Expenses are counted in the month they are for',
+    <>Included here though paid later: {listJoin(m.later.map((x) => `${x.category} ${money(x.amount)} (${monthFull(x.for_month)}, paid ${fdate(x.date)})`))}. The account went down on the day each was paid.</>]);
+  if (m.elsewhere.length) boxes.push(['elsewhere', 'Paid in this period for another month',
+    <>{money(m.elsewhere_total)} paid in this period ({listJoin(m.elsewhere.map((x) => `${x.category} for ${monthFull(x.for_month)}`))}) is counted in that month's profit, not here.</>]);
+  if (m.pending.length) {
+    const months = [...new Set(m.pending.map((x) => x.month))].sort();
+    boxes.push(['pending', `${listJoin(months.map(monthFull))} ${months.length > 1 ? 'are' : 'is'} not complete yet`,
+      <>Still to pay: {listJoin(m.pending.map((x) => `${x.name} ${money(x.amount)}${months.length > 1 ? ` (${monthFull(x.month)})` : ''}${x.paid ? ` (after ${money(x.paid)} advance or already paid)` : ''}`))}. When you pay {m.pending.length > 1 ? 'them' : 'it'}, {m.pending.length > 1 ? 'they are' : 'it is'} added here, so the profit will go down by about {money(m.pending_total)}.</>]);
+  }
+  return boxes.map(([k, title, body]) => <div className="profit-note" key={k} data-note={k}><b>{title}</b><div className="muted">{body}</div></div>);
+}
+
 function Report({ d, group, setGroup, view, setView }) {
   const s = d.summary;
   return (
@@ -60,6 +81,7 @@ function Report({ d, group, setGroup, view, setView }) {
         <div className={`stat ${tone(s.net)}`}><span>Net profit</span><b>{money(s.net)}</b><small>Net margin {s.net_margin}%</small></div>
       </div>
 
+      <ExpenseMonths m={d.expense_months} />
       <div className="card profit-steps" style={{ marginTop: 14 }}>
         <div className="card-head"><h2>How the profit adds up</h2><span className="muted">{fdate(d.from)}{d.from !== d.to ? ` – ${fdate(d.to)}` : ''}</span></div>
         <table className="lb"><tbody>
@@ -68,7 +90,8 @@ function Report({ d, group, setGroup, view, setView }) {
           <tr className="sub"><td>= Profit on sales</td><td className="r num">{money(s.sales_profit, false)}</td></tr>
           <tr><td>− Profit given back on returns <small className="muted">({s.return_count} return{s.return_count === 1 ? '' : 's'} worth {money(s.returns, false)}, goods back at cost {money(s.returns_cost, false)})</small></td><td className="r num">{money(-s.returns_profit, false)}</td></tr>
           <tr className={`sub ${tone(s.gross)}`}><td><b>= Gross profit</b></td><td className="r num"><b>{money(s.gross, false)}</b></td></tr>
-          <tr><td>− Expenses <small className="muted">({s.expense_count})</small></td><td className="r num">{money(-s.expenses, false)}</td></tr>
+          {d.expenses.length > 1 && d.expenses.length <= 8 && d.expenses.map((x) => <tr key={x.category} className="profit-sub-line"><td>− {x.category} <small className="muted">({x.count})</small></td><td className="r num">{money(-x.amount, false)}</td></tr>)}
+          <tr><td>− Expenses <small className="muted">({s.expense_count}{d.expenses.length > 1 && d.expenses.length <= 8 ? ' · total' : ''})</small></td><td className="r num">{money(-s.expenses, false)}</td></tr>
           {!!s.stock_adjust && <tr><td>{s.stock_adjust < 0 ? '− Stock / warranty loss' : '+ Stock / warranty recovery'} <small className="muted">(stock adjustments at cost)</small></td><td className="r num">{money(s.stock_adjust, false)}</td></tr>}
           {!!s.rebates && <tr><td>+ Supplier rebates <small className="muted">(discounts suppliers gave after the purchase)</small></td><td className="r num">{money(s.rebates, false)}</td></tr>}
           {!!s.writeoffs && <tr><td>− Customer dues written off <small className="muted">(Customer Ledger Adjust deductions)</small></td><td className="r num">{money(-s.writeoffs, false)}</td></tr>}

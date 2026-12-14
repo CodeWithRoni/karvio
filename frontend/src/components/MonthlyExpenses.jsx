@@ -7,48 +7,57 @@ import { TableSkeleton } from './Skeleton';
 import DateInput from './DateInput';
 const isSalaryCat = (c) => /salary|salaries|wage|বেতন/i.test(String(c || ''));
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
-/** True when the books are closed up to (and including) this date in Settings. */
-const isLocked = (d) => { const l = String(useStore.getState().settings.books_locked_until || '').slice(0, 10); return !!l && d <= l; };
-const blank = (cats, accounts) => ({ name: '', category: cats[0] || '', amount: '', account_id: (accounts.find((a) => a.type === 'cash') || accounts[0])?.id || '', day: 1, active: true });
+const blank = (cats, accounts) => ({ name: '', category: cats[0] || '', amount: '', account_id: (accounts.find((a) => a.type === 'cash') || accounts[0])?.id || '', day: 10, pays_for: 'this', active: true });
+const firstOf = (ymd) => `${ymd.slice(0, 7)}-01`;
 
-/** Expenses → Monthly expenses: rent, salary, internet… set once, then recorded each month with one click. */
+/** Expenses → Monthly expenses: rent, salary, internet… set once. Each line pays for this month or for last month
+ *  (November's rent paid 1–10 December); every unpaid month is listed and one Pay can cover several of them. */
 export default function MonthlyExpenses({ cats, onRecorded }) {
   const accounts = useStore((s) => s.accounts);
   const q = useApi('expense.recurring', {});
   const [edit, setEdit] = useState(null); // list being edited
-  const [rec, setRec] = useState(null);   // template being recorded
+  const [pay, setPay] = useState(null);   // line being paid
   const d = q.data;
   if (!d && q.loading) return <div className="card"><TableSkeleton rows={4} cols={5} label="Loading monthly expenses" /></div>;
   if (!d) return <ErrorBox error={q.error} onRetry={q.reload} />;
   const acc = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
   return (
     <div className="card">
-      <div className="card-head"><h2>Monthly expenses {d.due > 0 && <Badge tone="warn">{d.due} due</Badge>}</h2><Btn onClick={() => setEdit(d.templates.map((t) => ({ ...t })))}>{d.templates.length ? 'Edit list' : 'Set up'}</Btn></div>
+      <div className="card-head"><h2>Monthly expenses {d.due > 0 && <Badge tone={d.late ? 'bad' : 'warn'}>{d.due} to pay</Badge>}</h2><Btn onClick={() => setEdit(d.templates.map((t) => ({ ...t })))}>{d.templates.length ? 'Edit list' : 'Set up'}</Btn></div>
       {d.templates.length ? (
         <div className="mx-list">
-          {d.templates.map((t) => (
-            <div className={`mx-row ${t.due || t.missed?.length ? 'due' : ''} ${t.active === false ? 'off' : ''}`} key={t.id}>
-              <div><b>{t.name}</b><small>{t.category}{t.staff_name ? ` · ${t.staff_name}` : ''} · from {acc[t.account_id] || '—'} · every month on day {t.day} · most per month {money(t.amount, false)}</small></div>
-              <b className="num">{money(t.amount)}</b>
-              <div className="mx-state">
-                {t.active === false ? <Badge tone="muted">Paused</Badge> : t.recorded ? <Badge tone="ok">Recorded for this month</Badge> : t.due ? <Badge tone="warn">Due since {fdate(t.due_date)}</Badge> : <Badge tone="muted">Due {fdate(t.due_date)}</Badge>}
-                {t.active !== false && !t.recorded && <Btn size="sm" kind={t.due ? 'primary' : ''} onClick={() => setRec({ ...t, amount: t.amount, date: today(), note: '', for: t.month })}>Record</Btn>}
-              </div>
-              {(t.missed || []).map((m) => (
-                <div className="mx-missed" key={m.month}>
-                  <Badge tone="bad">Not recorded for {monthName(m.month)}</Badge>
-                  <span className="muted">was due {fdate(m.due_date)}</span>
-                  <Btn size="sm" kind="primary" onClick={() => setRec({ ...t, amount: t.amount, date: isLocked(m.due_date) ? today() : m.due_date, note: '', for: m.month })} aria-label={`Record ${t.name} for ${monthName(m.month)}`}>Record {monthName(m.month)}</Btn>
+          {d.templates.map((t) => {
+            const open = t.open || [], off = t.active === false, last = t.pays_for === 'last';
+            return (
+              <div className={`mx-row ${open.length ? 'due' : ''} ${off ? 'off' : ''}`} key={t.id} data-line={t.name}>
+                <div><b>{t.name}</b><small>{t.category}{t.staff_name ? ` · ${t.staff_name}` : ''} · from {acc[t.account_id] || '—'} · <b>pays for {last ? 'last month' : 'this month'}</b> · by day {t.day} · {money(t.amount, false)} a month</small></div>
+                <b className="num">{money(t.amount)}</b>
+                <div className="mx-state">
+                  {off && <Badge tone="muted">Paused</Badge>}
+                  {!off && !!open.length && <Btn size="sm" kind="primary" onClick={() => setPay(t)}>{open.length > 1 ? `Pay ${open.length} months` : 'Pay'}</Btn>}
                 </div>
-              ))}
-            </div>
-          ))}
+                {!off && open.map((o) => (
+                  <div className="mx-missed" key={o.month}>
+                    <Badge tone={o.late ? 'bad' : 'warn'}>{monthName(o.month)}</Badge>
+                    <span className="muted">{o.late ? `late — was to be paid by ${fdate(o.pay_by)}` : `not paid yet — pay by ${fdate(o.pay_by)}`}{o.advance ? ` · ${money(o.advance, false)} advance already given, ${money(o.amount, false)} left` : ''}</span>
+                  </div>
+                ))}
+                {!off && t.last_paid && !open.some((o) => o.month > t.last_paid.month) && (
+                  <div className="mx-missed"><Badge tone="ok">{monthName(t.last_paid.month)}</Badge><span className="muted">paid {fdate(t.last_paid.date)} · {money(t.last_paid.amount, false)}</span></div>
+                )}
+                {!off && t.next && (
+                  <div className="mx-missed"><Badge tone="muted">{monthName(t.next.month)}</Badge><span className="muted">pay between {fdate(firstOf(t.next.pay_by))} and {fdate(t.next.pay_by)}</span></div>
+                )}
+              </div>
+            );
+          })}
         </div>
-      ) : <Empty compact icon="receipt" title="No monthly expenses yet">Add rent, salaries, internet or any bill you pay every month. Each month they come due on their day and are recorded with one click.</Empty>}
+      ) : <Empty compact icon="receipt" title="No monthly expenses yet">Add rent, salaries, internet or any bill you pay every month. Choose whether you pay it for this month or for last month, and pay one or several months at once.</Empty>}
+      {!!d.templates.length && <p className="muted" style={{ fontSize: 12.5, margin: '10px 0 0' }}>Each month is paid once and counts in Profit in the month it is for. Pay can cover several unpaid months together.</p>}
       {edit && <EditList list={edit} cats={cats} accounts={accounts} staff={d.staff || []} onClose={() => setEdit(null)} onSaved={(r) => { q.setData(r); setEdit(null); }} />}
-      {rec && <RecordOne t={rec} accounts={accounts} onClose={() => setRec(null)} onSaved={(r) => { q.setData(r.list); setRec(null); onRecorded?.(); }} />}
+      {pay && <PayMonths t={pay} accounts={accounts} onClose={() => setPay(null)} onSaved={(r) => { q.setData(r.list); setPay(null); onRecorded?.(); }} />}
     </div>
   );
 }
@@ -71,30 +80,50 @@ function EditList({ list, cats, accounts, staff, onClose, onSaved }) {
             </select></Field>}
             <Field label="Amount"><input type="number" min="0" step="any" value={r.amount} onChange={(e) => set(i, 'amount', e.target.value)} /></Field>
             <Field label="Paid from"><Select value={r.account_id} onChange={(v) => set(i, 'account_id', v)} options={accounts} allowEmpty={false} /></Field>
-            <Field label="Day"><input type="number" min="1" max="28" value={r.day} onChange={(e) => set(i, 'day', e.target.value)} aria-label="Day of the month" /></Field>
+            <Field label="Pays for"><select value={r.pays_for === 'last' ? 'last' : 'this'} onChange={(e) => set(i, 'pays_for', e.target.value)} aria-label="Pays for">
+              <option value="this">This month</option><option value="last">Last month</option>
+            </select></Field>
+            <Field label="Pay by day"><input type="number" min="1" max="28" value={r.day} onChange={(e) => set(i, 'day', e.target.value)} aria-label="Pay by day" /></Field>
             <label className="check"><input type="checkbox" checked={r.active !== false} onChange={(e) => set(i, 'active', e.target.checked)} /> Active</label>
             <button type="button" className="del-btn" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${r.name || 'row'}`}>Remove</button>
           </div>
         ))}
-        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Days 1–28 only, so every month has the day. Pausing keeps the line but stops it coming due.</p>
-        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>The amount is also the most that can be spent in a month.<Info>A salary line limits that person's salary (it can be paid in parts from Daily expenses); any other line limits its category.</Info></p>
+        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}><b>Pays for last month</b>: salary or rent paid 1–10 December for November. <b>This month</b>: a bill paid in the month it is for. Pay by day 1–28.</p>
+        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>The amount is also the most that can be spent in a month.<Info>A salary line limits that person's salary and advances for the month; any other line limits its category. Changing "Pays for" starts the line again from this month. Pausing keeps the line but stops it coming due.</Info></p>
       </div>
     </Modal>
   );
 }
 
-function RecordOne({ t, accounts, onClose, onSaved }) {
-  const [f, setF] = useState(t);
+function PayMonths({ t, accounts, onClose, onSaved }) {
+  const [rows, setRows] = useState(() => t.open.map((o) => ({ month: o.month, on: true, amount: String(o.amount), advance: o.advance || 0 })));
+  const [f, setF] = useState({ date: today(), account_id: t.account_id, note: '' });
   const [busy, run] = useAction();
-  const late = t.for && t.for !== t.month;
-  const save = async () => onSaved(await run(() => api('expense.recurring.record', { id: t.id, month: t.for, amount: Number(f.amount), date: f.date, account_id: f.account_id, note: f.note }), `${t.name} recorded${late ? ` for ${monthName(t.for)}` : ''}`));
+  const picked = rows.filter((r) => r.on), total = picked.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const newest = picked.length ? picked[picked.length - 1].month : '';
+  const salary = !!t.staff_id && isSalaryCat(t.category);
+  const set = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const save = async () => onSaved(await run(() => api('expense.recurring.record', { id: t.id, months: picked.map((r) => ({ month: r.month, amount: Number(r.amount) })), date: f.date, account_id: f.account_id, note: f.note }),
+    `${t.name} paid for ${picked.map((r) => monthName(r.month)).join(' and ')}`));
   return (
-    <Modal open size="sm" title={`Record ${t.name}${late ? ` — ${monthName(t.for)}` : ''}`} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} onClick={save}>Record expense</Btn></>}>
+    <Modal open size="sm" title={`Pay ${t.name}`} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} disabled={!picked.length || picked.some((r) => !(Number(r.amount) > 0))} onClick={save}>{picked.length > 1 ? `Record ${picked.length} months` : 'Record payment'}</Btn></>}>
       <div className="form">
-        <Field label="Amount" wide hint="Change it if this month's bill is different."><input type="number" min="0" step="any" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-        <Field label="Date" hint={late ? `${monthName(t.for)} or later. Use the day it was actually paid.` : undefined}><DateInput value={f.date} min={late ? `${t.for}-01` : undefined} max={today()} required onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+        <div className="mx-pay-months" style={{ gridColumn: '1 / -1' }}>
+          <div className="mx-pay-label">Months paid now</div>
+          {rows.map((r, i) => (
+            <label className={`mx-pay-month ${r.on ? '' : 'off'}`} key={r.month}>
+              <input type="checkbox" checked={r.on} onChange={(e) => set(i, 'on', e.target.checked)} aria-label={`Pay ${monthName(r.month)}`} />
+              <span><b>{monthName(r.month)}</b>{!!r.advance && <small className="muted">{money(r.advance, false)} advance already given</small>}</span>
+              <input type="number" min="0" step="any" value={r.amount} disabled={!r.on} onChange={(e) => set(i, 'amount', e.target.value)} aria-label={`Amount for ${monthName(r.month)}`} />
+            </label>
+          ))}
+          <div className="muted" style={{ fontSize: 12.5 }}>{rows.length > 1 ? 'Untick a month to leave it for later. ' : ''}{salary ? 'Paid as salary through Staff & Salary, after advances and cuts of that month.' : "Change an amount if that month's bill was different."}</div>
+        </div>
+        <Field label="Date paid" hint={newest ? `${monthName(newest)} or later: the day the money was paid.` : undefined}><DateInput value={f.date} min={newest ? `${newest}-01` : undefined} max={today()} required onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
         <Field label="Paid from"><Select value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} options={accounts} allowEmpty={false} /></Field>
         <Field label="Note" wide><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Optional" /></Field>
+        <div className="mx-pay-total" style={{ gridColumn: '1 / -1' }}><span className="muted">Total</span><b>{money(total)}</b></div>
       </div>
     </Modal>
   );

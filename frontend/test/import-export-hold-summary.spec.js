@@ -77,24 +77,28 @@ test('activity log lists who did what, with filters', async ({ page, request }) 
   await expect(page.locator('.act-row').first()).toContainText('1,234');
 });
 
-test('monthly expenses: set up, record with one click, shown on the dashboard', async ({ page }) => {
+test('monthly expenses: set up, pay with one click, shown on the dashboard', async ({ page }) => {
+  const name = `Shop rent ${Date.now()}`;
   await page.goto('/#/expenses?tab=monthly');
   await page.getByRole('button', { name: /Set up|Edit list/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Monthly expenses' });
   const rows = dlg.locator('.mx-edit-row');
   const last = rows.last();
-  await last.getByLabel('Name').fill(`Shop rent ${Date.now()}`);
+  await last.getByLabel('Name').fill(name);
   await last.getByLabel('Category').selectOption('Rent');
   await last.getByLabel('Amount').fill('15000');
-  await last.getByLabel('Day of the month').fill('1');
+  await last.getByLabel('Pay by day').fill('1');
   await dlg.getByRole('button', { name: 'Save list' }).click();
   await expect(dlg).toHaveCount(0);
-  const row = page.locator('.mx-row.due').last();
-  await expect(row).toContainText('Due since');
-  await row.getByRole('button', { name: 'Record' }).click();
-  const rec = page.getByRole('dialog', { name: /^Record/ });
-  await rec.getByRole('button', { name: 'Record expense' }).click();
-  await expect(page.locator('.mx-row').last()).toContainText('Recorded for this month');
+  const row = page.locator(`.mx-row[data-line="${name}"]`);
+  await expect(row).toHaveClass(/due/);
+  await expect(row).toContainText('pays for this month');
+  await row.getByRole('button', { name: 'Pay' }).click();
+  const rec = page.getByRole('dialog', { name: `Pay ${name}` });
+  await rec.getByRole('button', { name: 'Record payment' }).click();
+  await expect(rec).toHaveCount(0);
+  await expect(row).not.toHaveClass(/due/);
+  await expect(row).toContainText('paid');
 });
 
 test('supplier prices report marks the cheapest supplier; settings preview the daily summary', async ({ page }) => {

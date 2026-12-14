@@ -88,12 +88,14 @@ bad('hr.attendance',{month:prev,marks:{[rafi.id]:{2:'X'}}},/Use P, A, L or H/);
 // a manager whose expenses need approval: salary payments wait for the admin too
 q('user.save',{id:sumon.id,name:'Sumon',username:'sumon',role:'manager',phone:'01712000012',active:true,perms:['staff_salary','expenses'],approvals:['expense']});
 const st2=login('sumon').token;
-const before=q('hr.month',{month:prev}).rows.find(x=>x.id===rafi.id);
-const held=q('hr.pay',{month:prev,staff_id:rafi.id,kind:'advance',amount:500,account_id:cash},st2);
-ok(held.pending_approval&&held.approval.summary.party==='Advance — Rafi ('+['January','February','March','April','May','June','July','August','September','October','November','December'][Number(prev.slice(5))-1]+' '+prev.slice(0,4)+')'&&held.approval.summary.amount===500,'held for approval: '+JSON.stringify(held.approval.summary));
-ok(q('hr.month',{month:prev}).rows.find(x=>x.id===rafi.id).advance===before.advance,'nothing paid yet');
+// (next month: this month and last month are fully paid, and an advance only comes from what is left of a month's salary)
+const nxt=(()=>{let [y,m]=cur.split('-').map(Number);m++;if(m>12){m=1;y++;}return y+'-'+String(m).padStart(2,'0');})();
+const before=q('hr.month',{month:nxt}).rows.find(x=>x.id===rafi.id);
+const held=q('hr.pay',{month:nxt,staff_id:rafi.id,kind:'advance',amount:500,account_id:cash},st2);
+ok(held.pending_approval&&held.approval.summary.party==='Advance — Rafi ('+['January','February','March','April','May','June','July','August','September','October','November','December'][Number(nxt.slice(5))-1]+' '+nxt.slice(0,4)+')'&&held.approval.summary.amount===500,'held for approval: '+JSON.stringify(held.approval.summary));
+ok(q('hr.month',{month:nxt}).rows.find(x=>x.id===rafi.id).advance===before.advance,'nothing paid yet');
 const dec=q('approval.decide',{id:held.approval.id,decision:'approve'});
-ok(dec.status==='approved'&&/^ADV-/.test(dec.result_no)&&q('hr.month',{month:prev}).rows.find(x=>x.id===rafi.id).advance===before.advance+500,'approved: the advance is paid with its slip');
+ok(dec.status==='approved'&&/^ADV-/.test(dec.result_no)&&q('hr.month',{month:nxt}).rows.find(x=>x.id===rafi.id).advance===before.advance+500,'approved: the advance is paid with its slip');
 // branches: a manager fixed to one branch sees commission earned in every branch
 let br=q('branch.save',{name:'Main Branch'});br=q('branch.save',{name:'Uttara'});
 const mainB=br.list.find(b=>b.main).id, uttara=br.list.find(b=>b.name==='Uttara').id;

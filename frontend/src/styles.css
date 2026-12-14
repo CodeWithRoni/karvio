@@ -1393,9 +1393,18 @@ b.up, .kpi > b.up { color: var(--ok); } b.down, .kpi > b.down { color: var(--bad
 .mx-row small { display: block; color: var(--muted); font-size: 12px; }
 .mx-state { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .mx-edit { display: flex; flex-direction: column; gap: 10px; }
-.mx-edit-row { display: grid; grid-template-columns: 1.4fr 1fr 110px 1fr 70px auto auto; gap: 8px; align-items: end; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.mx-edit-row { display: grid; grid-template-columns: 1.4fr 1fr 100px 1fr 120px 80px auto auto; gap: 8px; align-items: end; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .mx-edit-row .check { padding-bottom: 8px; }
-.mx-edit-row.with-staff { grid-template-columns: 1.3fr 1fr 1fr 100px 1fr 64px auto auto; } /* salary line: the extra Staff column */
+.mx-edit-row.with-staff { grid-template-columns: 1.1fr 1fr 1fr 90px 1fr 124px 72px auto auto; }
+.mx-pay-months { display: grid; gap: 6px; }
+.mx-pay-label { font-size: 13px; font-weight: 600; }
+.mx-pay-month { display: grid; grid-template-columns: auto 1fr 140px; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.mx-pay-month span { display: flex; flex-direction: column; }
+.mx-pay-month small { font-size: 12px; }
+.mx-pay-month input[type=number] { text-align: right; }
+.mx-pay-month.off { opacity: .6; }
+.mx-pay-total { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
+.mx-pay-total b { font-size: 20px; } /* salary line: the extra Staff column */
 @media (max-width: 860px) { .mx-edit-row, .mx-edit-row.with-staff { grid-template-columns: 1fr 1fr; } .mx-row { grid-template-columns: 1fr auto; } .mx-state { grid-column: 1 / -1; justify-content: flex-start; } }
 tr.best td { background: color-mix(in srgb, var(--ok) 9%, transparent); }
 .last-buy small.sup-compare, .sup-compare { display: flex; flex-direction: column; gap: 1px; margin-top: 3px; }
@@ -3205,3 +3214,9 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .credit-stop p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
 .credit-stop p.muted { font-size: 13px; }
 .toast-warn { border-left-color: var(--warn); }
+
+/* Profit: expenses paid for another month, months not complete yet */
+.profit-note { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 10px; background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.profit-note .muted { font-size: 13px; margin-top: 3px; }
+.profit-steps .profit-sub-line td:first-child { padding-left: 22px; color: var(--muted); }
+.form-error { padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--bad) 50%, transparent); background: color-mix(in srgb, var(--bad) 8%, transparent); color: var(--bad); font-size: 13.5px; }

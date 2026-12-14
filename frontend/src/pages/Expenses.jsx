@@ -9,6 +9,9 @@ import { useSearchParams } from 'react-router-dom';
 import MonthlyExpenses from '../components/MonthlyExpenses';
 import DateInput from '../components/DateInput';
 
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "2026-11" → "November 2026": the month an expense counts in for Profit (it can be paid later). */
+const forMonthName = (ym) => (/^\d{4}-\d{2}$/.test(String(ym || '')) ? `${FULL_MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : '');
 const catKey = (c) => String(c || '').trim().replace(/\s+/g, ' ').toLowerCase();
 /** Salary-type categories get a staff member (same rule as the server). */
 export const isSalaryCat = (c) => /salary|salaries|wage|বেতন/i.test(String(c || ''));
@@ -134,11 +137,14 @@ export default function Expenses() {
         onRowClick={open}
         totals={{ amount: rows.filter((x) => x.status === 'active').reduce((a, x) => a + x.amount, 0) }}
         columns={[
-          { key: 'date', label: 'Date', type: 'date' }, { key: 'category', label: 'Category', value: (r) => (r.staff_name ? `${r.category} · ${r.staff_name}` : r.category) }, { key: 'note', label: 'Note' },
+          { key: 'date', label: 'Date', type: 'date' }, { key: 'category', label: 'Category', value: (r) => (r.staff_name ? `${r.category} · ${r.staff_name}` : r.category) },
+          { key: 'for_month', label: 'For month', value: (r) => forMonthName(r.for_month), render: (r) => r.for_month && <Badge tone={r.for_month < String(r.date).slice(0, 7) ? 'warn' : 'muted'}>{forMonthName(r.for_month)}</Badge> },
+          { key: 'note', label: 'Note' },
           { key: 'account_name', label: 'Paid from' }, { key: 'amount', label: 'Amount', type: 'money' }, { key: 'user', label: 'By' },
           { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
           ...(can('cancel') ? [{ key: 'x', label: '', noSort: true, noExport: true, render: (r) => r.status === 'active' && <span onClick={(e) => e.stopPropagation()}><Btn size="sm" kind="danger" onClick={() => setRev({ type: 'expense', id: r.id, label: 'expense' })}>Cancel</Btn></span> }] : [])
         ]} />
+      {rows.some((r) => r.for_month && r.for_month !== String(r.date).slice(0, 7)) && <p className="muted" style={{ fontSize: 12.5, margin: '8px 4px 0' }}><b>Date</b> is the day the money left the account. <b>For month</b> is the month the cost belongs to: Profit counts it there. Orange = paid in a later month.</p>}
       </>}
       {edit && <ExpenseEdit expense={edit} cats={cats} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); changed(); }} />}
       <ReverseDialog open={!!rev} {...(rev || {})} onClose={() => setRev(null)} onDone={changed} />

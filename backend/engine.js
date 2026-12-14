@@ -3134,7 +3134,8 @@ function branchReport_(p, user) {
     add(docBranch_('Sales', r.sale_id), 'profit', -returnProfit_(r));
   });
   all_('Purchases').filter(inRange).forEach(function (r) { var b = docBranch_('Purchases', r.id); add(b, 'purchases', num_(r.total)); add(b, 'purchase_count', 1); });
-  all_('Expenses').filter(inRange).forEach(function (r) { add(docBranch_('Expenses', r.id), 'expenses', num_(r.amount)); });
+  var fmB = expenseForMonthMap_(); // expenses count in the month they are for, like Profit
+  all_('Expenses').filter(function (r) { return inRange({ date: expenseBookDate_(r, fmB), status: r.status }); }).forEach(function (r) { add(docBranch_('Expenses', r.id), 'expenses', num_(r.amount)); });
   var pmap = indexBy_(all_('Products')), transit = { qty: 0, value: 0 }, serialCosts = {}, units = {};
   all_('SerialItems').forEach(function (sn) {
     if (sn.status !== 'in_stock') return;
@@ -6652,12 +6653,12 @@ function expenseLimit_(cat, staffId, date, exceptId) {
   var lines = recurringTemplates_().filter(function (t) { return t.active !== false && nameKey_(t.category) === key && (salary ? String(t.staff_id || '') === String(staffId || '') : true); });
   if (!lines.length) return { limit: null, spent: 0, left: null, month: month, lines: [] };
   var limit = round_(sum_(lines, function (t) { return num_(t.amount); })), spent = 0;
-  var pays = salary ? hrPays_() : {};
+  var pays = salary ? hrPays_() : {}, forMonth = expenseForMonthMap_();
   all_('Expenses').forEach(function (e) {
     if (e.status !== 'active' || e.id === exceptId || nameKey_(e.category) !== key) return;
-    // A salary counts in the month it is for (Staff & Salary / Monthly expenses), not the day it was paid;
+    // Every expense counts in the month it is for (Staff & Salary / Monthly expenses), not the day it was paid;
     // commission and bonus paid from the salary sheet are outside the limit.
-    if ((salary ? hrSalaryMonth_(e, pays) : String(e.date).slice(0, 7)) !== month) return;
+    if ((salary ? hrSalaryMonth_(e, pays) : expenseForMonth_(e, forMonth)) !== month) return;
     if (salary && String(map[e.id] || '') !== String(staffId || '')) return;
     spent = round_(spent + num_(e.amount) - (salary && pays[e.id] ? Math.min(num_(e.amount), num_(pays[e.id].free)) : 0));
   });
@@ -6693,6 +6694,22 @@ function expenseCreate_(p, user) {
   acctTxn_(acc.id, 'out', amt, 'expense', e.id, 'Expense: ' + cat + (p.note ? ' — ' + p.note : ''), user, date);
   return e;
 }
+/* ---- The month an expense is for. Salary, advances and Monthly expenses lines can be paid in another month
+ * (November's rent on 5 December): the account moves on the day paid, but Profit and the monthly limits count
+ * the expense in the month it is for. Any other expense is for the month of its date. */
+function expenseForMonthMap_() {
+  var out = {}, pays = hrPays_();
+  recurringTemplates_().forEach(function (t) { var d = recurringDone_(t); Object.keys(d).forEach(function (m) { if (d[m]) out[d[m]] = m; }); });
+  Object.keys(pays).forEach(function (id) { if (pays[id] && /^\d{4}-\d{2}$/.test(String(pays[id].month || ''))) out[id] = pays[id].month; });
+  return out;
+}
+function expenseForMonth_(e, map) { return (map || expenseForMonthMap_())[e.id] || String(e.date).slice(0, 7); }
+function monthLastDay_(ym) { var n = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate(); return ym + '-' + ('0' + n).slice(-2); }
+/** The date Profit books an expense on: its own date, or the last (first) day of the month it is for when paid later (earlier). */
+function expenseBookDate_(e, map) {
+  var d = String(e.date).slice(0, 10), m = expenseForMonth_(e, map);
+  return m === d.slice(0, 7) ? d : m < d.slice(0, 7) ? monthLastDay_(m) : m + '-01';
+}
 /* ---- Monthly expenses (rent, salary, internet…): templates in Settings 'recurring_expenses' ----
  * Each month a template comes due on its day; "Record" books it as an ordinary expense (editable amount and date).
  * A month counts as done while its recorded expense is active; cancelling that expense makes it due again. */
@@ -6706,22 +6723,46 @@ function recurringFirstMonth_() {
 }
 function monthAdd_(ym, n) { var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + '-' + ('0' + (m + 1)).slice(-2); }
 var RECURRING_BACKLOG = 12; // months looked back for missed entries
-function recurringStatus_() {
-  var today = today_(), month = today.slice(0, 7), exps = indexBy_(all_('Expenses')), fallback = null;
+/** "last": the line pays for the month before (November's rent is paid 1–10 December); "this": for the month it is paid in. */
+function recurringPaysLast_(t) { return t.pays_for === 'last'; }
+/** Each line: the months still to pay (open, oldest first: a month can be paid from its first day, or from the first day
+ *  of the next month for a "last month" line; late after its pay-by day), the newest paid month and the next month.
+ *  full: salary lines also work out what is left to pay from the salary sheet (after advances and cuts). */
+function recurringStatus_(full) {
+  var today = today_(), month = today.slice(0, 7), exps = indexBy_(all_('Expenses')), fallback = null, sheets = {};
+  var sheetRow = function (m, uid) {
+    if (!sheets[m]) { try { sheets[m] = hrSheet_(m); } catch (err) { sheets[m] = { rows: [] }; } }
+    return sheets[m].rows.filter(function (r) { return r.id === uid; })[0];
+  };
   return recurringTemplates_().map(function (t) {
-    var done = recurringDone_(t), day = ('0' + Math.min(28, Math.max(1, Number(t.day) || 1))).slice(-2);
-    var isDone = function (m) { return !!(done[m] && exps[done[m]] && exps[done[m]].status === 'active'); };
-    var since = t.since || (fallback = fallback || recurringFirstMonth_()), from = monthAdd_(month, -RECURRING_BACKLOG), missed = [];
-    if (t.active !== false) for (var m = since > from ? since : from; m < month; m = monthAdd_(m, 1)) if (!isDone(m)) missed.push({ month: m, due_date: m + '-' + day });
-    var rec = isDone(month), dueDate = month + '-' + day, due = t.active !== false && !rec && today >= dueDate;
-    var out = Object.assign({}, t, { month: month, due_date: dueDate, recorded: rec, due: due, missed: missed, due_count: missed.length + (due ? 1 : 0) });
+    var done = recurringDone_(t), dd = ('0' + Math.min(28, Math.max(1, Number(t.day) || 1))).slice(-2), last = recurringPaysLast_(t), on = t.active !== false;
+    var paidBy = function (m) { var e = done[m] && exps[done[m]]; return e && e.status === 'active' ? e : null; };
+    var payBy = function (m) { return (last ? monthAdd_(m, 1) : m) + '-' + dd; };
+    var upto = last ? monthAdd_(month, -1) : month; // the newest month that can be paid now
+    var since = t.since || (fallback = fallback || recurringFirstMonth_()), start = last ? monthAdd_(since, -1) : since, from = monthAdd_(month, -RECURRING_BACKLOG);
+    if (start < from) start = from;
+    var open = [], salaryLine = !!(t.staff_id && isSalaryCat_(t.category));
+    if (on) for (var m = start; m <= upto; m = monthAdd_(m, 1)) {
+      if (paidBy(m)) continue;
+      var o = { month: m, pay_by: payBy(m), late: today > payBy(m), amount: num_(t.amount) };
+      if (full && salaryLine) { var r = sheetRow(m, t.staff_id); if (r) { o.amount = round_(Math.max(r.due, 0)); o.salary = r.salary_for_days; o.advance = r.advance; o.paid = r.paid; o.cut = round_(r.cut + r.other - r.bonus); } }
+      open.push(o);
+    }
+    var lastPaid = null;
+    Object.keys(done).sort().reverse().some(function (k) { var e = k <= upto && paidBy(k); if (e) lastPaid = { month: k, date: e.date, amount: num_(e.amount) }; return !!e; });
+    var next = monthAdd_(upto, 1), rec = !!paidBy(upto);
+    var out = Object.assign({}, t, { pays_for: last ? 'last' : 'this', open: open, last_paid: lastPaid, next: on ? { month: next, pay_by: payBy(next) } : null,
+      // older names: the month paid now, whether it is paid, and the earlier months still open
+      month: upto, due_date: payBy(upto), recorded: rec, due: on && !rec,
+      missed: open.filter(function (o) { return o.month < upto; }).map(function (o) { return { month: o.month, due_date: o.pay_by }; }),
+      due_count: open.length, late_count: open.filter(function (o) { return o.late; }).length });
     delete out.done; return out;
   });
 }
-function recurringList_() {
-  var list = recurringStatus_(), users = indexBy_(all_('Users'));
+function recurringList_(p) {
+  var list = recurringStatus_(!!p), users = indexBy_(all_('Users'));
   list.forEach(function (t) { if (t.staff_id) t.staff_name = (users[t.staff_id] || {}).name || ''; });
-  return { templates: list, due: sum_(list, function (t) { return t.due_count; }), staff: expenseStaffList_() };
+  return { templates: list, due: sum_(list, function (t) { return t.due_count; }), late: sum_(list, function (t) { return t.late_count; }), staff: expenseStaffList_() };
 }
 function recurringSave_(p, user) {
   var list = Array.isArray(p.templates) ? p.templates : [];
@@ -6739,35 +6780,60 @@ function recurringSave_(p, user) {
     var staffId = isSalaryCat_(cat) ? String(t.staff_id || '') : '';
     if (staffId && !users[staffId]) fail_(name + ': choose the staff member');
     if (staffId && staffSeen[staffId + '|' + nameKey_(cat)]) fail_(users[staffId].name + ' has two salary lines. Keep one line per person'); if (staffId) staffSeen[staffId + '|' + nameKey_(cat)] = 1;
-    var prev = t.id && old[t.id] ? old[t.id] : {};
-    return { id: prev.id || uid_(), name: name, category: String(cat).trim(), amount: amount, account_id: t.account_id, day: day, active: t.active !== false, staff_id: staffId,
-      // a paused line that is switched back on starts counting again from this month
-      since: !prev.id || (prev.active === false && t.active !== false) ? today_().slice(0, 7) : prev.since || recurringFirstMonth_(), done: recurringDone_(prev),
+    var prev = t.id && old[t.id] ? old[t.id] : {}, paysFor = t.pays_for === 'last' ? 'last' : 'this';
+    return { id: prev.id || uid_(), name: name, category: String(cat).trim(), amount: amount, account_id: t.account_id, day: day, active: t.active !== false, staff_id: staffId, pays_for: paysFor,
+      // a paused line that is switched back on, or that changes which month it pays for, starts counting again from this month
+      since: !prev.id || (prev.active === false && t.active !== false) || (prev.pays_for === 'last' ? 'last' : 'this') !== paysFor ? today_().slice(0, 7) : prev.since || recurringFirstMonth_(), done: recurringDone_(prev),
       last_month: prev.last_month || '', last_expense_id: prev.last_expense_id || '' };
   });
   setSetting_('recurring_expenses', JSON.stringify(out));
   audit_(user, 'recurring_expenses', { count: out.length });
-  return recurringList_();
+  return recurringList_({});
 }
+/** Pay a line for one or more of its open months at once (two months of internet together): one expense per month,
+ *  each counted in its own month. Payload: id, months [{ month, amount }] (or the older month + amount), date, account_id, note.
+ *  A salary line pays through the salary sheet, so advances and cuts of that month are taken off first. */
 function recurringRecord_(p, user) {
-  var list = recurringTemplates_(), t = list.filter(function (x) { return x.id === p.id; })[0];
+  var t = recurringTemplates_().filter(function (x) { return x.id === p.id; })[0];
   if (!t) fail_('Monthly expense not found');
-  var st = recurringStatus_().filter(function (x) { return x.id === t.id; })[0];
-  var month = p.month ? String(p.month).slice(0, 7) : st.month;
-  if (month === st.month) { if (st.recorded) fail_(t.name + ' is already recorded for ' + month); }
-  else if (!st.missed.some(function (m) { return m.month === month; })) fail_(t.name + ' is not waiting to be recorded for ' + month);
-  var date = p.date ? String(p.date).slice(0, 10) : (month === st.month ? today_() : month + '-' + ('0' + t.day).slice(-2));
-  if (date.slice(0, 7) < month) fail_('Record ' + t.name + ' for ' + month + ' with a date in ' + month + ' or later');
-  _mem.__recurringRecord = true;
-  var e;
-  try { e = expenseCreate_({ category: t.category, staff_id: t.staff_id || '', amount: p.amount === undefined || p.amount === '' ? t.amount : p.amount, account_id: p.account_id || t.account_id,
-    date: date, note: ('Monthly: ' + t.name + (month !== st.month ? ' (' + month + ')' : '') + (p.note ? ' — ' + String(p.note).slice(0, 200) : '')) }, user); }
-  finally { delete _mem.__recurringRecord; }
-  t.done = recurringDone_(t); t.done[month] = e.id;
-  if (!t.since) t.since = recurringFirstMonth_();
-  if (!t.last_month || month >= t.last_month) { t.last_month = month; t.last_expense_id = e.id; }
-  setSetting_('recurring_expenses', JSON.stringify(list));
-  return { expense: e, list: recurringList_() };
+  var st = recurringStatus_(true).filter(function (x) { return x.id === t.id; })[0];
+  var asked = Array.isArray(p.months) && p.months.length ? p.months : [{ month: p.month || st.month, amount: p.amount }];
+  if (asked.length > 24) fail_('Pay up to 24 months at once');
+  var seen = {}, done = recurringDone_(t), exps = indexBy_(all_('Expenses'));
+  var items = asked.map(function (x) {
+    var m = String((x && x.month) || '').slice(0, 7), o = st.open.filter(function (q) { return q.month === m; })[0];
+    if (seen[m]) fail_(t.name + ': ' + m + ' is chosen twice'); seen[m] = 1;
+    if (!o) fail_(done[m] && exps[done[m]] && exps[done[m]].status === 'active' ? t.name + ' is already recorded for ' + m : t.name + ' is not waiting to be recorded for ' + m);
+    var amt = x.amount === undefined || x.amount === null || x.amount === '' ? o.amount : round_(x.amount);
+    if (!(amt > 0)) fail_(t.name + ' for ' + hrMonthName_(m) + ': amount must be more than 0');
+    return { month: m, amount: amt };
+  }).sort(function (a, b) { return a.month < b.month ? -1 : 1; });
+  var date = p.date ? String(p.date).slice(0, 10) : today_(), newest = items[items.length - 1].month;
+  if (date.slice(0, 7) < newest) fail_('Record ' + t.name + ' for ' + newest + ' with a date in ' + newest + ' or later');
+  var account = p.account_id || t.account_id, note = p.note ? String(p.note).slice(0, 200) : '', ids = [];
+  var salaryLine = !!(t.staff_id && isSalaryCat_(t.category));
+  items.forEach(function (it) {
+    if (salaryLine) { // through the salary sheet: slip, advances and cuts of that month
+      var row = hrSheet_(it.month).rows.filter(function (r) { return r.id === t.staff_id; })[0];
+      if (!row) fail_('Staff member not found');
+      ids.push(hrPayOne_(it.month, 'salary', row, it.amount, { account_id: account, date: date, note: note }, user).expense_id);
+      return;
+    }
+    _mem.__recurringRecord = true;
+    var e;
+    try { e = expenseCreate_({ category: t.category, amount: it.amount, account_id: account, date: date,
+      note: 'Monthly: ' + t.name + ' (' + hrMonthName_(it.month) + ')' + (note ? ' — ' + note : '') }, user); }
+    finally { delete _mem.__recurringRecord; }
+    var list = recurringTemplates_(), x = list.filter(function (y) { return y.id === t.id; })[0];
+    x.done = recurringDone_(x); x.done[it.month] = e.id;
+    if (!x.since) x.since = recurringFirstMonth_();
+    if (!x.last_month || it.month >= x.last_month) { x.last_month = it.month; x.last_expense_id = e.id; }
+    setSetting_('recurring_expenses', JSON.stringify(list));
+    ids.push(e.id);
+  });
+  var byId = indexBy_(all_('Expenses')), made = ids.map(function (id) { var o = Object.assign({}, byId[id]); delete o._row; return o; });
+  if (items.length > 1 || salaryLine) audit_(user, 'recurring_pay', { name: t.name, months: items.map(function (i) { return i.month; }), amount: round_(sum_(items, function (i) { return i.amount; })) });
+  return { expense: made[0], expenses: made, list: recurringList_({}) };
 }
 /**
  * Edit an active expense and its account entry together. Category and note are ordinary edits;
@@ -6803,10 +6869,10 @@ function expenseUpdate_(p, user) {
   return o;
 }
 function expensesList_(p, user, allRows) {
-  var accs = indexBy_(all_('Accounts')), staff = expenseStaffMap_(), users = indexBy_(all_('Users'));
+  var accs = indexBy_(all_('Accounts')), staff = expenseStaffMap_(), users = indexBy_(all_('Users')), fm = expenseForMonthMap_();
   return all_('Expenses').filter(function (e) { return branchSees_('Expenses', e.id) && inRange_(e.date, p.from, p.to) && (!p.category || e.category === p.category) && (!p.status || e.status === p.status); })
     .sort(function (a, b) { return b._row - a._row; })
-    .map(function (e) { var o = Object.assign({}, e); delete o._row; o.account_name = accs[e.account_id] ? accs[e.account_id].name : ''; if (staff[e.id]) { o.staff_id = staff[e.id]; o.staff_name = (users[staff[e.id]] || {}).name || ''; } return o; });
+    .map(function (e) { var o = Object.assign({}, e); delete o._row; o.for_month = expenseForMonth_(e, fm); o.account_name = accs[e.account_id] ? accs[e.account_id].name : ''; if (staff[e.id]) { o.staff_id = staff[e.id]; o.staff_name = (users[staff[e.id]] || {}).name || ''; } return o; });
 }
 
 /* ============================================================================
@@ -8234,12 +8300,13 @@ function reportAdjustments_(from, to, key) {
     supplier_charges: ledgerChargeTotal_('supplier', from, to, key, fixed)
   };
 }
-function profitSummary_(from, to) {
+function profitSummary_(from, to, forMonth) {
   var inR = function (x) { return x.status === 'active' && inRange_(x.date, from, to); };
-  var salesById = indexBy_(all_('Sales'));
+  var salesById = indexBy_(all_('Sales')), fm = forMonth || expenseForMonthMap_();
   var s = all_('Sales').filter(function (x) { return inR(x) && profitSaleVisible_(x); });
   var r = all_('SalesReturns').filter(function (x) { return inR(x) && profitReturnVisible_(x, salesById); });
-  var e = all_('Expenses').filter(function (x) { return inR(x) && branchSees_('Expenses', x.id); });
+  // expenses count in the month they are for (November's rent paid in December is November's)
+  var e = all_('Expenses').filter(function (x) { return x.status === 'active' && inRange_(expenseBookDate_(x, fm), from, to) && branchSees_('Expenses', x.id); });
   var sales = round_(sum_(s, function (x) { return x.total; })), returns = round_(sum_(r, function (x) { return x.total; }));
   var o = {
     invoices: s.length, sales: sales, discount: round_(sum_(s, function (x) { return x.discount; })),
@@ -8278,12 +8345,13 @@ function profitReport_(p, user) {
   var salesById = indexBy_(all_('Sales'));
   var sales = all_('Sales').filter(function (x) { return inR(x) && profitSaleVisible_(x); });
   var rets = all_('SalesReturns').filter(function (x) { return inR(x) && profitReturnVisible_(x, salesById); });
-  var exps = all_('Expenses').filter(function (x) { return inR(x) && branchSees_('Expenses', x.id); });
+  var fm = expenseForMonthMap_(), book = function (x) { return expenseBookDate_(x, fm); };
+  var exps = all_('Expenses').filter(function (x) { return x.status === 'active' && inRange_(book(x), from, to) && branchSees_('Expenses', x.id); });
 
   var tl = {}, row = function (k) { return tl[k] = tl[k] || { period: k, invoices: 0, sales: 0, cost: 0, returns: 0, returns_profit: 0, gross: 0, expenses: 0, net: 0 }; };
   sales.forEach(function (s) { var r = row(key(s.date)); r.invoices++; r.sales += s.total; r.cost += s.cost; r.gross += s.profit; });
   rets.forEach(function (x) { var r = row(key(x.date)); r.returns += x.total; r.returns_profit += returnProfit_(x); r.gross -= returnProfit_(x); });
-  exps.forEach(function (x) { row(key(x.date)).expenses += x.amount; });
+  exps.forEach(function (x) { row(key(book(x))).expenses += x.amount; });
   var adjustments = reportAdjustments_(from, to, key);
   var adj = adjustments.stock_adjust, reb = adjustments.rebates, wo = adjustments.writeoffs;
   var cch = adjustments.customer_charges, sch = adjustments.supplier_charges;
@@ -8336,9 +8404,32 @@ function profitReport_(p, user) {
   exps.forEach(function (x) { var c = x.category || 'Other', r = ec[c] = ec[c] || { category: c, count: 0, amount: 0 }; r.count++; r.amount += x.amount; });
   var expenses = Object.keys(ec).map(function (k) { ec[k].amount = round_(ec[k].amount); return ec[k]; }).sort(function (a, b) { return b.amount - a.amount; });
 
-  var summary = profitSummary_(from, to);
+  var summary = profitSummary_(from, to, fm);
   summary.items_profit = round_(itemsProfit);
-  return { from: from, to: to, group: group, summary: summary, timeline: timeline, products: products, staff: staff, expenses: expenses };
+  return { from: from, to: to, group: group, summary: summary, timeline: timeline, products: products, staff: staff, expenses: expenses, expense_months: expenseMonthNotes_(from, to, fm, exps) };
+}
+/** For the Profit page: expenses of this period paid after it, expenses paid in it for another month (counted there),
+ *  and Monthly expenses lines of its months that are not paid yet (the months are not complete). */
+function expenseMonthNotes_(from, to, fm, exps) {
+  var item = function (x) { return { id: x.id, category: x.category, note: x.note, date: x.date, for_month: expenseForMonth_(x, fm), amount: num_(x.amount) }; };
+  var later = exps.filter(function (x) { return String(x.date).slice(0, 10) > to; }).map(item);
+  var elsewhere = all_('Expenses').filter(function (x) { return x.status === 'active' && branchSees_('Expenses', x.id) && inRange_(x.date, from, to) && !inRange_(expenseBookDate_(x, fm), from, to); }).map(item);
+  var month = today_().slice(0, 7), first = from.slice(0, 7), lastM = to.slice(0, 7) < month ? to.slice(0, 7) : month, pending = [];
+  if (first <= lastM && monthAdd_(first, 24) > lastM) {
+    var monthsIn = {}; for (var m = first; m <= lastM; m = monthAdd_(m, 1)) monthsIn[m] = 1;
+    recurringStatus_(false).forEach(function (t) {
+      if (t.active === false) return;
+      t.open.forEach(function (o) { if (monthsIn[o.month]) pending.push({ name: t.name, month: o.month, pay_by: o.pay_by, amount: o.amount, staff_id: t.staff_id || '' }); });
+      // a "last month" line: this month is paid next month, so it is still to come
+      if (t.pays_for === 'last' && t.next && monthsIn[t.next.month]) pending.push({ name: t.name, month: t.next.month, pay_by: t.next.pay_by, amount: num_(t.amount), staff_id: t.staff_id || '', later: true });
+    });
+    pending.forEach(function (x) { // a salary: what is left after the advances and salary already paid for that month
+      if (!x.staff_id) return;
+      var paid = expenseLimit_(hrSalaryCategory_() || 'Salary', x.staff_id, x.month + '-01').spent; x.paid = round_(paid); x.amount = round_(Math.max(x.amount - paid, 0));
+    });
+  }
+  var sum = function (l) { return round_(sum_(l, function (x) { return x.amount; })); };
+  return { later: later, later_total: sum(later), elsewhere: elsewhere, elsewhere_total: sum(elsewhere), pending: pending, pending_total: sum(pending) };
 }
 
 /** Activity log (Admin → Activity log): who did what, newest first. Filters: from / to (dates), user, text. Day-close
@@ -8385,6 +8476,7 @@ function dashboard_(p, user) {
   }
   var out = { limited: !full, user: user.name, date: today };
 
+  var fmDash = full ? expenseForMonthMap_() : {};
   function cards(period) {
     var f = inP[period];
     var s = sales.filter(function (x) { return f(x.date); });
@@ -8393,7 +8485,7 @@ function dashboard_(p, user) {
     var sr = all_('SalesReturns').filter(function (x) { return visible('SalesReturns', x) && f(x.date); });
     var pu = all_('Purchases').filter(function (x) { return visible('Purchases', x) && f(x.date); });
     var pr = all_('PurchaseReturns').filter(function (x) { return visible('PurchaseReturns', x) && f(x.date); });
-    var ex = all_('Expenses').filter(function (x) { return visible('Expenses', x) && f(x.date); });
+    var ex = all_('Expenses').filter(function (x) { return visible('Expenses', x) && f(expenseBookDate_(x, fmDash)); });
     c.sales_returns = round_(sum_(sr, function (x) { return x.total; }));
     c.purchases = round_(sum_(pu, function (x) { return x.total; }));
     c.purchase_returns = round_(sum_(pr, function (x) { return x.total; }));
@@ -8432,7 +8524,7 @@ function dashboard_(p, user) {
     var row = { key: r[0], label: r[1], from: r[2], to: r[3], sales: tot, invoices: s.length, returns: ret, net: round_(tot - ret) };
     if (showCost && full) row.profit = round_(sum_(s, function (x) { return x.profit; }) - sum_(srAll.filter(inR), function (x) { return returnProfit_(x); }));
     if (full) {
-      var sr = srAll.filter(inR), pu = puAll.filter(inR), pr = prAll.filter(inR), ex = exAll.filter(inR);
+      var sr = srAll.filter(inR), pu = puAll.filter(inR), pr = prAll.filter(inR), ex = exAll.filter(function (x) { return inR({ date: expenseBookDate_(x, fmDash) }); });
       row.sales_returns = { amount: ret, count: sr.length };
       row.purchases = { amount: round_(sum_(pu, function (x) { return x.total; })), count: pu.length };
       row.purchase_returns = { amount: round_(sum_(pr, function (x) { return x.total; })), count: pr.length };
@@ -8613,11 +8705,11 @@ function profitLoss_(p, user) {
   if (from && to && from > to) fail_('From date must not be after To date');
   var cmp = p.compare === false ? null : comparePeriod_(from, to);
   var periods = [{ key: 'current', from: from, to: to }].concat(cmp ? [{ key: 'previous', from: cmp.from, to: cmp.to }] : []);
-  var sums = {}, cats = {};
+  var sums = {}, cats = {}, fmPL = expenseForMonthMap_();
   periods.forEach(function (per) {
-    sums[per.key] = profitSummary_(per.from, per.to);
+    sums[per.key] = profitSummary_(per.from, per.to, fmPL);
     all_('Expenses').forEach(function (e) {
-      if (e.status !== 'active' || !branchSees_('Expenses', e.id) || !inRange_(e.date, per.from, per.to)) return;
+      if (e.status !== 'active' || !branchSees_('Expenses', e.id) || !inRange_(expenseBookDate_(e, fmPL), per.from, per.to)) return;
       var c = String(e.category || 'Other'); cats[c] = cats[c] || {}; cats[c][per.key] = round_((cats[c][per.key] || 0) + num_(e.amount));
     });
   });
@@ -9293,6 +9385,8 @@ function hrPayOne_(month, kind, row, amount, p, user) {
     if (!row.line) fail_(row.name + ' has no salary yet. Add a Salary line for them in Expenses → Monthly expenses');
     if (amt > row.due + 0.005) fail_(row.name + ' is owed ' + Math.max(row.due, 0) + ' for ' + hrMonthName_(month));
   }
+  // an advance comes out of that month's own salary: never more than what is still left to pay for the month
+  if (kind === 'advance' && row.line && amt > row.due + 0.005) fail_('An advance can only come from ' + hrMonthName_(month) + "'s own salary. " + row.name + ' can get at most ' + round_(Math.max(row.due, 0)) + ' more this month');
   if (kind === 'commission' && amt > row.commission_due + 0.005) fail_(row.name + ' has ' + Math.max(row.commission_due, 0) + ' commission to pay for ' + hrMonthName_(month));
   var cat = row.line ? row.line.category : hrSalaryCategory_();
   if (!cat) fail_('Add a Salary category under Expenses → Categories first');
@@ -9627,7 +9721,8 @@ function reportsRaw_(p, user) {
     all_('SalesReturns').forEach(function (s) { var os = saleOf(s.sale_id); if (s.status === 'active' && !!os && (can_(user, 'sales.all') || os.user_id === user.id) && branchSees_('SalesReturns', s.id) && inRange_(s.date, from, to)) { var r = d_(s.date); r.returns += s.total; r.profit -= returnProfit_(s); } });
     all_('Purchases').forEach(function (s) { if (s.status === 'active' && inRange_(s.date, from, to) && branchSees_('Purchases', s.id)) d_(s.date).purchases += s.total; });
     all_('PurchaseReturns').forEach(function (s) { if (s.status === 'active' && inRange_(s.date, from, to) && branchSees_('PurchaseReturns', s.id)) d_(s.date).purchase_returns += s.total; });
-    all_('Expenses').forEach(function (s) { if (s.status === 'active' && inRange_(s.date, from, to) && branchSees_('Expenses', s.id)) { var r = d_(s.date); r.expenses += s.amount; r.profit -= s.amount; } });
+    var fmD = expenseForMonthMap_(); // in the month they are for, like Profit
+    all_('Expenses').forEach(function (s) { var bd = expenseBookDate_(s, fmD); if (s.status === 'active' && inRange_(bd, from, to) && branchSees_('Expenses', s.id)) { var r = d_(bd); r.expenses += s.amount; r.profit -= s.amount; } });
     var adjustments = reportAdjustments_(from, to, function (d) { return d; });
     ['stock_adjust', 'rebates', 'writeoffs', 'customer_charges', 'supplier_charges'].forEach(function (kind) {
       var values = adjustments[kind], sign = kind === 'writeoffs' || kind === 'supplier_charges' ? -1 : 1;

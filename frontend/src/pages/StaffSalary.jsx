@@ -231,17 +231,20 @@ function PayForm({ d, pay, onClose, onDone }) {
   const [busy, run] = useAction();
   const row = d.rows.find((r) => r.id === f.staff_id);
   const label = { salary: 'Pay salary', advance: 'Give advance', commission: 'Pay commission' }[pay.kind];
+  // an advance only comes out of what is left of this month's salary
+  const advLeft = pay.kind === 'advance' && row?.line ? Math.max(row.due, 0) : null, overAdv = advLeft !== null && Number(f.amount) > advLeft + 0.005;
   const save = async () => {
     const r = await run(() => api('hr.pay', { month: d.month, kind: pay.kind, staff_id: f.staff_id, amount: Number(f.amount), account_id: f.account_id, date: f.date, note: f.note }), `${label}: done`);
     if (r) onDone(r);
   };
   return (
     <Modal open size="sm" title={`${label} — ${d.month_name}`} onClose={onClose}
-      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} disabled={!f.staff_id || !(Number(f.amount) > 0) || !f.account_id} onClick={save}>{label}</Btn></>}>
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} disabled={!f.staff_id || !(Number(f.amount) > 0) || !f.account_id || overAdv} onClick={save}>{label}</Btn></>}>
       <div className="form-grid">
         <Field label="Staff" wide>{pay.row ? <b>{pay.row.name}</b> : <Select value={f.staff_id} onChange={(v) => setF({ ...f, staff_id: v })} placeholder="Choose a person" options={staff.map((r) => ({ id: r.id, name: r.name }))} />}</Field>
-        <Field label="Amount" hint={row ? (pay.kind === 'salary' ? `Due: ${money(row.due)}` : pay.kind === 'commission' ? `Commission to pay: ${money(row.commission_due)}` : row.line ? `Salary ${money(row.salary)} · already ${money(row.advance)} advance, ${money(row.paid)} paid` : 'No salary line yet') : ''}>
-          <input type="number" min="0" step="any" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        <Field label="Amount" hint={row ? (pay.kind === 'salary' ? `Due: ${money(row.due)}` : pay.kind === 'commission' ? `Commission to pay: ${money(row.commission_due)}` : row.line ? `Salary ${money(row.salary)} · already ${money(row.advance)} advance, ${money(row.paid)} paid · ${money(advLeft)} can still be given for ${d.month_name}` : 'No salary line yet') : ''}>
+          <input type="number" min="0" step="any" value={f.amount} className={overAdv ? 'invalid' : ''} aria-invalid={overAdv || undefined} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        {overAdv && <div className="form-error" role="alert" style={{ gridColumn: '1 / -1' }}>An advance can only come from {d.month_name}'s own salary. {row.name} can get at most {money(advLeft)} more this month.</div>}
         <Field label="Paid from"><AccountPick d={d} value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} /></Field>
         <Field label="Date paid"><DateInput value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
         <Field label="Note" wide><input value={f.note} maxLength={150} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Optional" /></Field>
