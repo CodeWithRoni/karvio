@@ -69,6 +69,18 @@ export function createAdmin({control, connection = {}, secure = true, onShopsCha
         if (!shop) throw new Error('Shop not found');
         return shopSalesHistory(shop, body, {connection});
       }
+      case 'shop.invoice_link': {
+        // Open one invoice as the shop shows it to its customer (Print, Download PDF): a one-hour link made by the
+        // shop's own engine through the server gateway (internal only), so the shop's books stay consistent.
+        const shop = (await control.query('select subdomain, db_name from shops where subdomain=$1', [String(body.subdomain || '')])).rows[0];
+        if (!shop) throw new Error('Shop not found');
+        const t = await tenantOf(shop.subdomain);
+        if (!t?.handler?.internal) throw new Error('This shop cannot open invoices right now');
+        const r = await t.handler.internal({action: 'admin.invoice_link', payload: {sale_id: String(body.sale_id || '').slice(0, 64)}});
+        if (!r.ok) throw new Error(r.error || 'Could not open the invoice');
+        console.log(`Admin ${who} opened invoice ${r.data.invoice_no} of ${shop.subdomain}`);
+        return r.data;
+      }
       case 'shop.db_tables': {
         const shop = (await control.query('select subdomain, db_name from shops where subdomain=$1', [String(body.subdomain || '')])).rows[0];
         if (!shop) throw new Error('Shop not found');

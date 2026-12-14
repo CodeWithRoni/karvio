@@ -38,7 +38,7 @@ export async function shopSalesHistory(shop, options, {connection = {}} = {}) {
       const main = branches.find(b => b.main && b.active) || branches.find(b => b.active);
       const names = new Map(branches.map(b => [b.id, b.name]));
       const sales = await bounded(`select s._position, s.id, s.invoice_no, s.date, s.customer_id, s.customer_name,
-          s.total, s.paid, s.due, s.status, s.user_name,
+          s.total, s.paid, s.due, s.cost, s.profit, s.status, s.user_name,
           coalesce(nullif(b.cells->>2, ''), $5) as branch_id
         from public."Sales" s
         left join karvio_private.private_rows b on b.sheet='__KarvioBranchRows' and b.cells->>0='d|Sales|' || s.id
@@ -60,12 +60,12 @@ export async function shopSalesHistory(shop, options, {connection = {}} = {}) {
       const {dues, collections} = createRuntime({tables, metadata: {}, compactRows: true}).invoiceReceipts();
       const rows = sales.map(s => ({
         id:s.id, invoice_no:s.invoice_no, date:s.date, customer:s.customer_name || 'Cash', staff:s.user_name,
-        branch:names.get(s.branch_id) || 'Main Branch', total:money(s.total), paid:money(s.paid),
+        branch:names.get(s.branch_id) || 'Main Branch', total:money(s.total), cost:money(s.cost), profit:money(s.profit), paid:money(s.paid),
         collected:money(collections[s.id]), due:s.customer_id ? money(dues[s.id] ?? s.due) : money(s.due)
       }));
       const totals = rows.reduce((t,r) => ({
-        sales:t.sales+r.total, received:t.received+r.paid+r.collected, due:t.due+r.due
-      }), {sales:0,received:0,due:0});
+        sales:t.sales+r.total, cost:t.cost+r.cost, profit:t.profit+r.profit, received:t.received+r.paid+r.collected, due:t.due+r.due
+      }), {sales:0,cost:0,profit:0,received:0,due:0});
       Object.keys(totals).forEach(k => { totals[k] = money(totals[k]); });
       const pages = Math.max(1, Math.ceil(rows.length/pageSize));
       const current = Math.min(page, pages);

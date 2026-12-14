@@ -3395,6 +3395,72 @@ function accountLedger_(p, user) {
  *  9. USERS & SETTINGS
  * ========================================================================== */
 function usersList_() { var ub = userBranches_(); return all_('Users').map(function (u) { var o = pubUser_(u); o.branch_id = ub[u.id] || ''; o.perms = permsForUser_(u); o.perms_custom = u.role !== 'admin' && !!userPermsSaved_(u.id); return o; }); }
+/* ---- Deleting a user who never did anything. A user with any record (a sale, purchase, payment, expense,
+ * stock change, service job, approval, attendance, salary, or any action in the Activity log) is never deleted:
+ * the records and the accounts must keep the person they belong to. Signing in is not a record. */
+var USER_ACTIVITY_LABELS = { Sales: 'sales', SaleItems: 'sales', Purchases: 'purchases', PurchaseItems: 'purchases', SalesReturns: 'sales returns', SalesReturnItems: 'sales returns',
+  PurchaseReturns: 'purchase returns', PurchaseReturnItems: 'purchase returns', Expenses: 'expenses', AccountTxns: 'account entries', CustomerLedger: 'customer ledger entries',
+  SupplierLedger: 'supplier ledger entries', ItemEvents: 'stock changes', WarrantyClaims: 'warranty claims', Repairs: 'service jobs', SerialItems: 'stock items', AuditLog: 'other actions in the Activity log' };
+var USER_NAME_FIELDS = { user: 1, user_name: 1, created_by: 1, technician_name: 1, cancelled_by: 1, by: 1 };
+/** Settings that only hold who may do what (not anything the user did). */
+function userConfigKey_(k) { return /^(uperm_|user_branches$|approval_users$|uname_hist$|hr_cfg$|role_perms$|account_branches$|recurring_expenses$|credit_limits$)/.test(k); }
+function userActivity_(u) {
+  var name = String(u.name || ''), id = String(u.id), parts = {}, add = function (label) { parts[label] = (parts[label] || 0) + 1; };
+  Object.keys(SCHEMA).forEach(function (t) {
+    if (t === 'Users' || t === 'Settings' || t === 'SmsLog' || t === 'InvoiceLinks') return;
+    var rows; try { rows = all_(t); } catch (e) { return; }
+    var label = USER_ACTIVITY_LABELS[t] || 'other records';
+    rows.forEach(function (r) {
+      if (t === 'AuditLog') { if (name && String(r.user) === name && r.action !== 'session_signout') add(label); return; }
+      for (var k in r) {
+        if (k === '_row' || k === 'id') continue;
+        var v = r[k];
+        if (v === id || (USER_NAME_FIELDS[k] && name && String(v) === name)) { add(label); return; }
+      }
+    });
+  });
+  all_('Settings').forEach(function (r) {
+    var k = String(r.key || ''); if (userConfigKey_(k)) return;
+    if (String(r.value || '').indexOf(id) >= 0) add(/^hr_(att|adj)_/.test(k) ? 'attendance or salary records' : /^hr_pay$|^expense_staff$/.test(k) ? 'salary payments' : 'other records');
+  });
+  try { approvalRows_().forEach(function (x) { if (JSON.stringify(x.o).indexOf(id) >= 0) add('approval requests'); }); } catch (e) {}
+  var list = Object.keys(parts).map(function (k) { return { label: k, count: parts[k] }; }).sort(function (a, b) { return b.count - a.count; });
+  return { total: sum_(list, function (x) { return x.count; }), parts: list };
+}
+function userTarget_(p, user) {
+  if (user.role !== 'admin') fail_('Only an Administrator can delete a user');
+  var u = all_('Users').filter(function (x) { return x.id === String(p.id || ''); })[0];
+  if (!u) fail_('User not found');
+  return u;
+}
+function userDeleteBlock_(u, user) {
+  if (String(u.username).toLowerCase() === OWNER_USERNAME) return 'The Administrator account is the shop owner and is never deleted';
+  if (u.id === user.id) return 'You cannot delete yourself';
+  var line = recurringTemplates_().filter(function (t) { return t.staff_id === u.id; })[0];
+  if (line) return u.name + ' has a salary line in Monthly expenses ("' + line.name + '"). Remove that line first';
+  return '';
+}
+/** What a user has done: { can_delete, reason, total, parts }. */
+function userActivityInfo_(p, user) {
+  var u = userTarget_(p, user), block = userDeleteBlock_(u, user), act = userActivity_(u);
+  return { id: u.id, name: u.name, username: u.username, active: !!u.active, can_delete: !block && !act.total, reason: block || (act.total ? 'has records' : ''), total: act.total, parts: act.parts };
+}
+function userDelete_(p, user) {
+  var u = userTarget_(p, user), block = userDeleteBlock_(u, user);
+  if (block) fail_(block);
+  var act = userActivity_(u);
+  if (act.total) fail_(u.name + ' cannot be deleted: there are records of their work (' + act.parts.map(function (x) { return x.count + ' ' + x.label; }).join(', ') + '). Turn off "Can sign in" instead');
+  confirmAdmin_(user, p.password);
+  remove_('Users', u.id);
+  // what only said who may do what goes with the user
+  setSetting_('uperm_' + u.id, '');
+  var ub = userBranches_(); if (ub[u.id] !== undefined) { delete ub[u.id]; setSetting_('user_branches', JSON.stringify(ub)); }
+  var ap = approvalUsers_(); if (ap[u.id]) { delete ap[u.id]; setSetting_('approval_users', JSON.stringify(ap)); }
+  var cfg = jsonSetting_('hr_cfg', null); if (cfg && cfg.staff && cfg.staff[u.id]) { delete cfg.staff[u.id]; setSetting_('hr_cfg', JSON.stringify(cfg)); }
+  try { var live = propJson_('karvio_sessions', {}), changed = false; Object.keys(live).forEach(function (sid) { var x = live[sid] || {}; if (x.id === u.id || x.uid === u.id || x.user_id === u.id) { delete live[sid]; changed = true; } }); if (changed) propPut_('karvio_sessions', live); } catch (e) {}
+  audit_(user, 'user_delete', { name: u.name, username: u.username, role: u.role });
+  return usersList_();
+}
 function userSave_(p, user) {
   var username = String(p.username || '').trim().toLowerCase();
   if (!username || !String(p.name || '').trim()) fail_('Name and username are required');
@@ -4058,6 +4124,18 @@ function invoiceLinkCreate_(saleId) {
   var token = newLinkToken_(), created = now_();
   var row = insert_('InvoiceLinks', { token_hash: linkHash_(token), sale_id: saleId, created_at: created, expires_at: linkExpiry_(created) });
   return { id: row.id, url: linkBase_() + linkPath_() + 'i/' + token, expires_at: row.expires_at };
+}
+/** A short-lived link (1 hour) to one invoice, for the server owner's admin panel (Sales History → open the
+ *  invoice with Print and PDF). Only the server gateway runs it (engine-overrides: admin.invoice_link). */
+var ADMIN_LINK_MINUTES = 60;
+function adminInvoiceLink_(p) {
+  var sale = all_('Sales').filter(function (s) { return s.id === String(p.sale_id || ''); })[0];
+  if (!sale) fail_('Invoice not found');
+  cleanupLinks_();
+  var token = newLinkToken_(), created = now_();
+  var exp = new Date(Date.UTC(+created.slice(0, 4), +created.slice(5, 7) - 1, +created.slice(8, 10), +created.slice(11, 13), +created.slice(14, 16) + ADMIN_LINK_MINUTES, +created.slice(17, 19)));
+  insert_('InvoiceLinks', { token_hash: linkHash_(token), sale_id: sale.id, created_at: created, expires_at: exp.toISOString().slice(0, 19) });
+  return { url: linkBase_() + linkPath_() + 'i/' + token, invoice_no: sale.invoice_no, minutes: ADMIN_LINK_MINUTES };
 }
 function removeLink_(id) { try { remove_('InvoiceLinks', id); } catch (e) {} }
 /** Delete every expired link row (bottom-up, so row numbers stay valid). */
@@ -10066,6 +10144,8 @@ var ROUTES = {
 
   'users.list':       r_('users', usersList_),
   'user.save':        r_('users', userSave_, true),
+  'user.activity':    r_('users', userActivityInfo_),
+  'user.delete':      r_('users', userDelete_, true),
   'rolePerms.save':   r_('users', rolePermsSave_, true),
   'settings.get':     r_(null, settingsGet_),
   'settings.save':    r_('settings', settingsSave_, true),

@@ -147,6 +147,8 @@ linkBase_ = function () { var own = security.linkBase && security.linkBase(); re
 linkPath_ = function () { return security.linkBase && security.linkBase() ? '' : '#/'; };
 // Forgotten Administrator password: the gateway checks the one-time reset key the server owner gave out (handler.mjs,
 // owner.reset), then runs this step. A new salt signs every device out (authUser_ compares the credential).
+// The server owner's admin panel opens a shop invoice through a one-hour link; only the server gateway may ask.
+ROUTES['admin.invoice_link'] = { public: true, write: true, fn: function (p) { if (!security.internalCall || !security.internalCall()) fail_('Not allowed'); return adminInvoiceLink_(p); } };
 ROUTES['owner.reset_password'] = { public: true, write: true, fn: function (p) { if (!security.internalCall || !security.internalCall()) fail_('Not allowed'); return ownerResetPassword_(p); } };
 function ownerResetPassword_(p) {
   requirePassword_(p.new_password);

@@ -71,7 +71,7 @@ ul.dl{margin:4px 0 10px;padding-left:18px}ul.dl li{margin:2px 0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;min-width:0}
 .grid{display:grid;gap:14px}
-.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
 .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .g21{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
@@ -154,7 +154,7 @@ dialog h2{font-size:17px}
 .mt{margin-top:14px}
 .iconlink{display:inline-flex;padding:4px;border-radius:7px;color:var(--aqua)}
 .iconlink:hover{background:var(--wash)}
-@media (max-width:1100px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g21{grid-template-columns:minmax(0,1fr)}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g6{grid-template-columns:repeat(3,minmax(0,1fr))}.g21{grid-template-columns:minmax(0,1fr)}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:860px){
  .app{grid-template-columns:minmax(0,1fr);background:none}
  .side{position:fixed;left:0;top:0;bottom:0;width:250px;z-index:40;transform:translateX(-105%);transition:transform .2s;box-shadow:var(--shadow);visibility:hidden}
@@ -171,7 +171,7 @@ dialog h2{font-size:17px}
  .hide-sm{display:none}
  .only-sm{display:block!important}
 }
-@media (max-width:520px){.g4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stat .val{font-size:20px}.card{padding:14px}}
+@media (max-width:520px){.g4,.g6{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stat .val{font-size:20px}.card{padding:14px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [hidden] { display: none !important; }
 </style>
@@ -231,7 +231,7 @@ const L = {
   no_shops:'No shops yet. Create the first one with “New shop”.',no_match:'No shop matches.',
   back_shops:'Shops',edit:'Edit',setup_key:'New setup key',users:'Users',branches:'Branches',sales_month:'Sales this month',last_signin:'Last sign-in',last_sale:'Last sale',db_size:'Database',db_where:'Where the space goes',db_details:'Details',db_title:'Database space · {shop}',db_total:'Total',db_system:'PostgreSQL itself (fixed)',db_system_note:'Every database has this, even when empty. It does not grow with sales.',db_yours:'Shop data (tables + indexes)',db_rows:'Rows',db_size_col:'Size',db_table:'Table',db_show_all:'Show all {n} tables',db_hint:'Size includes the search indexes. Deleted or edited rows leave reusable free space, so a table can look bigger than its rows.',close:'Close',bk_dl:'Download a backup',bk_title:'Download a backup · {shop}',bk_karvio:'Karvio backup — restore in the shop',bk_karvio_txt:'A fresh, encrypted copy of this shop right now. Restore it from the shop: Settings → Database → Restore.',bk_now:'Download now',bk_pg:'PostgreSQL copy — for the server',bk_pg_txt:'The server’s own copies (nightly, and before each update). Restore on the VPS with pg_restore.',bk_none:'No server copy of this shop yet. The nightly copy runs at 2:30 AM.',bk_nightly:'Nightly',bk_pre:'Before update',bk_making:'Making the backup… the download starts in a moment.',bk_off:'This shop cannot make a backup right now.',drive:'Google Drive backup',
   connected_to:'On · {e}',drive_off:'Not connected',drive_col:'Drive backup',drive_bad_n:'{n} shops: Drive backup off',drive_expired:'Google access expired',drive_failed:'Last try failed',drive_stale:'No backup for 2+ days',drive_unread:'Could not read',drive_last:'last {d}',last_ok:'Last backup {d}',last_fail:'Last try failed {d}',not_set_up:'Owner has not set up yet',
-  details:'Details',address:'Address',phone:'Owner phone',created:'Created',note:'Notes',save_note:'Save notes',
+  details:'Details',joined_karvio:'Joined Karvio',joined:'Joined',address:'Address',phone:'Owner phone',created:'Created',note:'Notes',save_note:'Save notes',
   pay_history:'Payments',receipt:'Receipt',no_payments:'No payments yet.',reminders:'SMS reminders',no_reminders:'No reminders sent yet.',
   from:'From',to:'To',method:'Paid by',any:'Any',all_shops:'All shops',export_xlsx:'Excel',total:'Total',count:'{n} payments',load_more:'Load more',date:'Date',amount:'Amount',period:'Period',
   plan_name:'Plan name',months:'Months',price:'Price (৳)',trial_days:'Free trial (days)',warn_days:'Warn shop (days before)',grace_days:'Grace after due (days)',save:'Save',cancel:'Cancel',
@@ -271,7 +271,7 @@ const L = {
   no_shops:'এখনো কোনো দোকান নেই। “নতুন দোকান” দিয়ে প্রথমটি খুলুন।',no_match:'কোনো দোকান মেলেনি।',
   back_shops:'দোকান',edit:'সম্পাদনা',setup_key:'নতুন setup key',users:'ব্যবহারকারী',branches:'শাখা',sales_month:'এই মাসের বিক্রি',last_signin:'শেষ লগইন',last_sale:'শেষ বিক্রি',db_size:'ডেটাবেস',db_where:'জায়গা কোথায় যাচ্ছে',db_details:'বিস্তারিত',db_title:'ডেটাবেসের জায়গা · {shop}',db_total:'মোট',db_system:'PostgreSQL নিজে (স্থির)',db_system_note:'খালি ডেটাবেসেও এটা থাকে। বিক্রির সাথে বাড়ে না।',db_yours:'দোকানের ডেটা (টেবিল + index)',db_rows:'সারি',db_size_col:'সাইজ',db_table:'টেবিল',db_show_all:'সব {n}টি টেবিল দেখাও',db_hint:'সাইজে খোঁজার index-ও ধরা আছে। মুছে ফেলা বা বদলানো সারির খালি জায়গা পরে আবার কাজে লাগে, তাই টেবিল তার সারির চেয়ে বড় দেখাতে পারে।',close:'বন্ধ',bk_dl:'ব্যাকআপ ডাউনলোড',bk_title:'ব্যাকআপ ডাউনলোড · {shop}',bk_karvio:'Karvio ব্যাকআপ — দোকানে restore করা যায়',bk_karvio_txt:'এই মুহূর্তের ডেটা দিয়ে নতুন, encrypted কপি। দোকানের Settings → Database → Restore থেকে ফিরিয়ে আনা যায়।',bk_now:'এখনই ডাউনলোড',bk_pg:'PostgreSQL কপি — সার্ভারের জন্য',bk_pg_txt:'সার্ভারের নিজের কপি (প্রতি রাতে, আর প্রতিটা update-এর আগে)। VPS-এ pg_restore দিয়ে ফেরানো যায়।',bk_none:'এই দোকানের সার্ভার কপি এখনো হয়নি। রাতের কপি হয় রাত ২:৩০-এ।',bk_nightly:'রাতের কপি',bk_pre:'Update-এর আগে',bk_making:'ব্যাকআপ তৈরি হচ্ছে… একটু পরেই ডাউনলোড শুরু হবে।',bk_off:'এই দোকান এখন ব্যাকআপ বানাতে পারছে না।',drive:'Google Drive ব্যাকআপ',
   connected_to:'চালু · {e}',drive_off:'সংযুক্ত নয়',drive_col:'Drive ব্যাকআপ',drive_bad_n:'{n}টি দোকানে Drive ব্যাকআপ বন্ধ',drive_expired:'Google অনুমতির মেয়াদ শেষ',drive_failed:'শেষ চেষ্টা ব্যর্থ',drive_stale:'২ দিনের বেশি ব্যাকআপ নেই',drive_unread:'পড়া যায়নি',drive_last:'শেষ {d}',last_ok:'শেষ ব্যাকআপ {d}',last_fail:'শেষ চেষ্টা ব্যর্থ {d}',not_set_up:'মালিক এখনো সেটআপ করেননি',
-  details:'বিস্তারিত',address:'ঠিকানা',phone:'মালিকের ফোন',created:'খোলা হয়েছে',note:'নোট',save_note:'নোট সেভ',
+  details:'বিস্তারিত',joined_karvio:'Karvio-তে যোগ দিয়েছে',joined:'যোগ দিয়েছে',address:'ঠিকানা',phone:'মালিকের ফোন',created:'খোলা হয়েছে',note:'নোট',save_note:'নোট সেভ',
   pay_history:'পেমেন্ট',receipt:'রসিদ',no_payments:'এখনো পেমেন্ট নেই।',reminders:'SMS রিমাইন্ডার',no_reminders:'এখনো কোনো রিমাইন্ডার যায়নি।',
   from:'থেকে',to:'পর্যন্ত',method:'মাধ্যম',any:'সব',all_shops:'সব দোকান',export_xlsx:'Excel',total:'মোট',count:'{n}টি পেমেন্ট',load_more:'আরও দেখুন',date:'তারিখ',amount:'টাকা',period:'সময়কাল',
   plan_name:'প্ল্যানের নাম',months:'মাস',price:'দাম (৳)',trial_days:'ফ্রি ট্রায়াল (দিন)',warn_days:'আগে সতর্ক করা (দিন)',grace_days:'মেয়াদের পর বাড়তি (দিন)',save:'সেভ',cancel:'বাতিল',
@@ -312,6 +312,13 @@ const ago = iso => {
   const s = (Date.now() - Date.parse(iso)) / 1000; if (!isFinite(s)) return '—'; if (s < 90) return t('just_now');
   const unit = s < 3600 ? [s / 60, 'minute', 'মিনিট'] : s < 129600 ? [s / 3600, 'hour', 'ঘণ্টা'] : [s / 86400, 'day', 'দিন'];
   const n = Math.round(unit[0]); return lang === 'bn' ? `${n} ${unit[2]} আগে` : `${n} ${unit[1]}${n === 1 ? '' : 's'} ago`;
+};
+/** How long ago, in days, months or years: "1 month ago", "2 years ago". */
+const since = iso => {
+  const d = Math.floor((Date.now() - Date.parse(iso)) / 864e5); if (!isFinite(d)) return '';
+  const [n, en, bn] = d < 1 ? [0, 'today', 'আজ'] : d < 60 ? [d, 'day', 'দিন'] : d < 730 ? [Math.floor(d / 30.44), 'month', 'মাস'] : [Math.floor(d / 365.25), 'year', 'বছর'];
+  if (!n) return lang === 'bn' ? bn : en;
+  return lang === 'bn' ? `${n} ${bn} আগে` : `${n} ${en}${n === 1 ? '' : 's'} ago`;
 };
 const dur = s => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600); return lang === 'bn' ? `${d} দিন ${h} ঘণ্টা` : `${d}d ${h}h`; };
 const dhakaToday = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
@@ -525,7 +532,7 @@ async function pageShops(_, seq) {
     const list = ov.shops.filter(s => (shopsView.tab === 'all' || kindOf(s) === shopsView.tab) && (!q || s.name.toLowerCase().includes(q) || s.subdomain.includes(q) || (s.phone || '').includes(q)))
       .sort(shopsView.sort === 'due' ? (a, b) => String(a.paid_until || '9999').localeCompare(String(b.paid_until || '9999')) : shopsView.sort === 'new' ? (a, b) => String(b.created_at).localeCompare(String(a.created_at)) : (a, b) => a.name.localeCompare(b.name));
     $('#shopTable').innerHTML = list.length ? `<div class="tablewrap"><table><thead><tr><th>${t('shop')}</th><th class="hide-sm">${t('plan')}</th><th>${t('paid_until')}</th><th>${t('status')}</th><th>${t('drive_col')}</th><th class="r">${t('actions')}</th></tr></thead><tbody>
-      ${list.map(s => { const [c] = statusOf(s); return `<tr class="link" data-open="${esc(s.subdomain)}"><td><div class="shopname">${esc(s.name)}</div><a class="addr" href="https://${esc(s.subdomain)}.${esc(base)}" target="_blank" rel="noopener" data-stop>${esc(s.subdomain)}.${esc(base)}</a></td>
+      ${list.map(s => { const [c] = statusOf(s); return `<tr class="link" data-open="${esc(s.subdomain)}"><td><div class="shopname">${esc(s.name)}</div><a class="addr" href="https://${esc(s.subdomain)}.${esc(base)}" target="_blank" rel="noopener" data-stop>${esc(s.subdomain)}.${esc(base)}</a>${s.created_at ? `<div class="small muted">${esc(t('joined'))} ${day(dhakaDate(s.created_at))}</div>` : ''}</td>
         <td class="hide-sm">${shopPlan(s)}</td>
         <td class="nowrap">${s.lifetime ? `<span class="c-aqua">∞ ${t('always_on')}</span>` : s.paid_until ? day(s.paid_until) : `<span class="muted">${t('no_end')}</span>`}${s.days_left !== null && s.days_left !== undefined ? `<div class="small ${c === 'c-ok' || s.status !== 'active' ? 'muted' : c}">${leftText(s.days_left)}</div>` : ''}</td>
         <td>${pill(s)}</td>
@@ -561,7 +568,7 @@ async function pageShop(sub, seq) {
   const [sc] = statusOf(s);
   if (!setMain(seq, `
   <a class="backlink" href="#/shops">${ic('back')}${t('back_shops')}</a>
-  <div class="head"><div><h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${esc(s.name)} ${pill(s)}</h1><div class="sub"><a class="addr" style="font-size:13px" href="https://${esc(sub)}.${esc(base)}" target="_blank" rel="noopener">${esc(sub)}.${esc(base)}</a></div></div>
+  <div class="head"><div><h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${esc(s.name)} ${pill(s)}</h1><div class="sub"><a class="addr" style="font-size:13px" href="https://${esc(sub)}.${esc(base)}" target="_blank" rel="noopener">${esc(sub)}.${esc(base)}</a>${s.created_at ? `<div class="small muted joined" style="margin-top:3px">${esc(t('joined_karvio'))} <b>${day(dhakaDate(s.created_at))}</b> · ${esc(since(s.created_at))}</div>` : ''}</div></div>
     <div class="actions"><button type="button" class="primary" data-pay>${ic('cash')}${t('record_payment')}</button>${s.status === 'active' ? `<button type="button" data-pause>${ic('pause')}${t('pause')}</button>` : `<button type="button" data-resume>${ic('play')}${t('resume')}</button>`}<button type="button" data-edit>${ic('edit')}${t('edit')}</button>${!bad && u.set_up === false ? `<button type="button" data-key>${ic('key')}${t('setup_key')}</button>` : ''}${!bad && u.set_up !== false ? `<button type="button" data-reset>${ic('key')}${t('reset_pw')}</button>` : ''}</div></div>
   ${bad ? `<div class="card c-bad" style="margin-bottom:14px">${esc(u.error)}</div>` : ''}
   <div class="grid g4">
@@ -635,23 +642,27 @@ function bindShopSales(sub, name, seq) {
       if (seq !== renderSeq || revision !== request) return;
       form.elements.branch.innerHTML = '<option value="">All branches</option>' + data.branches.map(b =>
         `<option value="${esc(b.id)}" ${b.id === filters.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
-      const metrics = [['Invoices',data.count],['Invoice Sales',tk(data.totals.sales)],['Total Received',tk(data.totals.received)],['Outstanding',tk(data.totals.due)]];
-      results.innerHTML = `<div class="grid g4">${metrics.map(([key,value]) =>
+      const metrics = [['Invoices',data.count],['Invoice Sales',tk(data.totals.sales)],['Purchase Cost',tk(data.totals.cost)],
+        ['Profit',`<span class="${data.totals.profit < 0 ? 'c-bad' : 'c-ok'}">${tk(data.totals.profit)}</span>`],['Total Received',tk(data.totals.received)],['Outstanding',tk(data.totals.due)]];
+      results.innerHTML = `<div class="grid g6">${metrics.map(([key,value]) =>
         `<div class="card stat"><div class="lbl">${key}</div><div class="val">${value}</div></div>`).join('')}</div>
         <div class="card mt"><div class="tablewrap"><table><thead><tr>
           <th>Date</th><th>Invoice</th><th>Customer</th><th>Branch</th><th class="r">Invoice Total</th>
+          <th class="r">Purchase Cost</th><th class="r">Profit</th>
           <th class="r">Paid at Sale</th><th class="r">Collected Later</th><th class="r">Due Now</th>
-        </tr></thead><tbody>${data.rows.map((s,i) => `<tr><td>${day(s.date)}</td>
-          <td><button type="button" data-invoice="${i}">${esc(s.invoice_no)}</button></td><td>${esc(s.customer)}</td>
-          <td>${esc(s.branch)}</td><td class="r">${tk(s.total)}</td><td class="r">${tk(s.paid)}</td>
+        </tr></thead><tbody>${data.rows.map((s,i) => `<tr><td class="nowrap">${day(s.date)}</td>
+          <td><button type="button" data-invoice="${i}" title="Open the invoice: Print, Download PDF">${esc(s.invoice_no)} ↗</button></td><td>${esc(s.customer)}</td>
+          <td>${esc(s.branch)}</td><td class="r">${tk(s.total)}</td><td class="r">${tk(s.cost)}</td>
+          <td class="r ${s.profit < 0 ? 'c-bad' : 'c-ok'}">${tk(s.profit)}</td><td class="r">${tk(s.paid)}</td>
           <td class="r">${tk(s.collected)}</td><td class="r">${tk(s.due)}</td></tr>`).join('') ||
-          '<tr><td colspan="8" class="empty">No matching invoices</td></tr>'}</tbody></table></div>
+          '<tr><td colspan="10" class="empty">No matching invoices</td></tr>'}</tbody></table></div>
+        <p class="small muted mt">Purchase cost: what the goods sold cost the shop. Profit is at the time of sale (before any later return). Click an invoice to open it as the customer sees it, with Print and Download PDF.</p>
         <div class="btns mt"><button type="button" data-prev ${data.page <= 1 ? 'disabled' : ''}>Previous</button>
           <span>Page ${data.page} of ${data.pages}</span><button type="button" data-next ${data.page >= data.pages ? 'disabled' : ''}>Next</button></div></div>`;
       results.querySelector('[data-prev]').onclick = () => { filters.page = data.page - 1; show(); };
       results.querySelector('[data-next]').onclick = () => { filters.page = data.page + 1; show(); };
       results.querySelectorAll('[data-invoice]').forEach(btn => {
-        btn.onclick = () => showShopInvoice(data.rows[Number(btn.dataset.invoice)]);
+        btn.onclick = () => openShopInvoice(sub, data.rows[Number(btn.dataset.invoice)]);
       });
     } catch (error) {
       if (seq === renderSeq && request === revision) results.textContent = error.message;
@@ -674,6 +685,20 @@ function bindShopSales(sub, name, seq) {
       if (sales) show();
     };
   });
+}
+/** The shop's own invoice page (Print, Download PDF) in a new tab, through a one-hour link the shop makes. The tab is
+ *  opened at once (a tab opened after waiting is blocked by the browser), then sent to the link. */
+async function openShopInvoice(sub, sale) {
+  const tab = window.open('', '_blank');
+  if (tab) tab.document.write('<p style="font:16px system-ui;padding:24px">Opening invoice ' + esc(sale.invoice_no) + '…</p>');
+  try {
+    const r = await api('shop.invoice_link', {subdomain: sub, sale_id: sale.id});
+    if (tab) tab.location.replace(r.url); else showShopInvoice(sale);
+  } catch (e) {
+    if (tab) tab.close();
+    toast(e.message || 'Could not open the invoice', true);
+    showShopInvoice(sale);
+  }
 }
 function showShopInvoice(sale) {
   dialog(`<h2 id="dlgTitle">Invoice ${esc(sale.invoice_no)}</h2>

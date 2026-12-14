@@ -213,7 +213,10 @@ export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},backgro
    return finish(reply({ok:false,error:'The database response could not be confirmed. Retry the same request ID.',retryable:true,uncertain:true},503),'error');
   }
  };
- return request=>handle(request,false);
+ // The server itself (admin panel) may run internal-only actions; a browser request never can.
+ const outside=request=>handle(request,false);
+ outside.internal=body=>handle(new Request('http://internal/',{method:'POST',body:JSON.stringify({request_id:'internal-'+globalThis.crypto.randomUUID(),...body})}),true).then(r=>r.json());
+ return outside;
 }
 
 /** courier.call: ask the engine what to send (courier.prepare), send it from here, give the engine the answer

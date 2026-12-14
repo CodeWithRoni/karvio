@@ -12,7 +12,12 @@ export default function Users() {
   const list = useApi('users.list', {});
   const [tab, setTab] = useState('users');
   const [edit, setEdit] = useState(null);
-  const isAdmin = useStore((s) => s.user?.role === 'admin');
+  const [del, setDel] = useState(null); // { user, info } while deleting
+  const [checking, check] = useAction();
+  const [checkingId, setCheckingId] = useState('');
+  const me = useStore((s) => s.user);
+  const isAdmin = me?.role === 'admin';
+  const askDelete = async (u) => { setCheckingId(u.id); const info = await check(() => api('user.activity', { id: u.id })); setCheckingId(''); if (info) setDel({ user: u, info }); };
   const branches = useStore((s) => s.branches);
   const bName = (id) => (branches?.list || []).find((b) => b.id === id)?.name || '';
   return (
@@ -33,11 +38,17 @@ export default function Users() {
               { key: 'approvals', label: 'Needs approval', value: (r) => (r.role === 'admin' || !(r.approvals || []).length ? '—' : APPROVAL_KINDS.filter(([k]) => r.approvals.includes(k)).map(([, l]) => l.replace(/ \(.*\)/, '')).join(', ')) },
               { key: 'perms', label: 'Permissions', value: (r) => (r.role === 'admin' ? 'Everything' : r.perms_custom ? `Own (${(r.perms || []).length})` : `${ROLE[r.role] || r.role} role`), render: (r) => r.role === 'admin' ? <span className="muted">Everything</span> : r.perms_custom ? <Badge tone="violet">Own · {(r.perms || []).length}</Badge> : <span className="muted">{ROLE[r.role]} role</span> },
               { key: 'access', label: 'Working hours', value: (r) => (r.role !== 'admin' && r.access_limit ? hoursText(r) : 'Any time') },
-              { key: 'active', label: 'Status', render: (r) => <Badge tone={r.active ? 'ok' : 'muted'}>{r.active ? 'Active' : 'Disabled'}</Badge> }
+              { key: 'active', label: 'Status', render: (r) => <Badge tone={r.active ? 'ok' : 'muted'}>{r.active ? 'Active' : 'Disabled'}</Badge> },
+              ...(isAdmin ? [{ key: 'x', label: '', noSort: true, noExport: true, render: (r) => (String(r.username).toLowerCase() === 'admin'
+                ? <span className="muted user-del-note">Owner — never deleted</span>
+                : r.id === me?.id ? null
+                : <span onClick={(e) => e.stopPropagation()}><Btn size="sm" kind="danger" busy={checking && checkingId === r.id} onClick={() => askDelete(r)} aria-label={`Delete ${r.name}`}>Delete</Btn></span>) }] : [])
             ]} />
+          {isAdmin && <p className="muted" style={{ fontSize: 12.5, margin: '8px 4px 0' }}>A user can be deleted only if they never did anything in Karvio (no sale, purchase, payment, expense, attendance or any other record). Signing in does not count. Anyone else stays, so the records keep the person they belong to: turn off “Can sign in” instead.</p>}
         </>
       ) : <RolePerms />}
       {edit && <UserForm initial={edit} onClose={() => setEdit(null)} onDone={list.reload} />}
+      {del && <DeleteUser {...del} onClose={() => setDel(null)} onEdit={() => { setEdit({ ...del.user, password: '' }); setDel(null); }} onDone={(rows) => { list.setData(rows); setDel(null); }} />}
     </>
   );
 }
@@ -320,5 +331,38 @@ function RolePerms() {
       <p className="muted">Cancelling a transaction always needs an admin password, even when a manager has the permission.</p>
       <div className="row end"><Btn kind="primary" busy={busy} onClick={save}>Save permissions</Btn></div>
     </div>
+  );
+}
+
+const ONE = { sales: 'sale', purchases: 'purchase', 'sales returns': 'sales return', 'purchase returns': 'purchase return', expenses: 'expense', 'account entries': 'account entry',
+  'customer ledger entries': 'customer ledger entry', 'supplier ledger entries': 'supplier ledger entry', 'stock changes': 'stock change', 'warranty claims': 'warranty claim',
+  'service jobs': 'service job', 'stock items': 'stock item', 'other actions in the Activity log': 'other action in the Activity log', 'attendance or salary records': 'attendance or salary record',
+  'salary payments': 'salary payment', 'approval requests': 'approval request', 'other records': 'other record' };
+/** Delete a user who never did anything; otherwise say what they did and offer to turn off their sign-in. */
+function DeleteUser({ user, info, onClose, onEdit, onDone }) {
+  const [password, setPassword] = useState('');
+  const [busy, run] = useAction();
+  if (!info.can_delete) {
+    return (
+      <Modal open size="sm" title={`${user.name} cannot be deleted`} onClose={onClose}
+        footer={<><Btn onClick={onClose}>Close</Btn>{info.total > 0 && <Btn kind="primary" onClick={onEdit}>Edit user</Btn>}</>}>
+        {info.total > 0 ? <>
+          <p style={{ marginTop: 0 }}>This user has records in Karvio, so deleting would break the history and the accounts:</p>
+          <ul className="user-del-list">{info.parts.map((x) => <li key={x.label}>{x.count} {x.count === 1 ? ONE[x.label] || x.label : x.label}</li>)}</ul>
+          <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>To stop them using Karvio, edit the user and untick <b>Can sign in</b>. Their records stay as they are.</p>
+        </> : <p style={{ margin: 0 }}>{info.reason}.</p>}
+      </Modal>
+    );
+  }
+  const go = async (e) => { e.preventDefault(); const rows = await run(() => api('user.delete', { id: user.id, password }), `${user.name} deleted`); if (rows) onDone(rows); };
+  return (
+    <Modal open size="sm" title={`Delete ${user.name}?`} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="danger" busy={busy} disabled={!password} onClick={go}>Delete user</Btn></>}>
+      <form onSubmit={go}>
+        <p style={{ marginTop: 0 }}>{user.name} ({user.username}) has <b>no activity</b> in Karvio: no sale, purchase, payment, expense, stock change or any other record. Deleting removes the user for good.</p>
+        <p className="muted" style={{ fontSize: 13 }}>They are signed out. The username can be used again later.</p>
+        <Field label="Your password" wide><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Administrator password" autoFocus /></Field>
+      </form>
+    </Modal>
   );
 }

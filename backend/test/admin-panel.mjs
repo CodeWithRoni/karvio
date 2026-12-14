@@ -233,6 +233,17 @@ try {
   linkA = await sq('sale.link', {id: saleA.sale.id});
   assert.ok(linkA.url.startsWith(`https://${SHOP}.${BASE}/i/`), 'an old GitHub address in Settings is not used');
   assert.equal((await shopCall(SHOP, 'invoice.public', {token: linkA.url.split('/i/')[1]})).data.sale.invoice_no, saleA.sale.invoice_no, 'the link opens on the shop');
+  // Admin panel → Sales History: purchase cost and profit; an invoice opens through a one-hour link made by the shop itself.
+  const hist = await admin('shop.sales_history', {subdomain: SHOP});
+  const rowA = hist.rows.find(r => r.id === saleA.sale.id);
+  assert.deepEqual([rowA.cost, rowA.profit, hist.totals.cost, hist.totals.profit], [400, 150, 400, 150], 'cost and profit per invoice and in total');
+  const adminLink = await admin('shop.invoice_link', {subdomain: SHOP, sale_id: saleA.sale.id});
+  assert.ok(adminLink.url.startsWith(`https://${SHOP}.${BASE}/i/`) && adminLink.minutes === 60, adminLink.url);
+  const pub = await shopCall(SHOP, 'invoice.public', {token: adminLink.url.split('/i/')[1]});
+  assert.equal(pub.data.sale.invoice_no, saleA.sale.invoice_no, 'the admin link opens the shop invoice');
+  assert.ok(pub.data.expires_at > new Date().toISOString().slice(0, 10) && !String(pub.data.expires_at).startsWith('9999'), 'a short-lived link');
+  await assert.rejects(admin('shop.invoice_link', {subdomain: SHOP, sale_id: 'nope'}), /Invoice not found/);
+  assert.equal((await shopCall(SHOP, 'admin.invoice_link', {sale_id: saleA.sale.id}, tk3)).ok, false, 'a browser cannot ask for it');
 
   // A manual pause stays until you resume it, whatever is paid.
   await admin('shop.pause', {subdomain: SHOP2});
