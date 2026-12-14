@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { splitList } from '../lib/format';
 
@@ -6,6 +6,9 @@ import { splitList } from '../lib/format';
  * Pick one customer or supplier by typing part of the name or phone number. Once chosen it shows as a chip
  * (name · phone · `extra`) with a Change button. `allowAll` adds an "All …" choice (value '').
  */
+/** Every match is listed (the list scrolls); a very long list stops here: typing narrows it. */
+const MAX_SHOWN = 300;
+
 export default function PartyPicker({ kind, value, onChange, extra, allowAll = false, label, autoFocus }) {
   const list = useStore((s) => (kind === 'customer' ? s.customers : s.suppliers)) || [];
   const [q, setQ] = useState('');
@@ -16,8 +19,11 @@ export default function PartyPicker({ kind, value, onChange, extra, allowAll = f
   const who = kind === 'customer' ? 'customer' : 'supplier';
   const hits = useMemo(() => {
     const t = q.trim().toLowerCase(), digits = t.replace(/\D/g, '');
-    return list.filter((p) => !t || String(p.name).toLowerCase().includes(t) || (digits.length >= 3 && String(p.phones || '').replace(/\D/g, '').includes(digits))).slice(0, 8);
+    return list.filter((p) => !t || String(p.name).toLowerCase().includes(t) || (digits.length >= 3 && String(p.phones || '').replace(/\D/g, '').includes(digits))).slice(0, MAX_SHOWN);
   }, [list, q]);
+  const listRef = useRef(null);
+  // keep the highlighted name in view while moving with the arrow keys
+  useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [at, open]);
   const pick = (p) => { onChange(p ? p.id : ''); setQ(''); setOpen(false); };
   if (chosen || (allowAll && value === '' && !open && !q)) {
     return (
@@ -39,7 +45,7 @@ export default function PartyPicker({ kind, value, onChange, extra, allowAll = f
           else if (e.key === 'Escape') setOpen(false);
         }} />
       {open && (
-        <div className="party-list" role="listbox">
+        <div className="party-list" role="listbox" ref={listRef}>
           {allowAll && <button type="button" role="option" aria-selected={false} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)}>All {who}s</button>}
           {hits.map((p, i) => (
             <button type="button" role="option" aria-selected={i === at} className={i === at ? 'on' : ''} key={p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
@@ -47,6 +53,7 @@ export default function PartyPicker({ kind, value, onChange, extra, allowAll = f
             </button>
           ))}
           {!hits.length && <div className="party-none">No {who} matches “{q}”</div>}
+          {hits.length === MAX_SHOWN && <div className="party-none">Showing the first {MAX_SHOWN}: type a name or phone to find others</div>}
         </div>
       )}
     </div>
