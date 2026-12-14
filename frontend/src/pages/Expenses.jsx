@@ -51,7 +51,9 @@ export default function Expenses() {
   };
   const all = list.data || [];
   const todayTotal = round2((todayList.data || []).filter((x) => x.date === day && x.status === 'active').reduce((a, x) => a + x.amount, 0));
-  const drawers = (balances.data || []).filter((a) => a.active && a.type === 'cash');
+  // The live balance of the account chosen in "Paid from" (Cash, a bank, bKash…), and what is left after this expense.
+  const paidFrom = (balances.data || []).find((a) => a.id === f.account_id);
+  const after = paidFrom && Number(f.amount) > 0 ? round2(paidFrom.balance - Number(f.amount)) : null;
   // Category totals for the chosen dates (active expenses only); old categories stay listed with their history.
   const byCategory = useMemo(() => {
     const m = {};
@@ -100,7 +102,8 @@ export default function Expenses() {
         </form>
         <div className="stats" style={{ gridTemplateColumns: '1fr' }}>
           <div className="stat"><span>Spent today</span><b>{todayList.loading || todayList.error ? '—' : money(todayTotal)}</b><ErrorBox error={todayList.error} onRetry={todayList.reload} /></div>
-          {drawers.map((d) => <div className="stat" key={d.id}><span>{d.name} — live balance</span><b>{money(d.balance)}</b></div>)}
+          {paidFrom && <div className="stat exp-paid-from"><span>{paidFrom.name} — live balance</span><b>{money(paidFrom.balance)}</b>
+            {after !== null && <small className={after < 0 ? 'exp-after-neg' : ''}>{after < 0 ? `Not enough: ${money(-after)} short` : `After this expense: ${money(after)}`}</small>}</div>}
         </div>
       </div>
       <div className="filters">
