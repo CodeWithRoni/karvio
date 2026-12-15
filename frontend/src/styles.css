@@ -3286,3 +3286,15 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .purchase-edit-items tr.pe-added > td { background: color-mix(in srgb, var(--fiber) 9%, transparent); }
 .pe-new { margin-left: 6px; vertical-align: middle; }
 @media (max-width: 640px) { .purchase-edit-items .purchase-edit-line > td.pe-no { grid-column: 1 / -1; width: auto; text-align: left; } .purchase-edit-line td.pe-no[data-label]::before { display: inline; margin-right: 2px; } }
+/* Serial numbers in the invoice / purchase edit forms: bordered chips, scan straight into the box */
+.ser-chips { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: color-mix(in srgb, var(--panel-2, var(--panel)) 60%, transparent); cursor: text; font-weight: 400; }
+.ser-chips:focus-within { border-color: var(--fiber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fiber) 18%, transparent); }
+.ser-chips-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.ser-chips-head b { min-width: 22px; padding: 1px 7px; border-radius: 10px; text-align: center; background: color-mix(in srgb, var(--fiber) 18%, transparent); color: var(--text); font-size: 12px; }
+.ser-chips-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ser-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 3px 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.ser-chip-no { min-width: 18px; padding: 0 4px; border-radius: 5px; background: var(--line); color: var(--muted); font-family: inherit; font-size: 11px; text-align: center; }
+.ser-chip button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.ser-chip button:hover { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+.ser-chips-box input { flex: 1 1 180px; min-width: 140px; height: 30px; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 4px; font-size: 13px; outline: none; }
+.ser-chips-note { margin-top: 6px; font-size: 12px; color: var(--warn); }

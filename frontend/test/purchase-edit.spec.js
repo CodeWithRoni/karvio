@@ -88,10 +88,16 @@ test('edit a purchase: scanned serials (Enter after each) stay separate', async 
   await page.getByRole('dialog', { name: `Purchase ${pur.purchase.invoice_no}` }).getByRole('button', { name: '✎ Edit' }).click();
   const ed = page.getByRole('dialog', { name: `Edit purchase ${pur.purchase.invoice_no}` });
   const box = ed.getByLabel(`Serials of ${p.name}`);
-  await box.click(); await box.press('End'); await box.press('Enter'); // the scanner's Enter after the first serial
-  await box.pressSequentially(`HS${stamp}B`); await box.press('Enter');
+  const chips = ed.locator('.ser-chip');
+  await expect(chips).toHaveCount(1);
+  await box.click();
+  await box.pressSequentially(`HS${stamp}B`); await box.press('Enter'); // a scanner: serial, then Enter
   await box.pressSequentially(`HS${stamp}C`); await box.press('Enter');
-  await expect(box).toHaveValue(`HS${stamp}A, HS${stamp}B, HS${stamp}C, `);
+  await box.pressSequentially(`HS${stamp}B`); await box.press('Enter'); // scanned twice: kept once
+  await expect(ed.locator('.ser-chips-note')).toContainText('already in the list');
+  await expect(chips).toHaveText([new RegExp(`HS${stamp}A`), new RegExp(`HS${stamp}B`), new RegExp(`HS${stamp}C`)]);
+  await expect(box).toHaveValue('');
+  await expect(ed.locator('.ser-chips-head b')).toHaveText('3');
   await expect(ed.locator('tr.purchase-edit-line').first()).toContainText('3'); // quantity follows the serials
   await ed.getByLabel('Admin password').fill('admin-pass-123');
   await ed.getByRole('button', { name: 'Save changes' }).click();
@@ -184,4 +190,30 @@ test('Shop sets the initial POS SMS switch and cashiers can override it', async 
   } finally {
     await call(request, 'settings.save', { values });
   }
+});
+
+test('edit an invoice: scanned serials become separate chips', async ({ page, request }) => {
+  const stamp = Date.now();
+  const p = await call(request, 'product.save', { name: `Router ${stamp}`, unit: 'pcs', sale_price: 3, has_warranty: true, warranty_type: 'serial', warranty_days: 365 });
+  const sup = await call(request, 'supplier.save', { name: `Router supplier ${stamp}` });
+  const ser = [`RS${stamp}A`, `RS${stamp}B`, `RS${stamp}C`];
+  await call(request, 'purchase.create', { supplier_id: sup.id, items: [{ product_id: p.id, qty: 3, cost: 2, serials: ser.join(',') }], payments: [] });
+  const cash = (await call(request, 'bootstrap')).accounts[0].id;
+  const cust = await call(request, 'customer.save', { name: `Router buyer ${stamp}` });
+  const sale = await call(request, 'sale.create', { customer_id: cust.id, items: [{ product_id: p.id, qty: 1, price: 3, serials: [ser[0]] }], payments: [{ account_id: cash, amount: 3 }] }); // tiny amounts: stays out of the best-seller lists other tests check
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.goto('/#/sales');
+  await page.getByRole('cell', { name: sale.sale.invoice_no, exact: true }).click();
+  await page.getByRole('button', { name: '✎ Edit' }).click();
+  const ed = page.getByRole('dialog', { name: `Edit invoice ${sale.sale.invoice_no}` });
+  const box = ed.getByLabel(`Serials of ${p.name}`);
+  await box.click(); await box.pressSequentially(ser[1]); await box.press('Enter'); await box.pressSequentially(ser[2]); await box.press('Enter');
+  await expect(ed.locator('.ser-chip')).toHaveCount(3);
+  await ed.locator('.ser-chip').filter({ hasText: ser[2] }).getByRole('button', { name: `Remove serial ${ser[2]}` }).click();
+  await expect(ed.locator('.ser-chip')).toHaveCount(2);
+  await ed.getByLabel(/password/i).fill('admin-pass-123');
+  await ed.getByRole('button', { name: 'Save changes' }).click();
+  await expect(ed).toHaveCount(0);
+  const d = await call(request, 'sale.detail', { id: sale.sale.invoice_no });
+  expect(String(d.items[0].serials).split(/[,\n]/).map((x) => x.trim()).filter(Boolean).sort()).toEqual([ser[0], ser[1]]);
 });

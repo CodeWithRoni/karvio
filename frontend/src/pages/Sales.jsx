@@ -1,3 +1,4 @@
+import SerialChips from '../components/SerialChips';
 import { hasImei2, serialsText } from '../lib/imei';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -239,7 +240,7 @@ function EditInvoice({ detail, onClose, onDone }) {
         <div className="wide"><ProductSearch onPick={add} placeholder="Add a product: search or scan" /></div>
         <table className="dc-hist wide"><thead><tr><th>Product</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Amount</th><th /></tr></thead>
           <tbody>{lines.map((l, i) => (
-            <tr key={l.product_id + i}><td>{l.name}{l.serial && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}</td>
+            <tr key={l.product_id + i}><td>{l.name}{l.serial && <SerialChips value={l.serials} onChange={(v) => set(i, { serials: v })} label={`Serials of ${l.name}`} />}</td>
               <td className="r">{l.serial ? count(l) : <input className="sc-in" type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
               <td className="r"><input className="sc-in" type="number" min="0" step="any" value={l.price} onChange={(e) => set(i, { price: e.target.value })} onWheel={noWheel} aria-label={`Price of ${l.name}`} /></td>
               <td className="r num">{money(count(l) * (Number(l.price) || 0), false)}</td>
