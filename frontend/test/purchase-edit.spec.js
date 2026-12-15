@@ -77,6 +77,29 @@ test('edit a purchase: added products on top and numbered; the list scrolls in i
   expect(extra.id).toBeTruthy();
 });
 
+test('edit a purchase: scanned serials (Enter after each) stay separate', async ({ page, request }) => {
+  const stamp = Date.now();
+  const p = await call(request, 'product.save', { name: `Headphone ${stamp}`, unit: 'pcs', sale_price: 1650, has_warranty: true, warranty_type: 'serial', warranty_days: 365 });
+  const sup = await call(request, 'supplier.save', { name: `Serial supplier ${stamp}` });
+  const pur = await call(request, 'purchase.create', { supplier_id: sup.id, items: [{ product_id: p.id, qty: 1, cost: 1325, serials: `HS${stamp}A` }], payments: [] });
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.goto('/#/purchases');
+  await page.getByRole('cell', { name: pur.purchase.invoice_no, exact: true }).click();
+  await page.getByRole('dialog', { name: `Purchase ${pur.purchase.invoice_no}` }).getByRole('button', { name: '✎ Edit' }).click();
+  const ed = page.getByRole('dialog', { name: `Edit purchase ${pur.purchase.invoice_no}` });
+  const box = ed.getByLabel(`Serials of ${p.name}`);
+  await box.click(); await box.press('End'); await box.press('Enter'); // the scanner's Enter after the first serial
+  await box.pressSequentially(`HS${stamp}B`); await box.press('Enter');
+  await box.pressSequentially(`HS${stamp}C`); await box.press('Enter');
+  await expect(box).toHaveValue(`HS${stamp}A, HS${stamp}B, HS${stamp}C, `);
+  await expect(ed.locator('tr.purchase-edit-line').first()).toContainText('3'); // quantity follows the serials
+  await ed.getByLabel('Admin password').fill('admin-pass-123');
+  await ed.getByRole('button', { name: 'Save changes' }).click();
+  await expect(ed).toHaveCount(0);
+  const d = await call(request, 'purchase.detail', { id: pur.purchase.invoice_no });
+  expect(String(d.items[0].serials).split(/[,\n]/).map((x) => x.trim()).filter(Boolean).sort()).toEqual([`HS${stamp}A`, `HS${stamp}B`, `HS${stamp}C`]);
+});
+
 test('a new stock product needs group, category, brand, model and unit', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/#/products');

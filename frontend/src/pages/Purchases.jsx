@@ -567,6 +567,18 @@ export function PurchaseDetail({ id, onClose, onChanged }) {
 }
 
 /** Edit a purchase: same number, date and entry user; stock, serials, payments and the supplier's due are corrected. */
+/* A scanner types the serial and presses Enter: Enter (or Tab after a serial) ends that serial with ", ", so two scans
+ * never run together into one long serial. A pasted list (one per line) becomes the same comma list. */
+const serialSep = (v) => (v.trim() && !/,\s*$/.test(v) ? `${v.replace(/\s+$/, '')}, ` : v);
+function serialKey(e, value, setValue) {
+  if (e.key === 'Enter' || (e.key === 'Tab' && value.trim() && !/,\s*$/.test(value) && e.target.selectionStart === value.length)) { e.preventDefault(); setValue(serialSep(value)); }
+}
+function serialPaste(e, value, setValue) {
+  const text = e.clipboardData?.getData('text') || '';
+  if (!/[\r\n\t]/.test(text)) return;
+  e.preventDefault();
+  setValue(serialSep(value) + text.split(/[\r\n\t,]+/).map((x) => x.trim()).filter(Boolean).join(', ') + ', ');
+}
 function EditPurchase({ detail, onClose, onDone }) {
   const { suppliers, products, user } = useStore();
   const p = detail.purchase;
@@ -630,7 +642,7 @@ function EditPurchase({ detail, onClose, onDone }) {
         <div className="wide"><ProductSearch onPick={add} noServices visibleRows={6} placeholder="Add a product: search or scan" /></div>
         <div className="wide purchase-edit-scroll"><table className="dc-hist purchase-edit-items"><thead><tr><th className="pe-no">#</th><th>Product</th><th className="r">Qty</th><th className="r">Unit cost</th><th className="r">Retail price</th><th className="r">Wholesale price</th><th className="r">Amount</th><th /></tr></thead>
           <tbody>{shown.map(({ l, i }, n) => (
-            <Fragment key={l.product_id + i}><tr className={`purchase-edit-line ${l.added ? 'pe-added' : ''}`}><td className="pe-no" data-label="#">{n + 1}</td><td className="purchase-edit-product">{l.name}{l.added && <span className="badge badge-ok pe-new">New</span>}{l.serial && !l.phones && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
+            <Fragment key={l.product_id + i}><tr className={`purchase-edit-line ${l.added ? 'pe-added' : ''}`}><td className="pe-no" data-label="#">{n + 1}</td><td className="purchase-edit-product">{l.name}{l.added && <span className="badge badge-ok pe-new">New</span>}{l.serial && !l.phones && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} onKeyDown={(e) => serialKey(e, l.serials, (v) => set(i, { serials: v }))} onPaste={(e) => serialPaste(e, l.serials, (v) => set(i, { serials: v }))} placeholder="Scan or type serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
               {(l.hasWarranty || l.expiry) && <div className="pe-exp"><span className="muted">Supplier warranty</span><SupplierExpiry value={l.expiry} onChange={(v) => set(i, { expiry: v })} label={`Supplier warranty expiry for ${l.name}`} /></div>}</td>
               <td className="r" data-label="Qty">{l.serial || l.phones ? count(l) : <input className="sc-in" type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
               <td className="r" data-label="Unit cost"><input className="sc-in" type="number" min="0" step="any" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} onWheel={noWheel} aria-label={`Unit cost of ${l.name}`} /></td>
