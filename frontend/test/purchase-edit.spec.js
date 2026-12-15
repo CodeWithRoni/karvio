@@ -45,6 +45,38 @@ test('edit a purchase: same number, new quantity and cost', async ({ page, reque
   expect(d.items[0].supplier_warranty_expiry).toBe('2027-11-16');
 });
 
+test('edit a purchase: added products on top and numbered; the list scrolls in its own box', async ({ page, request }) => {
+  const stamp = Date.now();
+  const items = [];
+  for (let i = 1; i <= 9; i++) { const p = await call(request, 'product.save', { name: `Toner ${stamp} ${i}`, sale_price: 600, cost_price: 500 }); items.push({ product_id: p.id, qty: i, cost: 500 }); }
+  const extra = await call(request, 'product.save', { name: `Toner ${stamp} NEW`, sale_price: 900, cost_price: 700 });
+  const sup = await call(request, 'supplier.save', { name: `Scroll supplier ${stamp}` });
+  const pur = await call(request, 'purchase.create', { supplier_id: sup.id, items, payments: [] });
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.goto('/#/purchases');
+  await page.getByRole('cell', { name: pur.purchase.invoice_no, exact: true }).click();
+  await page.getByRole('dialog', { name: `Purchase ${pur.purchase.invoice_no}` }).getByRole('button', { name: '✎ Edit' }).click();
+  const ed = page.getByRole('dialog', { name: `Edit purchase ${pur.purchase.invoice_no}` });
+  const box = ed.locator('.purchase-edit-scroll');
+  expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true); // scrolls inside, not the page
+  const rows = ed.locator('tr.purchase-edit-line');
+  await expect(rows.first().locator('.pe-no')).toHaveText('1');
+  await expect(rows.first()).toContainText(`Toner ${stamp} 1`);
+  const search = ed.getByPlaceholder('Add a product: search or scan');
+  await search.fill(`Toner ${stamp} NEW`); await search.press('Enter');
+  await expect(rows.first()).toContainText(`Toner ${stamp} NEW`);
+  await expect(rows.first().locator('.pe-new')).toHaveText('New');
+  await expect(rows.nth(1).locator('.pe-no')).toHaveText('2');
+  await expect(rows).toHaveCount(10);
+  await ed.getByLabel(`Unit cost of Toner ${stamp} NEW`).fill('700');
+  await ed.getByLabel('Admin password').fill('admin-pass-123');
+  await ed.getByRole('button', { name: 'Save changes' }).click();
+  await expect(ed).toHaveCount(0);
+  const d = await call(request, 'purchase.detail', { id: pur.purchase.invoice_no });
+  expect(d.items.map((i) => i.name)).toEqual([...items.map((_, i) => `Toner ${stamp} ${i + 1}`), `Toner ${stamp} NEW`]); // saved order unchanged
+  expect(extra.id).toBeTruthy();
+});
+
 test('a new stock product needs group, category, brand, model and unit', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/#/products');

@@ -3269,3 +3269,20 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 @media (max-width: 640px) { .mpick-pop { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(300px, 92vw); } }
 .user-del-note { font-size: 12px; white-space: nowrap; }
 .user-del-list { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
+.serial-failed { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent); background: color-mix(in srgb, var(--bad) 8%, transparent); color: var(--bad); font-size: 13.5px; }
+.user-limit { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px; margin: 0 0 12px; border: 1px solid var(--line); border-left: 3px solid var(--aqua, var(--line)); border-radius: 10px; }
+.user-limit.full { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.user-limit .muted { font-size: 13px; margin-top: 2px; }
+.user-limit-bar { flex: 0 0 160px; height: 8px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.user-limit-bar i { display: block; height: 100%; background: var(--aqua, var(--fiber)); }
+.user-limit.full .user-limit-bar i { background: var(--warn); }
+@media (max-width: 640px) { .user-limit { flex-direction: column; align-items: stretch; } .user-limit-bar { flex-basis: auto; } }
+/* Edit purchase: the product list scrolls in its own box (header stays), numbered, newly added on top. */
+@media (min-width: 641px) {
+  .purchase-edit-scroll { max-height: min(52vh, 460px); overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .purchase-edit-items thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+}
+.purchase-edit-items .pe-no { width: 36px; text-align: center; color: var(--muted); font-weight: 600; }
+.purchase-edit-items tr.pe-added > td { background: color-mix(in srgb, var(--fiber) 9%, transparent); }
+.pe-new { margin-left: 6px; vertical-align: middle; }
+@media (max-width: 640px) { .purchase-edit-items .purchase-edit-line > td.pe-no { grid-column: 1 / -1; width: auto; text-align: left; } .purchase-edit-line td.pe-no[data-label]::before { display: inline; margin-right: 2px; } }

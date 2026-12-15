@@ -3395,6 +3395,16 @@ function accountLedger_(p, user) {
  *  9. USERS & SETTINGS
  * ========================================================================== */
 function usersList_() { var ub = userBranches_(); return all_('Users').map(function (u) { var o = pubUser_(u); o.branch_id = ub[u.id] || ''; o.perms = permsForUser_(u); o.perms_custom = u.role !== 'admin' && !!userPermsSaved_(u.id); return o; }); }
+/* ---- The most active users a shop may have: set by the server owner in the admin panel (never by the shop).
+ * Disabled users do not count; lowering the limit removes nobody, it only stops adding or switching users on. */
+function userLimit_() { try { return typeof security !== 'undefined' && security.userLimit ? security.userLimit() : null; } catch (e) { return null; } }
+function activeUserCount_() { return all_('Users').filter(function (u) { return !!u.active; }).length; }
+function userLimitCheck_() {
+  var max = userLimit_(); if (!max) return;
+  var n = activeUserCount_();
+  if (n >= max) fail_('User limit reached: your plan allows ' + max + ' active user' + (max === 1 ? '' : 's') + ' and the shop already has ' + n + '. Disable a user who no longer works here, or contact Karvio to allow more users.');
+}
+function userLimitInfo_() { var max = userLimit_(); return { limit: max, active: activeUserCount_() }; }
 /* ---- Deleting a user who never did anything. A user with any record (a sale, purchase, payment, expense,
  * stock change, service job, approval, attendance, salary, or any action in the Activity log) is never deleted:
  * the records and the accounts must keep the person they belong to. Signing in is not a record. */
@@ -3480,6 +3490,8 @@ function userSave_(p, user) {
   } else if (username === OWNER_USERNAME) fail_('The username "admin" is reserved for the Administrator account');
   var shown = String(p.name).trim(); shown = shown.charAt(0).toUpperCase() + shown.slice(1); // names start with a capital letter
   var row = { name: shown, username: username, role: p.role, active: p.active === undefined ? true : (p.active === true || p.active === 'true'), phone: String(p.phone || '').trim() };
+  // The server owner's limit on active users (admin panel): a new active user, or switching a user back on, needs room.
+  if (row.active && (!target || !target.active)) userLimitCheck_();
   // A technician gets repair jobs by SMS, so the number is needed.
   if (row.role === 'technician' && phoneKey_(row.phone).length < 10) fail_('Enter the technician\'s mobile number (it gets the repair job SMS)');
   // working hours (staff only; admins are never limited)
@@ -10145,6 +10157,7 @@ var ROUTES = {
   'users.list':       r_('users', usersList_),
   'user.save':        r_('users', userSave_, true),
   'user.activity':    r_('users', userActivityInfo_),
+  'users.limit':      r_('users', userLimitInfo_),
   'user.delete':      r_('users', userDelete_, true),
   'rolePerms.save':   r_('users', rolePermsSave_, true),
   'settings.get':     r_(null, settingsGet_),

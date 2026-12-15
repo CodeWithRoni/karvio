@@ -244,6 +244,19 @@ try {
   assert.ok(pub.data.expires_at > new Date().toISOString().slice(0, 10) && !String(pub.data.expires_at).startsWith('9999'), 'a short-lived link');
   await assert.rejects(admin('shop.invoice_link', {subdomain: SHOP, sale_id: 'nope'}), /Invoice not found/);
   assert.equal((await shopCall(SHOP, 'admin.invoice_link', {sale_id: saleA.sale.id}, tk3)).ok, false, 'a browser cannot ask for it');
+  // Users allowed: set in the admin panel, enforced by the shop; a lower limit removes nobody.
+  const ulBefore = (await shopCall(SHOP, 'users.limit', {}, tk3)).data;
+  assert.equal(ulBefore.limit, null, 'no limit by default');
+  await admin('shop.update', {subdomain: SHOP, user_limit: ulBefore.active});
+  assert.equal((await admin('overview')).shops.find(x => x.subdomain === SHOP).user_limit, ulBefore.active, 'kept in the shop list');
+  assert.deepEqual((await shopCall(SHOP, 'users.limit', {}, tk3)).data, {limit: ulBefore.active, active: ulBefore.active}, 'the shop sees it at once');
+  const extra = {name: 'Limit Extra', username: 'limitextra', password: 'limit-extra-pass-1', role: 'sales', active: true};
+  assert.match((await shopCall(SHOP, 'user.save', extra, tk3)).error || '', /User limit reached/, 'no room: refused');
+  await assert.rejects(admin('shop.update', {subdomain: SHOP, user_limit: 0.5}), /whole number/);
+  await admin('shop.update', {subdomain: SHOP, user_limit: null});
+  const ulAdded = await shopCall(SHOP, 'user.save', extra, tk3);
+  assert.equal(ulAdded.ok, true, 'Unlimited again: added');
+  assert.equal((await shopCall(SHOP, 'user.delete', {id: ulAdded.data.id, password: NEWPW}, tk3)).ok, true, 'and removed again (never used)');
 
   // A manual pause stays until you resume it, whatever is paid.
   await admin('shop.pause', {subdomain: SHOP2});

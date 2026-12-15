@@ -27,6 +27,7 @@ alter table shops add column if not exists pause_reason text check (pause_reason
 alter table shops add column if not exists phone text;
 alter table shops add column if not exists note text;
 alter table shops add column if not exists lifetime boolean not null default false;
+alter table shops add column if not exists user_limit integer check (user_limit is null or user_limit between 1 and 1000);
 create table if not exists payments(
  id bigserial primary key,
  subdomain text not null references shops(subdomain) on delete cascade,
@@ -133,7 +134,7 @@ const iso = d => d ? (d instanceof Date ? `${d.getFullYear()}-${String(d.getMont
 /** Everything the admin page shows: totals, shops with days left, plans and settings. */
 export async function overview(control) {
   const settings = await settingsOf(control);
-  const shops = (await control.query(`select s.subdomain, s.name, s.status, s.pause_reason, s.plan, s.paid_until, s.phone, s.note, s.lifetime, s.created_at,
+  const shops = (await control.query(`select s.subdomain, s.name, s.status, s.pause_reason, s.plan, s.paid_until, s.phone, s.note, s.lifetime, s.user_limit, s.created_at,
       (s.paid_until - ${TODAY}) as days_left,
       (select max(paid_on) from payments p where p.subdomain=s.subdomain and p.deleted_shop is null) as last_paid
     from shops s order by s.created_at`)).rows.map(s => ({...s, paid_until: iso(s.paid_until), last_paid: iso(s.last_paid), days_left: s.days_left === null ? null : Number(s.days_left)}));
@@ -210,7 +211,10 @@ export async function startSubscription(control, {subdomain, plan, phone, note, 
 }
 
 /** lifetime: true = no end date, always on (never paused for payment, no renewal SMS). */
-export async function updateShop(control, {subdomain, name, plan, phone, note, paid_until, lifetime}) {
+export async function updateShop(control, {subdomain, name, plan, phone, note, paid_until, lifetime, user_limit}) {
+  // user_limit: a whole number 1–1000, or null / '' / 0 for no limit; left out = unchanged
+  const limitSet = user_limit !== undefined, limit = !limitSet || user_limit === null || user_limit === '' || Number(user_limit) === 0 ? null : Number(user_limit);
+  if (limitSet && limit !== null && !(Number.isInteger(limit) && limit >= 1 && limit <= 1000)) throw new Error('Users allowed: a whole number from 1 to 1000, or Unlimited');
   if (name !== undefined && !String(name).trim()) throw new Error('Shop name required');
   if (lifetime === true) paid_until = null;
   if (lifetime === false && !paid_until) throw new Error('Choose the paid-until date, or keep "no end date"');
@@ -224,8 +228,9 @@ export async function updateShop(control, {subdomain, name, plan, phone, note, p
       lifetime=coalesce($8, lifetime),
       status=case when $8 and pause_reason='expired' then 'active' else status end,
       pause_reason=case when $8 and pause_reason='expired' then null else pause_reason end,
+      user_limit=case when $9 then $10::int else user_limit end,
       updated_at=now()
-    where subdomain=$1`, [subdomain, name ?? null, plan || null, phone ?? null, note ?? null, paid_until !== undefined, paid_until ?? null, typeof lifetime === 'boolean' ? lifetime : null]);
+    where subdomain=$1`, [subdomain, name ?? null, plan || null, phone ?? null, note ?? null, paid_until !== undefined, paid_until ?? null, typeof lifetime === 'boolean' ? lifetime : null, limitSet, limit]);
   if (!r.rowCount) throw new Error('Shop not found');
 }
 

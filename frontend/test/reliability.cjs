@@ -77,10 +77,11 @@ async function clientChecks() {
   eq(await c.api.api('customer.payment', { amount: 9 }, { requestId: 'explicit-request-1' }), 'recovered');
   eq(c.requests.map((r) => r.request.request_id), ['explicit-request-1', 'explicit-request-1']);
 
-  for (const action of ['products.list', 'sms.test']) {
+  // A read with no reply is tried once more (a lost reply on a weak connection); an SMS test is never sent twice.
+  for (const [action, tries] of [['products.list', 2], ['sms.test', 1]]) {
     c = client(); c.respond(() => { throw Error('Disconnected'); });
     await assert.rejects(c.api.api(action)); checks++;
-    eq(c.requests.length, 1);
+    eq(c.requests.length, tries);
   }
 
   c = client();

@@ -58,6 +58,11 @@ function savePending(key, record) {
   // A write must not be sent if its retry identity cannot survive a reload.
   localStorage.setItem(PENDING_KEY, JSON.stringify(all));
 }
+/** How long a read may wait for the server (ms). Reports, exports and backups can take longer. */
+export const READ_MS = 25000, HEAVY_READ_MS = 120000;
+const HEAVY_READ = /report|export|backup|import|restore|statement|summary|analytics|search|reconcile|audit|insight|pnl|daybook|ledger/i;
+/** Never sent twice, even without a reply: they reach the outside world (an SMS, a courier, Google Drive) or move data. */
+const NO_RETRY = /^ping$|^(sms|courier|drive)\.|send|notify|test|backup|export|restore|import|transfer/i; // ping: the quick backend check
 const endpointCapabilities = new Map();
 const capabilityProbes = new Map();
 let fallbackCounter = 0;
@@ -109,12 +114,19 @@ export async function api(action, payload = {}, { url, requestId } = {}) {
   const encoded = JSON.stringify(request);
   let body, uncertainError;
   // Only idempotent writes get one transport retry. SMS test sends are never retried.
-  for (let attempt = 0; attempt < (write && canReplay ? 2 : 1); attempt++) {
+  // A read never waits for ever: with no reply in time it is tried once more, then fails with a clear message
+  // (a lost reply on a weak connection used to leave "Loading…" on screen). Writes keep no time limit: a save
+  // must never be cut off half way.
+  const readLimit = write ? 0 : (HEAVY_READ.test(action) ? HEAVY_READ_MS : (globalThis.__karvioReadMs || READ_MS)); // tests shorten it
+  let timedOut = false;
+  for (let attempt = 0; attempt < (write ? (canReplay ? 2 : 1) : (NO_RETRY.test(action) ? 1 : 2)); attempt++) {
+    const ctl = readLimit && typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => { timedOut = true; ctl.abort(); }, readLimit) : null;
     try {
       {
         const res = await fetch(target, {
           method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: encoded, redirect: 'follow'
+          body: encoded, redirect: 'follow', ...(ctl ? { signal: ctl.signal } : {})
         });
         body = await res.json();
       }
@@ -122,10 +134,12 @@ export async function api(action, payload = {}, { url, requestId } = {}) {
       uncertainError = null;
       break;
     } catch {
-      uncertainError = new ApiError(write && !canReplay
+      uncertainError = !write
+        ? new ApiError(timedOut ? 'The server did not answer in time. Check your internet connection, then try again.' : 'Could not reach the server. Check your internet connection, then try again.', false, false)
+        : new ApiError(!canReplay
           ? 'Could not confirm the server result. Check the invoice or ledger before trying again; this backend has not confirmed safe retry support.'
           : 'Could not confirm the server result. Check your connection, then retry the same action.', false, write);
-    }
+    } finally { if (timer) clearTimeout(timer); }
   }
   if (uncertainError) throw uncertainError;
   if (write && !body.auth && !body.uncertain && !body.retryable && pendingWrites.get(key)?.id === id) {

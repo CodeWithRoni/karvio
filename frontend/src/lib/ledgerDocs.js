@@ -6,7 +6,7 @@ import { printHtml, esc, shopContacts } from './export';
 import { pdfPages } from './purchaseDocs';
 
 export const LEDGER_TXT = {
-  customer: { who: 'Customer', title: 'CUSTOMER LEDGER STATEMENT', list: 'CUSTOMER LEDGER SUMMARY', sales: 'Sales', paid: 'Collected', owes: 'customer owes', adv: 'advance', sign: 'Customer signature', invoices: 'Invoices', closing: 'Closing (owes)' },
+  customer: { who: 'Customer', title: 'CUSTOMER LEDGER STATEMENT', list: 'CUSTOMER LEDGER SUMMARY', sales: 'Sales', paid: 'Received', owes: 'customer owes', adv: 'advance', sign: 'Customer signature', invoices: 'Invoices', closing: 'Closing (owes)' },
   supplier: { who: 'Supplier', title: 'SUPPLIER LEDGER STATEMENT', list: 'SUPPLIER LEDGER SUMMARY', sales: 'Purchases', paid: 'Paid', owes: 'we owe', adv: 'advance paid', sign: 'Supplier signature', invoices: 'Purchases', closing: 'Closing (we owe)' }
 };
 export const ENTRY_TAG = { sale: ['SALE', 's'], purchase: ['PURCHASE', 's'], payment: ['PAYMENT', 'c'], refund: ['REFUND', 'r'], sreturn: ['RETURN', 'r'], preturn: ['RETURN', 'r'], adjust: ['ADJUST', 'a'], rebate: ['ADJUST', 'a'] };

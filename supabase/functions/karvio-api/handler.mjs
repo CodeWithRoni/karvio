@@ -86,7 +86,7 @@ function snapshotCall(plan,body,protocol,state){
 }
 // Heavy read-only screens whose answers are reused until the shop changes (karvio_cached_read).
 export const CACHED_READS=new Set(['dashboard','reports','profit.report']);
-export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch,ownerReset=null,linkBase=''}) {
+export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch,ownerReset=null,linkBase='',userLimit=null}) {
  const scopeState=newScopeState(recheckMs);
  // The backup key: a fixed string (tests, KARVIO_BACKUP_KEY) or a resolver that asks the database once.
  const keyOf=typeof backupKey==='function'?backupKey:async()=>backupKey;
@@ -169,7 +169,9 @@ export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},backgro
     if(snapshot.requiresSetup&&!initializing)return finish(reply({ok:false,error:'The owner must initialize this fresh database first.'}),'rejected');
     if(initializing&&!snapshot.requiresSetup)return finish(reply({ok:false,error:'The owner account is already initialized.'}),'rejected');
     const engineStarted=clock();
-    const runtime=createRuntime(snapshot,{deltaOnly:protocol===2,internal,linkBase});
+    // The server owner's limit on this shop's active users (admin panel); null = no limit.
+    let maxUsers=null;try{maxUsers=userLimit?await userLimit():null;}catch{maxUsers=null;}
+    const runtime=createRuntime(snapshot,{deltaOnly:protocol===2,internal,linkBase,userLimit:maxUsers});
     const result=initializing?runtime.initialize(body.payload||{}):runtime.execute(body);
     m.engineMs+=clock()-engineStarted;
     globalThis.__karvioTrace?.(hintKey(body.action,body.payload),result.touched,snapshot.loadedTables,result.missing,result.read,result.unread);

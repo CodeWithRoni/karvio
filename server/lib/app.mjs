@@ -53,7 +53,7 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
 
   async function loadShops(force = false) {
     if (!force && Date.now() - loadedAt < 30000) return shops;
-    loading ||= control.query('select subdomain, name, db_name, status, pause_reason from shops').then(r => {
+    loading ||= control.query('select subdomain, name, db_name, status, pause_reason, user_limit from shops').then(r => {
       shops = new Map(r.rows.map(s => [s.subdomain, s])); loadedAt = Date.now(); return shops;
     }).finally(() => { loading = null; });
     return loading;
@@ -73,6 +73,8 @@ export function createApp({control, connection = {}, baseDomain, backupKeyEnv = 
       dispatch: () => track(dispatchSms(rpc)),
       // Customer invoice and quotation links: this shop's own address.
       linkBase: `${scheme}://${shop.subdomain}.${base}/`,
+      // The admin panel's limit on active users, read fresh (the shop list is re-read within 30 seconds of a change).
+      userLimit: async () => (await loadShops()).get(shop.subdomain)?.user_limit ?? null,
       // Forgotten Administrator password: the one-time key from the admin panel.
       ownerReset: ownerResetStore(pool, {onUsed: () => control.query(`update owner_resets set used_at=now() where id=(select id from owner_resets
         where subdomain=$1 and used_at is null order by id desc limit 1)`, [shop.subdomain]).catch(() => {})})});

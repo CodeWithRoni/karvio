@@ -588,8 +588,10 @@ function EditPurchase({ detail, onClose, onDone }) {
   const [confirmUI, ask] = useConfirm();
   const add = (pr) => {
     if (lines.some((l) => l.product_id === pr.id)) return setLines(lines.map((l) => (l.product_id === pr.id && !l.serial ? { ...l, qty: String(round2((Number(l.qty) || 0) + 1)) } : l)));
-    setLines([...lines, { product_id: pr.id, name: pr.name, unit: pr.unit, qty: '1', cost: String(pr.cost_price || ''), sale: null, whole: null, serials: '', serial: isSerial(pr), hasWarranty: pr.has_warranty, expiry: '', ...(isImei(pr) ? { phones: [] } : {}) }]);
+    setLines([...lines, { product_id: pr.id, name: pr.name, unit: pr.unit, qty: '1', cost: String(pr.cost_price || ''), sale: null, whole: null, serials: '', serial: isSerial(pr), hasWarranty: pr.has_warranty, expiry: '', added: true, ...(isImei(pr) ? { phones: [] } : {}) }]);
   };
+  // As on Make Purchase: products added now show first (newest on top), numbered 1, 2, 3…; the saved order is unchanged.
+  const shown = [...lines.map((l, i) => ({ l, i })).filter((x) => x.l.added).reverse(), ...lines.map((l, i) => ({ l, i })).filter((x) => !x.l.added)];
   const phoneLines = lines.filter((l) => l.phones);
   const imeiCount = imeiCounts(phoneLines.map((l) => l.phones));
   const imeiUsed = useImeiUsed([...imeiCount.keys()]);
@@ -626,9 +628,9 @@ function EditPurchase({ detail, onClose, onDone }) {
         </select></Field>
         <Field label="Supplier invoice"><input value={supInv} onChange={(e) => setSupInv(e.target.value)} maxLength={60} aria-label="Supplier invoice" /></Field>
         <div className="wide"><ProductSearch onPick={add} noServices visibleRows={6} placeholder="Add a product: search or scan" /></div>
-        <div className="wide purchase-edit-scroll"><table className="dc-hist purchase-edit-items"><thead><tr><th>Product</th><th className="r">Qty</th><th className="r">Unit cost</th><th className="r">Retail price</th><th className="r">Wholesale price</th><th className="r">Amount</th><th /></tr></thead>
-          <tbody>{lines.map((l, i) => (
-            <Fragment key={l.product_id + i}><tr className="purchase-edit-line"><td className="purchase-edit-product">{l.name}{l.serial && !l.phones && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
+        <div className="wide purchase-edit-scroll"><table className="dc-hist purchase-edit-items"><thead><tr><th className="pe-no">#</th><th>Product</th><th className="r">Qty</th><th className="r">Unit cost</th><th className="r">Retail price</th><th className="r">Wholesale price</th><th className="r">Amount</th><th /></tr></thead>
+          <tbody>{shown.map(({ l, i }, n) => (
+            <Fragment key={l.product_id + i}><tr className={`purchase-edit-line ${l.added ? 'pe-added' : ''}`}><td className="pe-no" data-label="#">{n + 1}</td><td className="purchase-edit-product">{l.name}{l.added && <span className="badge badge-ok pe-new">New</span>}{l.serial && !l.phones && <input className="inv-ser" value={l.serials} onChange={(e) => set(i, { serials: e.target.value })} placeholder="Serial numbers, separated by commas" aria-label={`Serials of ${l.name}`} />}
               {(l.hasWarranty || l.expiry) && <div className="pe-exp"><span className="muted">Supplier warranty</span><SupplierExpiry value={l.expiry} onChange={(v) => set(i, { expiry: v })} label={`Supplier warranty expiry for ${l.name}`} /></div>}</td>
               <td className="r" data-label="Qty">{l.serial || l.phones ? count(l) : <input className="sc-in" type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
               <td className="r" data-label="Unit cost"><input className="sc-in" type="number" min="0" step="any" value={l.cost} onChange={(e) => set(i, { cost: e.target.value })} onWheel={noWheel} aria-label={`Unit cost of ${l.name}`} /></td>
@@ -636,7 +638,7 @@ function EditPurchase({ detail, onClose, onDone }) {
               <td className="r" data-label="Wholesale price"><input className="sc-in" type="number" min="0" step="any" value={l.whole ?? (pm[l.product_id]?.wholesale_price || "")} onChange={(e) => set(i, { whole: e.target.value })} onWheel={noWheel} aria-label={"Wholesale price for " + l.name} /></td>
               <td className="r num" data-label="Amount">{money(count(l) * (Number(l.cost) || 0), false)}</td>
               <td className="r purchase-edit-remove"><Btn size="sm" kind="danger" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label={`Remove ${l.name}`}>×</Btn></td></tr>
-            {l.phones && <tr className="imei-tr"><td colSpan={7}><ImeiBox name={l.name} phones={l.phones} onChange={(v) => set(i, { phones: v })} counts={imeiCount} used={imeiUsed} ignore={mine} li={phoneLines.indexOf(l)} /></td></tr>}</Fragment>))}</tbody></table></div>
+            {l.phones && <tr className="imei-tr"><td colSpan={8}><ImeiBox name={l.name} phones={l.phones} onChange={(v) => set(i, { phones: v })} counts={imeiCount} used={imeiUsed} ignore={mine} li={phoneLines.indexOf(l)} /></td></tr>}</Fragment>))}</tbody></table></div>
         {imeiBad > 0 && <p className="wide imei-warn" role="alert">{imeiBad} IMEI problem{imeiBad === 1 ? '' : 's'} — fix the red boxes before saving.</p>}
         <Field label="Discount"><input type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} onWheel={noWheel} aria-label="Discount" /></Field>
         <Field label="Note"><input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Purchase note" /></Field>

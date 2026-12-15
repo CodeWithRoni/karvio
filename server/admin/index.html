@@ -174,6 +174,9 @@ dialog h2{font-size:17px}
 @media (max-width:520px){.g4,.g6{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stat .val{font-size:20px}.card{padding:14px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [hidden] { display: none !important; }
+.ul-box{margin:14px 0 4px;padding:12px;border:1px solid var(--line);border-radius:10px}.ul-title{font-weight:600;margin-bottom:8px}
+.ul-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.ul-chip{padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.ul-chip.on{background:var(--fiber);border-color:var(--fiber);color:#111;font-weight:700}.ul-custom input{width:90px;margin-left:4px}.ul-of{font-size:.55em;color:var(--muted);font-weight:500}
 </style>
 </head>
 <body>
@@ -248,7 +251,7 @@ const L = {
   ready:'{n} is ready',setup_help:'One-time setup key — give it to the owner. They open the address, choose Set up, enter this key and choose their password.',shown_once:'Shown only now. If it is lost, make a new one from the shop page (until the owner has set up).',copy:'Copy key',copied:'Copied',done:'Done',
   record_payment:'Record payment',payment_date:'Payment date',note_tx:'Note (transaction ID etc.)',until_change:'Paid until: {a} → {b}',reopens:'The shop starts working again when you save.',save_payment:'Save payment',
   pause_q:'Pause {n}?',resume_q:'Resume {n}?',pause_txt:'Everyone in this shop is signed out until you resume it. Their data stays safe.',resume_txt:'The shop can sign in and work again now.',resume_unpaid:'Its paid-until date has passed: without a payment it pauses itself again tonight. Record the payment instead.',
-  edit_shop:'Edit shop',fix_date:'Paid until (fix a mistake)',lifetime:'No end date (always on)',lifetime_hint:'Never paused for payment and no renewal SMS. Payments are still recorded.',always_on:'Always on',lifetime_pay:'This shop has no end date: the payment is recorded, the date stays empty.',err_until:'Choose the paid-until date, or tick “No end date”',
+  edit_shop:'Edit shop',ul_title:'Users allowed',ul_unlimited:'Unlimited',ul_custom:'Custom',ul_users:'users',ul_hint:'The most active users this shop may have, the Administrator included. Disabled users do not count. A lower limit removes nobody; the shop just cannot add or switch on users until it is under the limit.',ul_err:'Users allowed: a whole number from 1 to 1000',ul_of:'of {n} allowed',ul_left:'{n} more can be added',ul_full:'Limit reached',fix_date:'Paid until (fix a mistake)',lifetime:'No end date (always on)',lifetime_hint:'Never paused for payment and no renewal SMS. Payments are still recorded.',always_on:'Always on',lifetime_pay:'This shop has no end date: the payment is recorded, the date stays empty.',err_until:'Choose the paid-until date, or tick “No end date”',
   err_name:'Enter the shop name',err_addr:'Address: lower-case English letters, digits and dashes',err_amount:'Enter the amount received',err_first:'First payment: a number, or leave it empty',err_days:'Days: whole numbers from 0 to 60',setup_fee:'One-time setup fee (৳)',setup_fee_hint:'Non-refundable, paid with the first plan after the free trial. Shown on the website; 0 = not shown.',err_fee:'Setup fee: a whole number of taka, 0 to 1,000,000',fee_agreed:'Agreed to the {p} setup fee',err_plan:'Each plan needs a name, 1–60 months and a price',err_code:'Enter the 6-digit code',err_phone:'Enter a mobile number',err_login:'Enter your username and password',err_hour:'Send after: an hour from 0 to 23',
   t_payment:'Payment saved',t_paused:'Shop paused',t_resumed:'Shop resumed',t_saved:'Saved',t_sms:'SMS: {s}',t_sent:'{n} reminder(s) sent',t_none:'No reminders due today',t_2fa_on:'Two-step sign-in is on',t_2fa_off:'Two-step sign-in is off',
   footer_title:'Invoice footer line',footer_hint:'Printed at the bottom of every shop\'s business invoice. Shops cannot change it.',footer_on:'Show on invoices',footer_site:'Site name (left)',footer_text:'Text',footer_off_note:'Off: the line is left out of every invoice.',t_footer:'Invoice footer saved',
@@ -288,7 +291,7 @@ const L = {
   ready:'{n} তৈরি',setup_help:'একবার ব্যবহারের setup key — মালিককে দিন। তিনি ঠিকানাটি খুলে Set up বেছে এই key আর নিজের পাসওয়ার্ড দেবেন।',shown_once:'শুধু এখনই দেখাচ্ছে। হারালে দোকানের পাতা থেকে নতুন বানানো যাবে (মালিক সেটআপ করার আগ পর্যন্ত)।',copy:'Key কপি',copied:'কপি হয়েছে',done:'ঠিক আছে',
   record_payment:'পেমেন্ট নিন',payment_date:'পেমেন্টের তারিখ',note_tx:'নোট (ট্রানজেকশন আইডি ইত্যাদি)',until_change:'মেয়াদ: {a} → {b}',reopens:'সেভ করলেই দোকান আবার চালু হবে।',save_payment:'পেমেন্ট সেভ',
   pause_q:'{n} বন্ধ করবেন?',resume_q:'{n} চালু করবেন?',pause_txt:'চালু না করা পর্যন্ত এই দোকানের সবাই সাইন আউট থাকবে। Data নিরাপদ থাকবে।',resume_txt:'দোকান এখনই আবার সাইন ইন করে কাজ করতে পারবে।',resume_unpaid:'মেয়াদ পার হয়ে গেছে: পেমেন্ট ছাড়া আজ রাতে আবার বন্ধ হবে। বরং পেমেন্ট নিন।',
-  edit_shop:'দোকান সম্পাদনা',fix_date:'মেয়াদ (ভুল ঠিক করতে)',lifetime:'মেয়াদ নেই (সবসময় চালু)',lifetime_hint:'পেমেন্টের জন্য কখনো বন্ধ হবে না, রিনিউয়ের SMS-ও যাবে না। পেমেন্ট নিলে হিসাব থাকবে।',always_on:'সবসময় চালু',lifetime_pay:'এই দোকানের মেয়াদ নেই: পেমেন্টের হিসাব থাকবে, তারিখ ফাঁকাই থাকবে।',err_until:'মেয়াদের তারিখ দিন, নয়তো “মেয়াদ নেই” টিক দিন',
+  edit_shop:'দোকান সম্পাদনা',ul_title:'কতজন user রাখা যাবে',ul_unlimited:'সীমা নেই',ul_custom:'নিজে লিখুন',ul_users:'জন',ul_hint:'দোকানে সর্বোচ্চ কতজন চালু (Active) user থাকতে পারবে, Administrator সহ। বন্ধ user গোনা হয় না। সীমা কমালে কাউকে সরানো হয় না; শুধু সীমার নিচে না নামা পর্যন্ত নতুন user যোগ বা চালু করা যাবে না।',ul_err:'user সংখ্যা: ১ থেকে ১০০০-এর মধ্যে একটা পূর্ণ সংখ্যা',ul_of:'{n} জনের মধ্যে',ul_left:'আরও {n} জন যোগ করা যাবে',ul_full:'সীমা পূর্ণ',fix_date:'মেয়াদ (ভুল ঠিক করতে)',lifetime:'মেয়াদ নেই (সবসময় চালু)',lifetime_hint:'পেমেন্টের জন্য কখনো বন্ধ হবে না, রিনিউয়ের SMS-ও যাবে না। পেমেন্ট নিলে হিসাব থাকবে।',always_on:'সবসময় চালু',lifetime_pay:'এই দোকানের মেয়াদ নেই: পেমেন্টের হিসাব থাকবে, তারিখ ফাঁকাই থাকবে।',err_until:'মেয়াদের তারিখ দিন, নয়তো “মেয়াদ নেই” টিক দিন',
   err_name:'দোকানের নাম দিন',err_addr:'ঠিকানা: ছোট হাতের ইংরেজি অক্ষর, সংখ্যা আর ড্যাশ',err_amount:'পাওয়া টাকার পরিমাণ দিন',err_first:'প্রথম পেমেন্ট: সংখ্যা, নয়তো ফাঁকা রাখুন',err_days:'দিন: ০ থেকে ৬০-এর পূর্ণ সংখ্যা',setup_fee:'এককালীন সেটআপ ফি (৳)',setup_fee_hint:'ফেরতযোগ্য নয়, ফ্রি ট্রায়ালের পর প্রথম প্ল্যানের সাথে দিতে হয়। ওয়েবসাইটে দেখায়; ০ দিলে দেখাবে না।',err_fee:'সেটআপ ফি: ০ থেকে ১০,০০,০০০ টাকার পূর্ণ সংখ্যা',fee_agreed:'{p} সেটআপ ফি-তে রাজি',err_plan:'প্রতিটি প্ল্যানে নাম, ১–৬০ মাস আর দাম লাগবে',err_code:'৬ অঙ্কের কোড দিন',err_phone:'মোবাইল নম্বর দিন',err_login:'ইউজারনেম আর পাসওয়ার্ড দিন',err_hour:'কখন পাঠাবে: ০ থেকে ২৩-এর মধ্যে ঘণ্টা',
   t_payment:'পেমেন্ট সেভ হয়েছে',t_paused:'দোকান বন্ধ হয়েছে',t_resumed:'দোকান চালু হয়েছে',t_saved:'সেভ হয়েছে',t_sms:'SMS: {s}',t_sent:'{n}টি রিমাইন্ডার গেছে',t_none:'আজ কোনো রিমাইন্ডার নেই',t_2fa_on:'দুই ধাপের লগইন চালু হয়েছে',t_2fa_off:'দুই ধাপের লগইন বন্ধ হয়েছে',
   footer_title:'ইনভয়েসের নিচের লাইন',footer_hint:'সব দোকানের বিজনেস ইনভয়েসের একদম নিচে ছাপা হয়। দোকান নিজে এটা বদলাতে পারে না।',footer_on:'ইনভয়েসে দেখাও',footer_site:'সাইটের নাম (বামে)',footer_text:'লেখা',footer_off_note:'বন্ধ: কোনো ইনভয়েসে লাইনটা থাকবে না।',t_footer:'ইনভয়েস ফুটার সেভ হয়েছে',
@@ -573,7 +576,7 @@ async function pageShop(sub, seq) {
   ${bad ? `<div class="card c-bad" style="margin-bottom:14px">${esc(u.error)}</div>` : ''}
   <div class="grid g4">
     ${stat(t('paid_until'), s.lifetime ? `<span class="c-aqua">∞ ${t('always_on')}</span>` : s.paid_until ? day(s.paid_until) : t('no_end'), s.days_left !== null && s.days_left !== undefined ? `<span class="${sc === 'c-ok' ? '' : sc}">${leftText(s.days_left)}</span>` : '')}
-    ${stat(t('users'), bad ? '—' : u.users, u.set_up === false ? `<span class="c-warn">${t('not_set_up')}</span>` : `${t('branches')}: ${bad ? '—' : u.branches}`)}
+    ${stat(t('users'), bad ? '—' : `${u.users}${s.user_limit ? ` <span class="ul-of">${esc(t('ul_of', {n: s.user_limit}))}</span>` : ''}`, u.set_up === false ? `<span class="c-warn">${t('not_set_up')}</span>` : `${t('branches')}: ${bad ? '—' : u.branches}${s.user_limit && !bad ? ` · ${u.users >= s.user_limit ? `<span class="c-warn">${esc(t('ul_full'))}</span>` : esc(t('ul_left', {n: s.user_limit - u.users}))}` : ''}`)}
     ${stat(t('sales_month'), bad ? '—' : u.sales_month, bad ? '' : tk(u.sales_month_total))}
     ${stat(t('last_signin'), bad ? '—' : u.last_seen ? ago(u.last_seen) : t('never'), u.last_sale ? `${t('last_sale')}: ${day(String(u.last_sale).slice(0, 10))}` : '')}
   </div>
@@ -1143,20 +1146,46 @@ function deleteDialog(sub, s, needCode) {
     location.hash = '#/shops';
   }, {focus: '#dx1'});
 }
+/* Users allowed: Unlimited, a preset or a custom number (the shop's active users, the Administrator included). */
+const USER_PRESETS = [1, 2, 3, 5, 10];
+function userLimitField(cur) {
+  const custom = cur && !USER_PRESETS.includes(cur);
+  const chip = (v, label) => `<button type="button" class="ul-chip ${String(cur ?? '') === String(v) || (v === 'custom' && custom) ? 'on' : ''}" data-ul="${v}">${label}</button>`;
+  return `<div class="ul-box"><div class="ul-title">${t('ul_title')}</div>
+    <div class="ul-chips" role="group" aria-label="${esc(t('ul_title'))}">${chip('', t('ul_unlimited'))}${USER_PRESETS.map(n => chip(n, n)).join('')}${chip('custom', t('ul_custom'))}
+      <span class="ul-custom" ${custom ? '' : 'hidden'}><input id="ulN" type="number" min="1" max="1000" step="1" value="${custom ? cur : ''}" aria-label="${esc(t('ul_custom'))}"> ${t('ul_users')}</span></div>
+    <div class="small muted">${t('ul_hint')}</div></div>`;
+}
+function userLimitWire() {
+  document.querySelectorAll('.ul-chip').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.ul-chip').forEach(x => x.classList.toggle('on', x === b));
+    const custom = b.dataset.ul === 'custom'; $('.ul-custom').hidden = !custom; if (custom) $('#ulN').focus();
+  });
+}
+function userLimitValue() {
+  const on = document.querySelector('.ul-chip.on'); if (!on) return undefined;
+  if (on.dataset.ul !== 'custom') return on.dataset.ul ? Number(on.dataset.ul) : null;
+  const n = Number($('#ulN').value);
+  if (!(Number.isInteger(n) && n >= 1 && n <= 1000)) throw new Error(t('ul_err'));
+  return n;
+}
 function editDialog(sub, s) {
   dialog(`<h2 id="dlgTitle">${t('edit_shop')}</h2>
     <div class="row2"><div class="field"><label for="e1">${t('shop_name')}</label><input id="e1" name="name" value="${esc(s.name)}" maxlength="120"></div><div class="field"><label for="e2">${t('phone')}</label><input id="e2" name="phone" value="${esc(s.phone || '')}" maxlength="30" inputmode="tel"></div></div>
     <div class="row2"><div class="field"><label for="e3">${t('plan')}</label><select id="e3" name="plan">${planOptions(s.lifetime ? NEVER : s.plan, true)}</select></div><div class="field"><label for="e4">${t('fix_date')}</label><input id="e4" name="paid_until" type="date" value="${esc(s.paid_until || '')}" ${s.lifetime ? 'disabled' : ''}></div></div>
     <label class="switch field" style="margin-bottom:2px"><input type="checkbox" id="e5" name="lifetime" ${s.lifetime ? 'checked' : ''}> ${t('lifetime')}</label>
     <div class="small muted">${t('lifetime_hint')}</div>
+    ${userLimitField(s.user_limit)}
     <div class="btns"><button value="cancel">${t('cancel')}</button><button class="primary" value="ok">${t('save')}</button></div>`,
   async f => {
     if (!String(f.get('name') || '').trim()) throw new Error(t('err_name'));
+    const ul = userLimitValue();
     const lifetime = $('#e5').checked, until = $('#e4').value;
     if (!lifetime && !until) throw new Error(t('err_until'));
-    await api('shop.update', {subdomain: sub, name: f.get('name'), phone: f.get('phone'), plan: f.get('plan') === NEVER ? (s.plan || ov.plans[0]?.code) : f.get('plan'), lifetime, ...(lifetime ? {} : {paid_until: until})});
+    await api('shop.update', {subdomain: sub, name: f.get('name'), phone: f.get('phone'), plan: f.get('plan') === NEVER ? (s.plan || ov.plans[0]?.code) : f.get('plan'), lifetime, ...(lifetime ? {} : {paid_until: until}), user_limit: ul});
     toast(t('t_saved')); reload().catch(fail);
   }, {after: () => {
+    userLimitWire();
     $('#e3').onchange = () => { const never = $('#e3').value === NEVER; if (never !== $('#e5').checked) { $('#e5').checked = never; $('#e5').onchange({target: $('#e5')}); } };
     $('#e5').onchange = e => {
       if (!e.target.checked && $('#e3').value === NEVER) $('#e3').value = planOf(s.plan) ? s.plan : ov.plans[0]?.code;

@@ -283,15 +283,18 @@ export function SerialChooser({ productId, value, onChange, max, extra, action =
   const [note, setNote] = useState(null); // { ok, text } — result of the last scan
   const [two, setTwo] = useState({}); // phones: { IMEI 1: IMEI 2 } — either IMEI picks the phone
   const inputRef = useRef();
+  const [failed, setFailed] = useState(''); // the serials could not be loaded (no reply): say so, offer Retry
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    setList(null);
+    setList(null); setFailed('');
     api(action, { product_id: productId, status: 'in_stock' })
       .then((r) => { if (!live) return; setTwo(Object.fromEntries(r.filter((x) => x.imei2).map((x) => [x.serial, x.imei2]))); setList([...new Set([...(extra || []), ...r.map((x) => x.serial)])]); }) // extra: serials of the invoice being edited
-      .catch(() => live && setList([]));
+      .catch((e) => { if (live) setFailed(e?.message || 'Could not load the serial numbers.'); });
     return () => { live = false; };
-  }, [productId, action]);
+  }, [productId, action, tries]);
   useEffect(() => { if (list) inputRef.current?.focus(); }, [list]); // ready for the scanner straight away
+  if (failed) return <div className="serial-failed" role="alert"><span>Could not load the serial numbers. {failed}</span><button type="button" className="btn btn-sm" onClick={() => setTries(tries + 1)}>Retry</button></div>;
   if (!list) return <span className="muted">Loading serials…</span>;
   const full = !!max && value.length >= max;
   const shown = list.filter((s) => !q || `${s} ${two[s] || ''}`.toLowerCase().includes(q.trim().toLowerCase()));

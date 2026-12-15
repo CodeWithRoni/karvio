@@ -10,6 +10,9 @@ const ROLE = { admin: 'Admin', manager: 'Manager', sales: 'Sales staff', technic
 
 export default function Users() {
   const list = useApi('users.list', {});
+  const lim = useApi('users.limit', {}); // the most active users the plan allows (set by Karvio); null = no limit
+  const full = !!lim.data?.limit && lim.data.active >= lim.data.limit;
+  const reloadAll = () => { list.reload(); lim.reload(); };
   const [tab, setTab] = useState('users');
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null); // { user, info } while deleting
@@ -24,11 +27,16 @@ export default function Users() {
     <>
       <PageHead title="Users & roles" sub="Admins can do everything. Choose exactly what managers, sales staff and technicians can see and do.">
         <Tabs tabs={[['users', 'Users'], ...(isAdmin ? [['roles', 'Role permissions']] : []), ['devices', 'Devices & logins']]} value={tab} onChange={setTab} />
-        {tab === 'users' && <Btn kind="primary" onClick={() => setEdit({ name: '', username: '', password: '', role: 'sales', active: true, branch_id: '' })}>Add user</Btn>}
+        {tab === 'users' && <Btn kind="primary" disabled={full} title={full ? 'User limit reached' : undefined} onClick={() => setEdit({ name: '', username: '', password: '', role: 'sales', active: true, branch_id: '' })}>Add user</Btn>}
       </PageHead>
       {tab === 'devices' ? <Sessions /> : tab === 'users' ? (
         <>
           <ErrorBox error={list.error} onRetry={list.reload} />
+          {!!lim.data?.limit && <div className={`user-limit ${full ? 'full' : ''}`} role="status">
+            <div><b>{lim.data.active} of {lim.data.limit} users</b> — your plan allows {lim.data.limit} active user{lim.data.limit === 1 ? '' : 's'}, the Administrator included.
+              <div className="muted">{full ? 'To add someone, disable a user who no longer works here, or contact Karvio to allow more users.' : `${lim.data.limit - lim.data.active} more can be added. Disabled users do not count.`}</div></div>
+            <div className="user-limit-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round((lim.data.active / lim.data.limit) * 100))}%` }} /></div>
+          </div>}
           <DataTable title="Users" loading={list.loading} rows={list.data || []} onRowClick={(u) => setEdit({ ...u, password: '' })} exportable={false}
             columns={[
               { key: 'name', label: 'Name', value: (r) => cap1(r.name) }, { key: 'username', label: 'Username', value: (r) => cap1(r.username) },
@@ -47,8 +55,8 @@ export default function Users() {
           {isAdmin && <p className="muted" style={{ fontSize: 12.5, margin: '8px 4px 0' }}>A user can be deleted only if they never did anything in Karvio (no sale, purchase, payment, expense, attendance or any other record). Signing in does not count. Anyone else stays, so the records keep the person they belong to: turn off “Can sign in” instead.</p>}
         </>
       ) : <RolePerms />}
-      {edit && <UserForm initial={edit} onClose={() => setEdit(null)} onDone={list.reload} />}
-      {del && <DeleteUser {...del} onClose={() => setDel(null)} onEdit={() => { setEdit({ ...del.user, password: '' }); setDel(null); }} onDone={(rows) => { list.setData(rows); setDel(null); }} />}
+      {edit && <UserForm initial={edit} onClose={() => setEdit(null)} onDone={reloadAll} />}
+      {del && <DeleteUser {...del} onClose={() => setDel(null)} onEdit={() => { setEdit({ ...del.user, password: '' }); setDel(null); }} onDone={(rows) => { list.setData(rows); lim.reload(); setDel(null); }} />}
     </>
   );
 }

@@ -98,7 +98,7 @@ export default function LedgerReport({ kind }) {
           <Stat label="Opening" value={money(t.opening, false)} sub={from ? `on ${fdate(from)}` : 'start'} />
           <Stat label={L.sales} value={money(t.sales, false)} sub={`${t.invoices} ${t.invoices === 1 ? 'invoice' : 'invoices'}`} />
           <Stat label="Returns" value={t.returns ? `− ${money(t.returns, false)}` : '0'} sub={t.return_count ? `${t.return_count} ${t.return_count === 1 ? 'return' : 'returns'}` : 'none'} tone={t.returns ? 'bad' : ''} />
-          <Stat label={L.paid} value={t.paid ? `− ${money(t.paid, false)}` : '0'} sub={`${t.payments} ${t.payments === 1 ? 'payment' : 'payments'}`} tone="ok" />
+          <Stat label={L.paid} value={t.paid ? `${kind === 'customer' ? '' : '− '}${money(t.paid, false)}` : '0'} sub={`${t.payments} ${t.payments === 1 ? 'payment' : 'payments'}`} tone="ok" />
           <Stat label="Adjusted" value={t.adjusted ? `${t.adjusted > 0 ? '−' : '+'} ${money(Math.abs(t.adjusted), false)}` : '0'} sub={t.adjust_count ? `${t.ded ? `deducted ${money(t.ded, false)}` : ''}${t.ded && t.add ? ' · ' : ''}${t.add ? `added ${money(t.add, false)}` : ''}` : 'none'} tone="la" />
           <Stat label="Closing" value={money(Math.abs(t.closing), false)} sub={t.closing > 0.004 ? L.owes : t.closing < -0.004 ? L.adv : 'settled'} tone="warn" />
         </div>
