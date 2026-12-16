@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useStore, shopDay } from '../lib/store';
 import { api, isOffline, getToken } from '../lib/api';
-import { fdatetime, fdate } from '../lib/format';
+import { fdatetime, fdate, money } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { PageHead, Btn, Field, useAction, useApi, Badge, Modal, Info } from '../components/ui';
 import { DASH_CARDS, hiddenCards } from '../lib/dashboardCards';
@@ -475,6 +475,26 @@ export function smsParts(text) {
   return { unicode, count: n <= one ? 1 : Math.ceil(n / multi) };
 }
 
+/** OneCodeSoft (Bulk SMS API v3) has a balance endpoint next to /v3/send-sms; the saved gateway decides. */
+const hasBalance = (saved) => /\/v3\/send-sms\/?(\?.*)?$/i.test(String(saved.sms_url || '').trim());
+/** "Balance" in the gateway card: asks the shop backend, which asks the gateway with the saved key (the key never comes here). */
+function SmsBalance() {
+  const [state, setState] = useState(null);
+  const check = async () => {
+    setState({ busy: true });
+    try { setState({ data: await api('sms.balance', {}) }); }
+    catch (e) { setState({ error: String(e?.message || e) }); }
+  };
+  const d = state?.data;
+  return (
+    <div className="sms-balance" aria-live="polite">
+      <Btn size="sm" busy={!!state?.busy} onClick={check} title={d ? 'Check the SMS balance again' : 'Check the SMS balance at OneCodeSoft'}>Balance</Btn>
+      {d && <span className="sms-balance-value"><b>{money(d.balance)}</b>{d.estimate_sms != null && <span className="muted"> · about {Number(d.estimate_sms).toLocaleString('en-US')} SMS</span>}</span>}
+      {state?.error && <span className="sms-balance-error" role="alert">{state.error}</span>}
+    </div>
+  );
+}
+
 const DEFAULT_QUOTE_SMS = 'Dear {name}, your quotation from {shop}: {title}, total {total}. View it here (valid {days} days): {link}';
 function SmsSettings() {
   const { f, setF, bind, save, busy } = useSettingsForm(
@@ -534,7 +554,11 @@ function SmsSettings() {
           </div>
         </details>}
         {configError&&<p className="wide sms-warn" role="status">{configError}</p>}
-        <div className="wide row end"><span className="muted">{dirty?'Unsaved changes':'Settings saved'}</span><Btn kind="primary" disabled={!!configError || !dirty} busy={busy} onClick={()=>save().catch(()=>{})}>Save SMS settings</Btn></div>
+        <div className="wide row sms-save-row">
+          {hasBalance(saved) && <SmsBalance />}
+          <span className="sms-save-gap" />
+          <span className="row"><span className="muted">{dirty?'Unsaved changes':'Settings saved'}</span><Btn kind="primary" disabled={!!configError || !dirty} busy={busy} onClick={()=>save().catch(()=>{})}>Save SMS settings</Btn></span>
+        </div>
       </div>
       <div className="grid">
         <div className="card">

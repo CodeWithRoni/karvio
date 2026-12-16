@@ -4035,6 +4035,37 @@ function sendSms_(phone, message, logMessage) {
   try { insert_('SmsLog', { ts: now_(), phone: number, message: logMessage || message, status: status, response: text }); } catch (logError) { return { ok: false, status: 'unknown', response: 'SMS response received but log could not be saved. Check gateway before resending.' }; }
   return { ok: status === 'sent', status: status, response: text };
 }
+/* ---- SMS balance: OneCodeSoft (Bulk SMS API v3) answers GET {base}/v3/balance with the same Bearer key as
+ * {base}/v3/send-sms: {"status":"success","data":{"balance":…,"estimate_sms":…}}. Only that gateway is asked;
+ * the key never leaves the server (the browser gets the balance only). */
+function smsBalanceJob_() {
+  var url = String(getSetting_('sms_url', '') || '').trim();
+  if (!/\/v3\/send-sms\/?(\?.*)?$/i.test(url)) fail_('Balance can be checked for OneCodeSoft (Bulk SMS API v3) only');
+  if (!getSetting_('sms_api_key')) fail_('Save the API key first');
+  var vars = smsRequestVars_('', ''), headers = { Accept: 'application/json' };
+  String(getSetting_('sms_headers', '') || '').split(/\r?\n/).forEach(function (line) {
+    var i = line.indexOf(':'); if (i < 1) return;
+    var k = line.slice(0, i).trim(), v = fillTpl_(line.slice(i + 1).trim(), vars, 'raw');
+    if (k && !/^content-type$/i.test(k)) headers[k] = v;
+  });
+  return { url: fillTpl_(url.replace(/\/send-sms\/?(\?.*)?$/i, '/balance'), vars, 'url'), headers: headers };
+}
+/** The gateway's reply → { balance, estimate_sms } or a plain error. */
+function smsBalanceParse_(code, text) {
+  var j = null; try { j = JSON.parse(String(text || '')); } catch (e) {}
+  if (code === 401 || code === 403) fail_('The SMS gateway refused the API key. Check the API key in SMS gateway settings.');
+  var d = j && (j.data && typeof j.data === 'object' ? j.data : j);
+  if (code >= 400 || !d || d.balance === undefined || d.balance === null || isNaN(Number(d.balance))) {
+    fail_('The SMS gateway did not return a balance' + (j && j.message ? ': ' + String(j.message).slice(0, 120) : code ? ' (HTTP ' + code + ')' : ''));
+  }
+  return { balance: round_(Number(d.balance)), estimate_sms: d.estimate_sms === undefined || d.estimate_sms === null || isNaN(Number(d.estimate_sms)) ? null : Math.floor(Number(d.estimate_sms)), checked_at: now_() };
+}
+function smsBalance_() {
+  var job = smsBalanceJob_(), res;
+  try { res = UrlFetchApp.fetch(job.url, { method: 'get', headers: job.headers, muteHttpExceptions: true }); }
+  catch (e) { fail_('Could not reach the SMS gateway: ' + String(e.message || e)); }
+  return smsBalanceParse_(res.getResponseCode(), res.getContentText());
+}
 /**
  * Bangladeshi gateways (MRAM, BulkSMSBD and similar panels) answer HTTP 200 even when nothing was sent,
  * with an error code in the body: a bare number such as "1003", or JSON like {"response_code":1007}.
@@ -10169,6 +10200,7 @@ var ROUTES = {
   'database.restore': r_('settings', databaseRestore_, false),
   'sale.link':        r_('pos', saleLink_, true),
   'sms.test':         r_('settings', smsTest_),
+  'sms.balance':      r_('settings', smsBalance_),
   'summary.preview':  r_('settings', summaryPreview_),
   'summary.send':     r_('settings', summarySend_, true),
   'customer.remind':  r_('customers', dueReminder_, true),

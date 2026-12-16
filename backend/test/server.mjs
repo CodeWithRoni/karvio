@@ -17,11 +17,17 @@ const rpc = rpcFor(db);
 const fetchLog = [];
 const smsTransport = async (url, opt = {}) => {
   fetchLog.push({url: String(url), opt: {method: opt.method || 'GET', payload: typeof opt.body === 'string' ? opt.body : ''}});
+  // OneCodeSoft v3 balance (GET {base}/v3/balance with the Bearer key)
+  if (/\/v3\/balance$/.test(new URL(url).pathname)) {
+    const auth = (opt.headers && (opt.headers.Authorization || opt.headers.authorization)) || '';
+    if (auth !== 'Bearer test-ocs-key') return new Response('{"status":"error","message":"Unauthenticated."}', {status: 401, headers: {'Content-Type': 'application/json'}});
+    return new Response('{"status":"success","data":{"balance":"1250.75","estimate_sms":"5003"}}', {status: 200, headers: {'Content-Type': 'application/json'}});
+  }
   return new Response('{"response_code":202,"success_message":"Accepted"}', {status: 200, headers: {'Content-Type': 'application/json'}});
 };
 let pending = Promise.resolve();
 const handler = createHandler({
-  rpc, log: () => {},
+  rpc, log: () => {}, smsTransport,
   backupKey: 'local-test-server-backup-key-0123456789',
   // SMS go out after the save, one batch at a time, as on the server.
   dispatch: () => { pending = pending.then(() => dispatchSms(rpc, smsTransport)).catch(() => {}); }

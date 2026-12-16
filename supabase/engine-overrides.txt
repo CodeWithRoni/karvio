@@ -16,6 +16,9 @@ ROUTES['database.info'].fn = function(p,user) {
   return info;
 };
 ROUTES['sms.test'].fn = function(p) { return sendSms_(p.phone,'Test SMS from '+getSetting_('shop_name')+' - Karvio'); };
+// The balance is fetched by the Edge handler after this read (the engine cannot wait on the network): it gets the
+// request here, asks the gateway (sms.mjs gatewayBalance) and answers with the balance only; the key stays on the server.
+ROUTES['sms.balance'].fn = function() { return { __gatewayBalance: smsBalanceJob_() }; };
 // The scheduler's call: the Edge handler redeems its one-time code before this runs (see handler.mjs).
 ROUTES['summary.tick'] = { public: true, write: true, fn: function () { return dailySummaryTick_(); } };
 // Persist messages with the financial commit; the worker claims each job once.

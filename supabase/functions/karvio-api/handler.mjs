@@ -2,6 +2,7 @@ import {createRuntime,hash} from './runtime.mjs';
 import {APP_VERSION,BUILD_ID} from './release.mjs';
 import {boundedBackup,transferRequest} from './transfers.mjs';
 import {driveRequest,runDriveBackup} from './drive.mjs';
+import {gatewayBalance} from './sms.mjs';
 import {ROW_SCOPED_ACTIONS,NARROW_READ_ACTIONS,TABLE_HINTS,APPEND_HINTS,ALWAYS_TABLES,DEFAULT_PRIVATE,PRIVATE_HINTS} from './scope.mjs';
 const headers={'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
@@ -86,7 +87,7 @@ function snapshotCall(plan,body,protocol,state){
 }
 // Heavy read-only screens whose answers are reused until the shop changes (karvio_cached_read).
 export const CACHED_READS=new Set(['dashboard','reports','profit.report']);
-export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch,ownerReset=null,linkBase='',userLimit=null}) {
+export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},background=async work=>{await work;},protocol=2,scopedReads=true,narrowReads=true,readCache=true,allowRequest=async()=>true,log=logNotable,retryDelay=attempt=>attempt*(25+Math.random()*50),recheckMs=60000,courierFetch=globalThis.fetch,ownerReset=null,linkBase='',userLimit=null,smsTransport=globalThis.fetch}) {
  const scopeState=newScopeState(recheckMs);
  // The backup key: a fixed string (tests, KARVIO_BACKUP_KEY) or a resolver that asks the database once.
  const keyOf=typeof backupKey==='function'?backupKey:async()=>backupKey;
@@ -195,6 +196,8 @@ export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},backgro
     const privateChanges=result.privateDelta||{};
     const changed=Object.keys(changes).length||Object.keys(privateChanges).length||!sameValue(result.metadata,snapshot.metadata);
     if(!changed){
+     // SMS balance: the engine gave the gateway request; ask the gateway here and send back the balance only.
+     if(result.response.ok&&result.response.data&&result.response.data.__gatewayBalance)return finish(reply(await gatewayBalance(result.response.data.__gatewayBalance,smsTransport)),'ok');
      if(cacheKey&&result.response.ok){try{await call('karvio_cache_store',{token:body.token,cache_key:cacheKey,revision:snapshot.revision,response:result.response.data});}catch{}}
      return finish(reply(result.response),result.response.ok?'ok':'rejected');
     }

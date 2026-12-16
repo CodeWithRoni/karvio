@@ -3298,3 +3298,11 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .ser-chip button:hover { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
 .ser-chips-box input { flex: 1 1 180px; min-width: 140px; height: 30px; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 4px; font-size: 13px; outline: none; }
 .ser-chips-note { margin-top: 6px; font-size: 12px; color: var(--warn); }
+
+/* SMS gateway card: Balance (OneCodeSoft) on the left, save on the right */
+.sms-save-row { justify-content: flex-end; }
+.sms-save-row .sms-save-gap { flex: 1 1 auto; }
+.sms-balance { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.sms-balance-value { font-variant-numeric: tabular-nums; }
+.sms-balance-value b { font-size: 15px; }
+.sms-balance-error { color: var(--danger, #c0392b); font-size: 13px; max-width: 360px; }
