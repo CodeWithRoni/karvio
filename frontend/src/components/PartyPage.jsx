@@ -7,10 +7,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { partyStatements } from '../lib/partyStatements';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { money, fdate, splitList, today } from '../lib/format';
+import { money, fdate, splitList, today, monthStart } from '../lib/format';
 import { printStatement, printMoneyReceipt } from '../lib/receipt';
 import DataTable from './DataTable';
-import { useApi, PageHead, Modal, Btn, Field, Loading, ErrorBox, useAction, Select, DateRange, Badge, Tabs, useConfirm } from './ui';
+import { useApi, PageHead, Modal, Btn, Field, Loading, ErrorBox, useAction, Select, DateRange, Badge, Tabs, useConfirm, statusTone } from './ui';
 import { ReverseDialog } from './widgets';
 import { excelParties, pdfParties, printParties } from '../lib/partyDocs';
 import DueReminder from './DueReminder';
@@ -38,6 +38,7 @@ const CFG = {
 
 export default function PartyPage({ kind, mode = 'directory' }) {
   const c = CFG[kind], money_ = mode === 'money', path = money_ ? c.moneyPath : c.path;
+  const payments = money_ && kind === 'supplier'; // Payment page: the third tab lists payments, not suppliers
   const { id } = useParams();
   const nav = useNavigate();
   const can = useStore((s) => s.can);
@@ -56,12 +57,12 @@ export default function PartyPage({ kind, mode = 'directory' }) {
   return (
     <>
       <PageHead title={money_ ? c.moneyTitle : c.title} sub={money_ ? c.moneySub : collector ? 'Open a customer to collect a payment. Your collections and their approval are under My collections.' : c.sub}>
-        {!(collector && view === 'mine') && <Tabs tabs={money_ ? [['due', kind === 'customer' ? 'With dues' : 'Payable'], ['adv', 'Advance'], ['all', 'All']] : [['all', 'All'], ['inactive', 'Inactive']]} value={filter} onChange={setFilter} />}
+        {!(collector && view === 'mine') && <Tabs tabs={money_ ? [['due', kind === 'customer' ? 'With dues' : 'Payable'], ['adv', 'Advance'], payments ? ['all', 'Payments'] : ['all', 'All']] : [['all', 'All'], ['inactive', 'Inactive']]} value={filter} onChange={setFilter} />}
         {collector && <Tabs tabs={[['list', 'Customers'], ['mine', 'My collections']]} value={view} onChange={setView} />}
         {!money_ && (canManage || (kind === 'customer' && can('pos'))) && <Btn kind="primary" onClick={() => setEdit({ name: '', phones: [''], addresses: [''], address: '', opening_balance: 0, note: '' })}>Add {kind}</Btn>}
       </PageHead>
       <ErrorBox error={list.error} onRetry={list.reload} />
-      {view === 'mine' && collector ? <MyCollections /> :
+      {view === 'mine' && collector ? <MyCollections /> : payments && filter === 'all' ? <SupplierPayments onOpen={canManage ? (r) => nav(`${path}/${r.supplier_id}`) : undefined} /> :
       <PartyList kind={kind} mode={mode} filter={filter} rows={rows} loading={list.loading} onOpen={canManage ? (r) => nav(`${path}/${r.id}`) : collector ? setCollectFor : undefined} onImported={!money_ && canManage ? refreshAll : undefined} />}
       {collectFor && <CollectOnly party={collectFor} onClose={() => setCollectFor(null)} onDone={() => setView('mine')} />}
       {edit && <PartyForm kind={kind} initial={edit} onClose={() => setEdit(null)} onSaved={refreshAll} />}
@@ -384,6 +385,35 @@ function CollectOnly({ party, onClose, onDone }) {
 }
 
 /** A collector's own payments that wait for (or got) an admin's approval. */
+/** Payment → Payments: every payment made to suppliers in the dates (cancelled ones in red). A row opens the supplier. */
+function SupplierPayments({ onOpen }) {
+  const can = useStore((st) => st.can);
+  const [range, setRange] = useState({ from: monthStart(), to: today() });
+  const [status, setStatus] = useState('');
+  const [rev, setRev] = useState(null);
+  const q = useApi('supplier.payments', range, [range.from, range.to]);
+  const rows = (q.data || []).filter((r) => !status || r.status === status);
+  return (
+    <>
+      <div className="filters">
+        <DateRange {...range} onChange={setRange} />
+        <Select aria-label="Payment status" value={status} onChange={setStatus} options={[{ id: 'active', name: 'Active' }, { id: 'cancelled', name: 'Cancelled' }]} placeholder="All statuses" />
+      </div>
+      <ErrorBox error={q.error} onRetry={q.reload} />
+      <DataTable title="Supplier payments" loading={q.loading} rows={rows} onRowClick={onOpen} sumFilter={(r) => r.status === 'active'}
+        empty="No payments to suppliers in these dates"
+        columns={[
+          { key: 'date', label: 'Date', type: 'date' }, { key: 'ref_no', label: 'Receipt' }, { key: 'supplier', label: 'Supplier' }, { key: 'phone', label: 'Phone' },
+          { key: 'type', label: 'Type' }, { key: 'account', label: 'Account' }, { key: 'by', label: 'Paid by' }, { key: 'note', label: 'Note', className: 'clip' },
+          { key: 'amount', label: 'Amount', type: 'money', sum: true },
+          { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
+          ...(can('cancel') ? [{ key: 'x', label: '', noSort: true, noExport: true, render: (r) => r.status === 'active' && <Btn size="sm" kind="danger" onClick={(e) => { e.stopPropagation(); setRev({ type: 'spay', id: r.id, label: `payment ${r.ref_no}` }); }}>Cancel</Btn> }] : [])
+        ]} />
+      <ReverseDialog open={!!rev} {...(rev || {})} onClose={() => setRev(null)} onDone={() => q.reload()} />
+    </>
+  );
+}
+
 function MyCollections() {
   const q = useApi('approvals.list', { kind: 'collection' });
   const TONE = { pending: ['Waiting for approval', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'] };

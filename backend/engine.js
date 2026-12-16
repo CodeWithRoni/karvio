@@ -6425,6 +6425,23 @@ function customerCollect_(p, user) {
   if (r && typeof r === 'object') { r = Object.assign({}, r); delete r.balance; }
   return r;
 }
+/** Payment page → Payments: every payment made to a supplier (and refund received) in the dates, cancelled ones
+ *  included with status 'cancelled'. Newest first. */
+function supplierPaymentsList_(p) {
+  var from = p.from || '', to = p.to || '', sups = indexBy_(all_('Suppliers')), accs = indexBy_(all_('Accounts')), txns = {};
+  var fixed = _reqUser ? branchFixed_(_reqUser) : '', ab = accountBranches_();
+  all_('AccountTxns').forEach(function (t) { if (t.ref_type === 'spay') txns[t.ref_id] = t; });
+  var rows = [];
+  all_('SupplierLedger').forEach(function (l) {
+    if ((l.type !== 'payment' && l.type !== 'refund') || !inRange_(l.date, from, to)) return;
+    var t = txns[l.ref_id] || {}, s = sups[l.supplier_id] || {}, main = l.type === 'payment';
+    if (fixed && t.account_id && ab[t.account_id] && ab[t.account_id] !== fixed) return;
+    rows.push({ id: l.id, date: String(l.date).slice(0, 10), ref_no: l.ref_no || '', supplier_id: l.supplier_id, supplier: s.name || '(deleted)', phone: parseList_(s.phones)[0] || '',
+      type: main ? 'Payment' : 'Refund received', account: (accs[t.account_id] || {}).name || '', by: t.user || '', note: cleanPayNote_(l.note),
+      amount: round_(main ? num_(l.debit) : -num_(l.credit)), status: l.voided ? 'cancelled' : 'active' });
+  });
+  return rows.sort(function (a, b) { return b.date.localeCompare(a.date) || String(b.ref_no).localeCompare(String(a.ref_no), undefined, { numeric: true }); });
+}
 function supplierPayment_(p, user) {
   var s = all_('Suppliers').filter(function (x) { return x.id === p.supplier_id; })[0]; if (!s) fail_('Supplier not found');
   var amt = round_(p.amount); if (amt <= 0) fail_('Amount must be greater than 0');
@@ -10095,6 +10112,7 @@ var ROUTES = {
   'suppliers.import': r_('suppliers', function (p, u) { return partyImport_(p, u, 'supplier'); }, true),
   'supplier.statement': r_('suppliers', supplierStatement_),
   'supplier.payment': r_('suppliers', supplierPayment_, true),
+  'supplier.payments': r_('suppliers', supplierPaymentsList_),
   'supplier.rebate':  r_('suppliers', supplierRebate_, true),
   'rebate.options':   r_('suppliers', rebateOptions_),
   'rebate.promise':   r_('suppliers', rebatePromise_, true),

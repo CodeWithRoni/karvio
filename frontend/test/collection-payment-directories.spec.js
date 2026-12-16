@@ -168,9 +168,10 @@ test('Collection and Payment find parties by address and formatted phone number'
   ];
   for (const fixture of fixtures) {
     const { kind, route, name, phones, query, address } = fixture;
-    await call(request, kind + '.save', { name, phones, address, ...(kind === 'customer' ? { addresses: ['Pabna Main Road', address] } : {}) });
+    // Payment's third tab lists payments, so the supplier owes something and is found under Payable
+    await call(request, kind + '.save', { name, phones, address, ...(kind === 'customer' ? { addresses: ['Pabna Main Road', address] } : { opening_balance: 100 }) });
     await page.goto('/#/' + route);
-    await page.getByRole('tab', { name: 'All', exact: true }).click();
+    if (kind === 'customer') await page.getByRole('tab', { name: 'All', exact: true }).click();
     const search = page.getByRole('textbox', { name: 'Search ' + kind + 's' });
     for (const term of [query, address.toLowerCase(), phones.slice(-5)]) {
       await search.fill(term);
