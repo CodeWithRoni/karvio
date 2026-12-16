@@ -33,16 +33,28 @@ const pays = (x) => { try { return Array.isArray(x.payments) ? x.payments : JSON
 const sers = (v) => splitList(String(v || '').replace(/\n/g, ','));
 // Invoice templates (Settings → Invoice). They restyle the same content.
 const tplCss = `
-  .sdoc.tpl-modern .top{border:0;background:#0d1b2a;color:#fff;padding:14px 16px;border-radius:10px}.sdoc.tpl-modern .top .sm{color:#cbd5e1}.sdoc.tpl-modern .top h2{color:#f2c230}
-  .sdoc.tpl-modern th{background:#12b5b0;color:#fff}.sdoc.tpl-modern .tot .g td{border-top-color:#12b5b0;color:#0d1b2a}
-  .sdoc.tpl-modern .box{border-color:#12b5b0;background:#f4fbfb}
+  .sdoc.tpl-modern{color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sdoc.tpl-modern *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sdoc.tpl-modern .top{border:0;border-bottom:3px solid #12b5b0;background:#fff;color:#000;padding:0 0 10px;border-radius:0}
+  .sdoc.tpl-modern .top h1{color:#000;font-size:22px;font-weight:800}.sdoc.tpl-modern .top h2{color:#000;font-weight:800}.sdoc.tpl-modern .top .sm{color:#000}
+  .sdoc.tpl-modern th{background:#dff1f1;color:#000;font-weight:700;border-color:#333}.sdoc.tpl-modern .tot .g td{border-top-color:#12b5b0;color:#000}
+  .sdoc.tpl-modern .box{border-color:#12b5b0;background:#f4fbfb}.sdoc.tpl-modern .box b.t{color:#000;font-weight:800}
+  /* Modern sale invoice: the Business footer — QR + note and the signature at the bottom of the last page, print date / page in the page margin */
+  .sdoc.fitend .bitems tr{break-inside:avoid;page-break-inside:avoid}.sdoc.fitend .bitems thead{display:table-header-group}
+  .sdoc.fitend .btail{break-inside:avoid;page-break-inside:avoid}
+  .sdoc.fitend .mend{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;padding-top:48px}
+  .sdoc.fitend .mend .bleft{flex:1;min-width:0;max-width:62%;display:flex;flex-direction:column;gap:8px}
+  .sdoc.fitend .mend .inv-qr{margin:0;border-color:#000}.sdoc.fitend .mend .note-line{margin:0;line-height:1.45}
+  .sdoc.fitend .bsign{flex:none;width:230px;margin-left:auto;border-top:1px solid #000;text-align:center;padding-top:5px}
+  .sdoc.fitend .bfoot{display:flex;justify-content:space-between;border-top:1px solid #777;margin-top:22px;padding-top:5px;font-size:11px;color:#000}
+  @media print{.sdoc.fitend .bfoot{display:none}}
   .sdoc.tpl-minimal .top{border-bottom:1px solid #111}.sdoc.tpl-minimal th{background:#fff;color:#111;border-bottom:2px solid #111}
   .sdoc.tpl-minimal th,.sdoc.tpl-minimal td{border-left:0;border-right:0}.sdoc.tpl-minimal .box{border:0;padding:0}.sdoc.tpl-minimal .tot .g td{border-top:1px solid #111}
   .sdoc .note-line{margin-top:14px;text-align:left;white-space:pre-wrap;font-size:11.5px}
 `;
 const pageCss = (paper) => paper === 'a5' ? '@page{size:A5;margin:8mm}.sdoc{font-size:10.5px}.sdoc h1{font-size:16px}.sdoc h2{font-size:16px}' : '@page{size:A4;margin:12mm}';
 const isBiz = (list = []) => list.length ? list.some(d => (d.shop || useStore.getState().settings).invoice_template === 'business') : useStore.getState().settings.invoice_template === 'business';
-const wrap = (blocks, paper = 'a4', biz = false) => `<style>${biz && paper !== 'a5' ? bizPageCss() : pageCss(paper) + (biz ? '.bdoc{--bdoc-h:194mm;--bdoc-w:132mm}' : '')}body{margin:0}${css}${tplCss}${biz ? bizCss : ''}.sdoc+.sdoc,.bdoc+.bdoc{page-break-before:always;break-before:page}</style>${blocks.join('')}`;
+const isModern = (list = []) => list.some(d => ((d.shop || useStore.getState().settings).invoice_template || 'classic') === 'modern');
+const wrap = (blocks, paper = 'a4', biz = false, fit = biz) => `<style>${fit && paper !== 'a5' ? bizPageCss() : pageCss(paper) + (fit ? '.bdoc,.fitend{--bdoc-h:194mm;--bdoc-w:132mm}' : '')}body{margin:0}${css}${tplCss}${biz ? bizCss : ''}.sdoc+.sdoc,.bdoc+.bdoc{page-break-before:always;break-before:page}</style>${blocks.join('')}`;
 /** The template chosen in Settings → Invoice. Every A4 document (returns, purchases, claims, statements, quotations,
  *  job cards) follows it; Business documents are drawn by bizDocHtml, the others restyle the classic layout. */
 export const docTplName = () => { const t = useStore.getState().settings.invoice_template || 'classic'; return ['classic', 'modern', 'minimal', 'business'].includes(t) ? t : 'classic'; };
@@ -55,7 +67,7 @@ export const docHead = (title, right) => head(title, right);
 export const docWrap = (blocks) => wrap(blocks, 'a4', isBizTpl());
 export const printDocs = (blocks) => printHtml(docWrap(blocks), fitBizEnd);
 // A PDF is cut into pages after it is drawn, so its footer cannot know the page count: no "Page 1 of 1" there.
-const PDF_FOOT = '.bdoc .bfoot span:last-child{display:none}';
+const PDF_FOOT = '.bdoc .bfoot span:last-child,.fitend .bfoot span:last-child{display:none}';
 export const pdfDocs = (blocks, filename) => pdfPages(blocks, css + tplCss + (isBizTpl() ? bizCss + PDF_FOOT : ''), filename);
 const noteHtml = (settings = useStore.getState().settings) => { const n = String(settings.invoice_note || '').trim(); return n ? `<div class="note-line"><b>Note:</b> ${esc(n)}</div>` : ''; };
 
@@ -123,7 +135,7 @@ const bizPageCss = () => {
     @bottom-left{content:${q(`Print Date: ${fdate(today())}\u00a0\u00a0\u00a0\u00a0Print Time: ${now.toLocaleTimeString('en-US')}`)};${box}}
     @bottom-center{content:${q(softwareLine() || ' ')};${softwareLine() ? box : ''}}
     @bottom-right{content:"Page " counter(page) " of " counter(pages);${box}}}
-    .bdoc{--bdoc-h:269mm;--bdoc-w:186mm}`;
+    .bdoc,.fitend{--bdoc-h:269mm;--bdoc-w:186mm}`;
 };
 function businessInvoiceHtml(d) {
   const st = d.shop || useStore.getState().settings;
@@ -234,14 +246,15 @@ export function saleInvoiceHtml(d) {
   if (tpl === 'business') return businessInvoiceHtml(d);
   const payment = invoicePaymentSummary(d);
   const vt = invoiceVat(d, st);
-  return `<div class="sdoc tpl-${esc(tpl)}">${head(vt ? `${esc(vt.label.toUpperCase())} INVOICE` : 'INVOICE', `<b>${esc(s.invoice_no)}</b><br>${esc(fdatetime(s.created_at || s.date))}<br><span class="sm">Served by ${esc(s.user_name || '')}</span>${vt && vt.bin ? `<br><span class="sm">${esc(vt.label)} reg. (BIN): <b>${esc(vt.bin)}</b></span>` : ''}`, st)}
+  const fit = tpl === 'modern';
+  return `<div class="sdoc tpl-${esc(tpl)}${fit ? ' fitend' : ''}">${head(vt ? `${esc(vt.label.toUpperCase())} INVOICE` : 'INVOICE', `<b>${esc(s.invoice_no)}</b><br>${esc(fdatetime(s.created_at || s.date))}<br><span class="sm">Served by ${esc(s.user_name || '')}</span>${vt && vt.bin ? `<br><span class="sm">${esc(vt.label)} reg. (BIN): <b>${esc(vt.bin)}</b></span>` : ''}`, st)}
     ${s.status === 'cancelled' ? `<div class="cx">CANCELLED — ${esc(s.cancel_reason || '')}</div>` : ''}
     <div class="meta">
       <div class="box"><b class="t">Customer</b><b>${esc(s.customer_name || 'Cash')}</b>${c.phones ? `<div>Phone: ${esc(splitList(c.phones).join(', '))}</div>` : ''}${c.addresses ? `<div>${esc(String(c.addresses).split('|').join('; '))}</div>` : ''}</div>
       <div class="box"><b class="t">${payment.current ? 'Payments at sale' : 'Payment'}</b>${pl.length ? pl.map((x) => `<div>${esc(x.account_name || 'Paid')}: <b>${esc(money(x.amount, false))}</b></div>`).join('') : ''}${s.credit_used ? `<div>Advance used: <b>${esc(money(s.credit_used, false))}</b></div>` : ''}${!pl.length && !s.credit_used ? '<div>Sold on due</div>' : ''}${s.note ? `<div class="sm">Note: ${esc(s.note)}</div>` : ''}</div>
     </div>
-    <table><thead><tr><th style="width:28px">#</th><th>Product / serial / warranty</th><th style="width:56px">Unit</th><th class="r" style="width:60px">Qty</th><th class="r" style="width:90px">Price</th><th class="r" style="width:96px">Amount</th></tr></thead><tbody>${rows}</tbody></table>
-    <table class="tot">
+    <table${fit ? ' class="bitems"' : ''}><thead><tr><th style="width:28px">#</th><th>Product / serial / warranty</th><th style="width:56px">Unit</th><th class="r" style="width:60px">Qty</th><th class="r" style="width:90px">Price</th><th class="r" style="width:96px">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+    ${fit ? '<div class="btail">' : ''}<table class="tot">
       <tr><td>Subtotal</td><td class="r">${esc(money(s.subtotal, false))}</td></tr>
       ${s.discount ? `<tr><td>Discount</td><td class="r">-${esc(money(s.discount, false))}</td></tr>` : ''}
       <tr class="g"><td>Total${vt ? ` (incl. ${esc(vt.label)})` : ''}</td><td class="r">${esc(money(s.total))}</td></tr>
@@ -253,10 +266,12 @@ export function saleInvoiceHtml(d) {
       ${s.next_payment_date && (s.due_now ?? s.due) > 0 ? `<tr><td>Next payment date</td><td class="r">${esc(fdate(s.next_payment_date))}</td></tr>` : ''}
     </table>
     ${d.returns && d.returns.length ? `<p class="sm">Returns: ${esc(d.returns.map((r) => `${r.return_no} (${money(r.total, false)}, ${r.status})`).join(', '))}</p>` : ''}
-    ${invoiceQr(s.invoice_no, st)}${noteHtml(st)}
-    <div class="foot"><span>Printed ${esc(new Date().toLocaleString())}</span><span>Customer signature: ____________________</span></div></div>`;
+    ${fit ? `<div class="bspace"></div><div class="mend"><div class="bleft">${invoiceQr(s.invoice_no, st)}${noteHtml(st)}</div><div class="bsign">Authorised Signature And Company Stamp</div></div></div>
+    <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(new Date().toLocaleTimeString('en-US'))}</span>${softwareLine() ? `<span>${esc(softwareLine())}</span>` : ''}<span>Page 1 of 1</span></div></div>`
+    : `${invoiceQr(s.invoice_no, st)}${noteHtml(st)}
+    <div class="foot"><span>Printed ${esc(new Date().toLocaleString())}</span><span>Customer signature: ____________________</span></div></div>`}`;
 }
-export const printSales = (list, paper) => printHtml(wrap(list.map(saleInvoiceHtml), paper, isBiz(list)), fitBizEnd);
+export const printSales = (list, paper) => printHtml(wrap(list.map(saleInvoiceHtml), paper, isBiz(list), isBiz(list) || isModern(list)), fitBizEnd);
 /**
  * Business invoices: push the note + signature row down so it sits at the bottom of the LAST printed page,
  * right above the print-date line. Works out where the browser will break the item table (rows never split,
@@ -264,7 +279,7 @@ export const printSales = (list, paper) => printHtml(wrap(list.map(saleInvoiceHt
  */
 export function fitBizEnd(doc) {
   const MM = 96 / 25.4, SAFE = 10;
-  doc.querySelectorAll('.bdoc').forEach((el) => {
+  doc.querySelectorAll('.bdoc,.fitend').forEach((el) => {
     const cs = doc.defaultView.getComputedStyle(el);
     const P = parseFloat(cs.getPropertyValue('--bdoc-h')) * MM, W = parseFloat(cs.getPropertyValue('--bdoc-w')) * MM;
     const tbl = el.querySelector('.bitems'), tail = el.querySelector('.btail'), sp = el.querySelector('.bspace');
@@ -286,8 +301,8 @@ export function fitBizEnd(doc) {
   });
 }
 /** One sale invoice as the full document printSales prints (A4 / A5, with the chosen template). */
-export const saleDocHtml = (d, paper = 'a4') => wrap([saleInvoiceHtml(d)], paper, isBiz([d]));
-export const pdfSales = (list, filename) => pdfPages(list.map(saleInvoiceHtml), css + tplCss + (isBiz(list) ? bizCss + PDF_FOOT : ''), filename);
+export const saleDocHtml = (d, paper = 'a4') => wrap([saleInvoiceHtml(d)], paper, isBiz([d]), isBiz([d]) || isModern([d]));
+export const pdfSales = (list, filename) => pdfPages(list.map(saleInvoiceHtml), css + tplCss + (isBiz(list) ? bizCss + PDF_FOOT : isModern(list) ? PDF_FOOT : ''), filename);
 export async function excelSales(list, filename) {
   const XLSX = await import('xlsx');
   const a = [['Invoice #', 'Date', 'Status', 'Customer', 'Phone', 'Address', 'Subtotal', 'Discount', 'Total', 'Paid', 'Due', 'Payment', 'Served by', 'Note']];
