@@ -6074,7 +6074,8 @@ function salesList_(p, user) {
   }).sort(function (a, b) { return b._row - a._row; });
   if (p.invoice_search) rows = rows.slice(0, 300);
   if (p.limit !== undefined) { if (!Number.isInteger(Number(p.limit)) || Number(p.limit) < 1) fail_('Invalid invoice limit'); rows = rows.slice(0, Number(p.limit)); }
-  var out = rows.map(function (x) { var o = Object.assign({}, x); delete o._row; o.items_text = (items[x.id] || []).join(', '); o.due_now = dueNow[x.id] || 0; if (vatIds[x.id]) o.vat = true; return o; });
+  var back = p.invoice_search ? {} : saleReturnStates_();
+  var out = rows.map(function (x) { var o = Object.assign({}, x); delete o._row; o.items_text = (items[x.id] || []).join(', '); o.due_now = dueNow[x.id] || 0; if (vatIds[x.id]) o.vat = true; if (back[x.id]) o.return_state = back[x.id]; return o; });
   return stripCost_(out, user);
 }
 
@@ -6213,6 +6214,24 @@ function sreturnCreate_(p, user) {
  *  - walk-in: the return is refunded through one account and the new invoice is paid through the same
  *    account, so only the difference actually changes hands; walk-ins must settle in full.
  */
+/** Sales list status: 'exchange' (an active exchange on the invoice), 'returned' (every item came back) or
+ *  'part_returned'. Cancelled returns do not count, so cancelling the return makes the invoice plain active again. */
+function saleReturnStates_() {
+  // Return values only (no item rows): every item back = the active returns are worth the whole invoice.
+  var out = {}, value = {}, sales = null;
+  all_('SalesReturns').forEach(function (r) {
+    if (r.status !== 'active') return;
+    if (r.type === 'exchange') out[r.sale_id] = 'exchange';
+    value[r.sale_id] = (value[r.sale_id] || 0) + num_(r.total);
+  });
+  Object.keys(value).forEach(function (sid) {
+    if (out[sid]) return;
+    if (!sales) sales = indexBy_(all_('Sales'));
+    var sale = sales[sid];
+    out[sid] = sale && value[sid] >= num_(sale.total) - 0.005 ? 'returned' : 'part_returned';
+  });
+  return out;
+}
 function saleExchange_(p, user) {
   need_(user, 'pos'); // the replacement is a new sale
   var sale = all_('Sales').filter(function (s) { return s.id === p.sale_id; })[0];

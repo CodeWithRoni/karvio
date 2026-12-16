@@ -385,6 +385,22 @@ export const salesReturnDocHtml = (d) => docWrap([salesReturnHtml(d)]);
 /** Several sales returns, each on its own page (Reports hub → Individual report). */
 export const printSalesReturns = (list) => printDocs(list.map(salesReturnHtml));
 export const pdfSalesReturns = (list, filename) => pdfDocs(list.map(salesReturnHtml), filename);
+/** Sales returns / exchanges as a workbook: one row per slip, and their items. */
+export async function excelSalesReturns(list, filename) {
+  const XLSX = await import('xlsx');
+  const a = [['Return #', 'Type', 'Date', 'Status', 'Invoice', 'Customer', 'Phone', 'Return value', 'Refunded', 'Refund account', 'Adjusted to balance', 'Entered by', 'Note', 'Cancel reason']];
+  const b = [['Return #', 'Date', 'Invoice', 'Customer', 'Product', 'Qty', 'Price', 'Value', 'Serial numbers']];
+  list.forEach((d) => {
+    const r = d.ret, c = d.customer || {}, ph = splitList(c.phones || '').join(', '), adj = round2(Number(r.total) - Number(r.refund || 0));
+    a.push([r.return_no, r.type === 'exchange' ? 'Exchange' : 'Return', String(r.date || r.created_at).slice(0, 10), r.status, r.invoice_no || '', r.customer_name || 'Cash', ph, Number(r.total) || 0, Number(r.refund) || 0, r.refund_account || '', adj > 0 ? adj : 0, r.user || '', r.note || '', r.cancel_reason || '']);
+    d.items.forEach((i) => b.push([r.return_no, String(r.date || r.created_at).slice(0, 10), r.invoice_no || '', r.customer_name || 'Cash', i.name, i.qty, i.price, i.total, serialsText(sers(i.serials), d.imei2)]));
+  });
+  const wb = XLSX.utils.book_new();
+  const sa = XLSX.utils.aoa_to_sheet(a); sa['!cols'] = a[0].map((h, i) => ({ wch: [5, 12, 13].includes(i) ? 30 : 14 }));
+  const sb = XLSX.utils.aoa_to_sheet(b); sb['!cols'] = b[0].map((h, i) => ({ wch: [3, 4, 8].includes(i) ? 32 : 13 }));
+  XLSX.utils.book_append_sheet(wb, sa, 'Returns'); XLSX.utils.book_append_sheet(wb, sb, 'Items & serials');
+  XLSX.writeFile(wb, filename);
+}
 export const pdfClaims = (list, filename) => pdfDocs(list.map(claimHtml), filename);
 export async function excelClaims(list, filename) {
   const XLSX = await import('xlsx');

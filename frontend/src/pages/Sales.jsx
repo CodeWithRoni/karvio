@@ -9,12 +9,17 @@ import { unitPrice, money, qty as fqty, fdate, fdatetime, monthStart, today, spl
 import { printReceipt, printInvoice } from '../lib/receipt';
 import DataTable from '../components/DataTable';
 import { excelSales, pdfSales, printSales } from '../lib/salesDocs';
+import DocViewer from '../components/DocViewer';
 // Full invoices for ticked rows (fetched in one call).
 const saleDocs = { excel: async (rows) => excelSales(await salesDetails(rows), `invoices-${rows.length}.xlsx`), pdf: async (rows) => pdfSales(await salesDetails(rows), `invoices-${rows.length}.pdf`), print: async (rows) => printSales(await salesDetails(rows)) };
 import { useApi, PageHead, Tabs, DateRange, Badge, statusTone, Modal, Btn, ClearFiltersButton, Field, Loading, ErrorBox, useAction, Select, noWheel } from '../components/ui';
 import { ReverseDialog, ProductSearch, SerialChooser, PaymentSplit, defaultPay, cleanPays, CustomerPicker } from '../components/widgets';
 import { salesDetails } from '../lib/salesDetails';
 import { returnValue } from '../lib/returnValue';
+/** Status shown in the Sales list: an active invoice with an active return / exchange says so. */
+const SALE_STATE = { returned: ['returned', 'bad'], part_returned: ['part returned', 'bad'], exchange: ['exchange', 'warn'] };
+export const saleStatusLabel = (r) => (r.status === 'active' && SALE_STATE[r.return_state] ? SALE_STATE[r.return_state][0] : r.status);
+const saleStatusTone = (r) => (r.status === 'active' && SALE_STATE[r.return_state] ? SALE_STATE[r.return_state][1] : statusTone(r.status));
 import DateInput from '../components/DateInput';
 import WhatsAppBtn from '../components/WhatsAppBtn';
 
@@ -38,6 +43,8 @@ export default function Sales({ mode = 'sales' }) {
   const productCategories = categories.filter((c) => c.parent_id && (!filters.group_id || c.parent_id === filters.group_id));
   const rets = useApi('sreturns.list', { ...range }, [], { skip: tab !== 'returns' || !can('sales.return') });
   const [rev, setRev] = useState(null);
+  const [retStatus, setRetStatus] = useState('active'); // a cancelled return no longer counts, so it is hidden unless asked for
+  const [retDoc, setRetDoc] = useState(null);
 
   return (
     <>
@@ -62,6 +69,8 @@ export default function Sales({ mode = 'sales' }) {
             setFilters({ group_id: '', category_id: '', brand_id: '', customer_id: '', vat_only: '' });
           }} />
         </>}
+        {tab === 'returns' && <Select aria-label="Return status" value={retStatus} onChange={setRetStatus}
+          options={[{ id: 'active', name: 'Active' }, { id: 'cancelled', name: 'Cancelled' }]} placeholder="All statuses" />}
       </div>
 
       {tab === 'sales' ? (
@@ -80,14 +89,15 @@ export default function Sales({ mode = 'sales' }) {
               { key: 'due_now', label: 'Due now', type: 'money', sum: true, value: (r) => r.due_now ?? r.due },
               ...(can('cost') ? [{ key: 'profit', label: 'Profit', type: 'money', sum: true }] : []),
               { key: 'user_name', label: 'Staff', value: (r) => cap1(r.user_name) },
-              { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> }
+              { key: 'status', label: 'Status', value: saleStatusLabel, render: (r) => <Badge tone={saleStatusTone(r)}>{saleStatusLabel(r)}</Badge> }
             ]} />
         </>
       ) : (
         <>
           <ErrorBox error={rets.error} onRetry={rets.reload} />
           <DataTable title={mode === 'exchanges' ? 'Sales exchanges' : 'Sales returns'} sumFilter={(r) => r.status === 'active'} loading={rets.loading}
-            rows={(rets.data || []).filter((r) => (mode === 'exchanges' ? r.type === 'exchange' : r.type !== 'exchange'))} rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
+            onRowClick={(r) => setRetDoc({ type: 'sreturn', id: r.id, no: r.return_no, title: r.type === 'exchange' ? 'Sales exchange' : 'Sales return' })}
+            rows={(rets.data || []).filter((r) => (mode === 'exchanges' ? r.type === 'exchange' : r.type !== 'exchange') && (!retStatus || r.status === retStatus))} rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
             columns={[
               { key: 'date', label: 'Date', type: 'date' },
               { key: 'return_no', label: mode === 'exchanges' ? 'Exchange #' : 'Return #' },
@@ -104,6 +114,7 @@ export default function Sales({ mode = 'sales' }) {
 
       {id && <SaleDetail id={id} onClose={() => nav('/sales')} onChanged={() => { sales.reload(); rets.reload(); }} />}
       <ReverseDialog open={!!rev} {...(rev || {})} onClose={() => setRev(null)} onDone={() => rets.reload()} />
+      {retDoc && <DocViewer doc={retDoc} onClose={() => setRetDoc(null)} />}
     </>
   );
 }
