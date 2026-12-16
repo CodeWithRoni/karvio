@@ -391,6 +391,7 @@ function SupplierPayments({ onOpen }) {
   const [range, setRange] = useState({ from: monthStart(), to: today() });
   const [status, setStatus] = useState('');
   const [rev, setRev] = useState(null);
+  const [edit, setEdit] = useState(null);
   const q = useApi('supplier.payments', range, [range.from, range.to]);
   const rows = (q.data || []).filter((r) => !status || r.status === status);
   return (
@@ -407,10 +408,52 @@ function SupplierPayments({ onOpen }) {
           { key: 'type', label: 'Type' }, { key: 'account', label: 'Account' }, { key: 'by', label: 'Paid by' }, { key: 'note', label: 'Note', className: 'clip' },
           { key: 'amount', label: 'Amount', type: 'money', sum: true },
           { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
-          ...(can('cancel') ? [{ key: 'x', label: '', noSort: true, noExport: true, render: (r) => r.status === 'active' && <Btn size="sm" kind="danger" onClick={(e) => { e.stopPropagation(); setRev({ type: 'spay', id: r.id, label: `payment ${r.ref_no}` }); }}>Cancel</Btn> }] : [])
+          { key: 'x', label: '', noSort: true, noExport: true, render: (r) => r.status === 'active' && <span className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+            {onOpen && <Btn size="sm" onClick={(e) => { e.stopPropagation(); setEdit(r); }}>Edit</Btn>}
+            {can('cancel') && <Btn size="sm" kind="danger" onClick={(e) => { e.stopPropagation(); setRev({ type: 'spay', id: r.id, label: `payment ${r.ref_no}` }); }}>Cancel</Btn>}
+          </span> }
         ]} />
       <ReverseDialog open={!!rev} {...(rev || {})} onClose={() => setRev(null)} onDone={() => q.reload()} />
+      {edit && <SupplierPaymentEdit pay={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
     </>
+  );
+}
+
+/** Fix a supplier payment (same receipt no.). The note changes freely; supplier, amount, account or date move money,
+ *  so they need an admin password. */
+function SupplierPaymentEdit({ pay, onClose, onSaved }) {
+  const { accounts, suppliers, user } = useStore();
+  const [f, setF] = useState({ supplier_id: pay.supplier_id, date: pay.date, amount: String(Math.abs(pay.amount)), account_id: pay.account_id, note: pay.note || '' });
+  const [password, setPassword] = useState('');
+  const [busy, run] = useAction();
+  const amount = Number(f.amount);
+  const accOptions = accounts.filter((a) => a.active !== false || a.id === pay.account_id);
+  const supOptions = (suppliers || []).some((x) => x.id === pay.supplier_id) ? suppliers : [{ id: pay.supplier_id, name: pay.supplier }, ...(suppliers || [])];
+  const moneyChanged = Math.abs(roundDecimal(amount, 2) - Math.abs(pay.amount)) > 0.004 || f.account_id !== pay.account_id || f.date !== pay.date || f.supplier_id !== pay.supplier_id;
+  const anyChange = moneyChanged || f.note.trim() !== (pay.note || '');
+  const save = async () => {
+    if (!(amount > 0)) return useStore.getState().toast('Amount must be greater than 0', 'err');
+    if (moneyChanged && !password) return useStore.getState().toast('Enter the admin password to change the supplier, amount, account or date', 'err');
+    try {
+      await run(() => api('supplier.payment_edit', { id: pay.id, ...f, amount: roundDecimal(amount, 2), note: f.note.trim(), ...(moneyChanged ? { password } : {}) }), 'Payment updated');
+      onSaved();
+    } catch { /* toast shown */ }
+  };
+  return (
+    <Modal open onClose={onClose} title={`Edit payment ${pay.ref_no}`}
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} disabled={!anyChange} onClick={save}>Save changes</Btn></>}>
+      <div className="form">
+        <Field label="Supplier" wide><Select value={f.supplier_id} onChange={(v) => setF({ ...f, supplier_id: v })} options={supOptions} allowEmpty={false} /></Field>
+        <Field label="Date"><DateInput value={f.date} max={today()} onChange={(ev) => setF({ ...f, date: ev.target.value })} /></Field>
+        <Field label="Amount"><input type="number" step="any" min="0" value={f.amount} onChange={(ev) => setF({ ...f, amount: ev.target.value })} /></Field>
+        <Field label="Paid from" wide><Select value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} options={accOptions} allowEmpty={false} /></Field>
+        <Field label="Note" wide><input value={f.note} onChange={(ev) => setF({ ...f, note: ev.target.value })} /></Field>
+        {moneyChanged && <Field label={user?.role === 'admin' ? 'Your password' : 'Admin password'} wide hint="Changing the supplier, amount, account or date changes balances, so it needs admin authorisation.">
+          <input type="password" value={password} onChange={(ev) => setPassword(ev.target.value)} autoComplete="current-password" />
+        </Field>}
+        <p className="muted wide">The receipt number stays {pay.ref_no}. Paid by {pay.by || '—'}. Every change is kept in the audit log.</p>
+      </div>
+    </Modal>
   );
 }
 

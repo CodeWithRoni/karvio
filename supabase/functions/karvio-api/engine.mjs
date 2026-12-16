@@ -6438,10 +6438,38 @@ function supplierPaymentsList_(p) {
     var t = txns[l.ref_id] || {}, s = sups[l.supplier_id] || {}, main = l.type === 'payment';
     if (fixed && t.account_id && ab[t.account_id] && ab[t.account_id] !== fixed) return;
     rows.push({ id: l.id, date: String(l.date).slice(0, 10), ref_no: l.ref_no || '', supplier_id: l.supplier_id, supplier: s.name || '(deleted)', phone: parseList_(s.phones)[0] || '',
-      type: main ? 'Payment' : 'Refund received', account: (accs[t.account_id] || {}).name || '', by: t.user || '', note: cleanPayNote_(l.note),
+      type: main ? 'Payment' : 'Refund received', account_id: t.account_id || '', account: (accs[t.account_id] || {}).name || '', by: t.user || '', note: cleanPayNote_(l.note),
       amount: round_(main ? num_(l.debit) : -num_(l.credit)), status: l.voided ? 'cancelled' : 'active' });
   });
   return rows.sort(function (a, b) { return b.date.localeCompare(a.date) || String(b.ref_no).localeCompare(String(a.ref_no), undefined, { numeric: true }); });
+}
+/** Fix a supplier payment in place (same receipt no.): note changes freely; supplier, amount, account or date move
+ *  money, so they need an admin password, and closed days / books stay protected. Every change is audited. */
+function supplierPaymentEdit_(p, user) {
+  var l = all_('SupplierLedger').filter(function (x) { return x.id === p.id; })[0];
+  if (!l || (l.type !== 'payment' && l.type !== 'refund')) fail_('Payment not found');
+  if (l.voided) fail_('A cancelled payment cannot be edited');
+  lockCheck_(l.date, 'a payment');
+  var txns = all_('AccountTxns').filter(function (t) { return t.ref_type === 'spay' && t.ref_id === l.ref_id && !t.voided; });
+  if (txns.length !== 1) fail_('The account entry of this payment is missing or duplicated. Review it before editing');
+  var t = txns[0], main = l.type === 'payment';
+  var sups = indexBy_(all_('Suppliers')), s = sups[p.supplier_id || l.supplier_id]; if (!s) fail_('Supplier not found');
+  var oldAmt = round_(main ? num_(l.debit) : num_(l.credit));
+  var amt = p.amount === undefined || p.amount === null || p.amount === '' ? oldAmt : round_(p.amount); if (!(amt > 0)) fail_('Amount must be greater than 0');
+  var accs = indexBy_(all_('Accounts')), acc = accs[p.account_id || t.account_id];
+  if (!acc) fail_('Select an account');
+  if (acc.id !== t.account_id && !acc.active) fail_('Select an active account');
+  var date = bookDate_(p.date || String(l.date).slice(0, 10), 'payment');
+  var oldNote = cleanPayNote_(l.note), note = String(p.note === undefined || p.note === null ? oldNote : p.note).trim().slice(0, 500);
+  var moneyChanged = Math.abs(amt - oldAmt) > 0.004 || acc.id !== t.account_id || date !== String(l.date).slice(0, 10) || s.id !== l.supplier_id;
+  if (!moneyChanged && note === oldNote) fail_('No changes to save');
+  if (moneyChanged) { confirmAdmin_(user, p.password); dayLockCheck_(t.account_id, t.date); dayLockCheck_(acc.id, date); }
+  var before = { supplier: (sups[l.supplier_id] || {}).name || '', date: String(l.date).slice(0, 10), amount: oldAmt, account: (accs[t.account_id] || {}).name || '', note: oldNote };
+  update_('AccountTxns', t.id, { account_id: acc.id, amount: amt, date: date, note: (main ? 'Paid to ' : 'Received from ') + s.name });
+  var upd = update_('SupplierLedger', l.id, { supplier_id: s.id, date: date, debit: main ? amt : 0, credit: main ? 0 : amt, note: (note ? note + ' ' : '') + '[' + acc.name + ']' });
+  audit_(user, 'supplier_payment_edit', { receipt: l.ref_no, before: before, after: { supplier: s.name, date: date, amount: amt, account: acc.name, note: note } });
+  var o = Object.assign({}, upd); delete o._row;
+  return o;
 }
 function supplierPayment_(p, user) {
   var s = all_('Suppliers').filter(function (x) { return x.id === p.supplier_id; })[0]; if (!s) fail_('Supplier not found');
@@ -10114,6 +10142,7 @@ var ROUTES = {
   'supplier.statement': r_('suppliers', supplierStatement_),
   'supplier.payment': r_('suppliers', supplierPayment_, true),
   'supplier.payments': r_('suppliers', supplierPaymentsList_),
+  'supplier.payment_edit': r_('suppliers', supplierPaymentEdit_, true),
   'supplier.rebate':  r_('suppliers', supplierRebate_, true),
   'rebate.options':   r_('suppliers', rebateOptions_),
   'rebate.promise':   r_('suppliers', rebatePromise_, true),
