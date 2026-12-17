@@ -328,16 +328,29 @@ test('POS shows last 3 selling prices, last purchase cost, and prices of an out-
   await expect(page.locator('.cart tbody tr')).toHaveCount(0);
 });
 
-test('dashboard shows the stock summary and best sellers by product and group', async ({ page }) => {
+test('dashboard shows the stock summary and best sellers by product and group', async ({ page, request }) => {
+  // The shared shop can already have ten higher sellers. Seed two groups
+  // so the group picker is available even when this test runs alone.
+  const suffix = Date.now().toString(36);
+  const group = await call(request, 'master.save', { kind: 'group', name: `Dashboard peripherals ${suffix}` });
+  const keyboard = await call(request, 'product.save', { name: `Dashboard keyboard ${suffix}`, category_id: group.id, unit: 'pcs' });
+  await call(request, 'purchase.create', { items: [{ product_id: keyboard.id, qty: 1, cost: 100, sale_price: 200 }], payments: [{ account_id: cash.id, amount: 100 }] });
+  await call(request, 'sale.create', {
+    items: [{ product_id: keyboard.id, qty: 1, price: 200 }, { product_id: product.id, qty: 1, price: 300 }],
+    payments: [{ account_id: cash.id, amount: 500 }]
+  });
   await page.goto('/#/');
   await expect(page.getByRole('heading', { name: 'Stock summary' })).toBeVisible(); // inside "Inventory health"
   await expect(page.locator('.stat', { hasText: 'Total products cost' })).toBeVisible();
   await expect(page.locator('.stat', { hasText: 'Total products sales price' })).toBeVisible();
   const tp = page.locator('.top-products');
   await tp.getByRole('tab', { name: 'Today' }).click();
-  await expect(tp).toContainText('History Test Keyboard');
+  await tp.getByRole('combobox', { name: 'Product group' }).selectOption(group.id);
+  await expect(tp.getByRole('row')).toHaveCount(1);
+  await expect(tp.getByRole('row')).toContainText(keyboard.name);
   await tp.getByRole('tab', { name: 'Groups' }).click();
   await expect(tp).toContainText('Top selling product groups');
+  await expect(tp.getByRole('row').filter({ hasText: group.name })).toContainText(`best: ${keyboard.name}`);
 });
 
 test('purchase shows the last purchase price and the new average cost', async ({ page, request }) => {
@@ -386,7 +399,7 @@ test('side menu cards and links appear in order', async ({ page }) => {
   expect(await links('Stock')).toEqual(['Product', 'Product Setup', 'Price Manager', 'Barcode Labels', 'Stock Count']);
   expect(await links('Service & Warranty')).toEqual(['Repairs', 'Service (CC Camera)', 'Warranty Claims']);
   expect(await links('Money & Reports')).toEqual(['Cash, Bank & MFS', 'Shift & Day Close', 'Day Book', 'Expenses', 'Profit', 'Reports Hub']);
-  expect(await links('Admin')).toEqual(['Users & Roles', 'Activity Log', 'Staff & Salary', 'ERP Color', 'Settings']);
+  expect(await links('Admin')).toEqual(['SMS Campaign', 'Users & Roles', 'Activity Log', 'Staff & Salary', 'ERP Color', 'Settings']);
   await page.keyboard.press('Alt+8');
   await expect(page).toHaveURL(/\/advanced-search(\?|$)/);
 });
