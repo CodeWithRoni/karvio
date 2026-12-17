@@ -22,10 +22,11 @@ ROUTES['sms.balance'].fn = function() { return { __gatewayBalance: smsBalanceJob
 // The scheduler's call: the Edge handler redeems its one-time code before this runs (see handler.mjs).
 ROUTES['summary.tick'] = { public: true, write: true, fn: function () { return dailySummaryTick_(); } };
 // Persist messages with the financial commit; the worker claims each job once.
-sendSms_ = function(phone, message, logMessage) {
+ROUTES['campaign.tick'] = { public: true, write: true, fn: function () { return campaignTick_(); } };
+sendSms_ = function(phone, message, logMessage, campaignLog) {
   if (_txn) {
     var queued = {ok:false,status:'queued',response:'SMS queued; check the SMS log for delivery.'};
-    _txn.sms.push({phone:phone,message:message,logMessage:logMessage,result:queued}); return queued;
+    _txn.sms.push({campaignLog:campaignLog,phone:phone,message:message,logMessage:logMessage,result:queued}); return queued;
   }
   var number = smsNumber_(phone);
   if (!number) return {ok:false,status:'skipped',response:'No phone number'};
@@ -41,7 +42,7 @@ sendSms_ = function(phone, message, logMessage) {
     options.body=fillTpl_(getSetting_('sms_body'),vars,type==='json'?'json':'form');
     if(type==='json'){try{var o=JSON.parse(options.body);Object.keys(o).forEach(function(k){if(o[k]==='')delete o[k];});options.body=JSON.stringify(o);}catch(e){}}
   }
-  var log=insert_('SmsLog',{ts:now_(),phone:number,message:logMessage||message,status:'queued',response:'SMS queued; delivery is not confirmed.'});
+  var log=insert_('SmsLog',{id:campaignLog,ts:now_(),phone:number,message:logMessage||message,status:'queued',response:'SMS queued; delivery is not confirmed.'});
   security.queueSms({id:log.id,url:fillTpl_(getSetting_('sms_url'),vars,'url'),options:options});
   return {ok:false,status:'queued',response:'SMS queued; check the SMS log for delivery.'};
 };

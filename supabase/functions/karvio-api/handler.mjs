@@ -120,7 +120,7 @@ export function createHandler({rpc,dispatch=()=>{},backupKey='',drive={},backgro
    if(!internal&&body.action==='owner.reset'){const data=await ownerResetGateway(body,b=>handle(new Request('http://internal/',{method:'POST',body:JSON.stringify(b)}),true).then(r=>r.json()),ownerReset);return finish(reply(data),data.ok?'ok':'rejected');}
    if(protocol===2&&body.action==='courier.call'&&!internal){const data=await courierGateway(body,b=>handle(new Request('http://internal/',{method:'POST',body:JSON.stringify(b)}),true).then(r=>r.json()),courierFetch);return finish(reply(data),data.ok?'ok':'rejected');}
    // The daily-summary scheduler (pg_cron) must hand over a one-time code the database minted for this call.
-   if(body.action==='summary.tick'){let ok=false;try{ok=await call('karvio_cron_claim',{nonce:String(body.payload?.nonce||'')})===true;}catch{}if(!ok)return finish(reply({ok:false,error:'Not allowed'},403),'rejected');}
+   if(body.action==='summary.tick'||body.action==='campaign.tick'){let ok=false;try{ok=await call('karvio_cron_claim',{nonce:String(body.payload?.nonce||'')})===true;}catch{}if(!ok)return finish(reply({ok:false,error:'Not allowed'},403),'rejected');}
    if(protocol===2&&body.action.startsWith('database.transfer.')){const data=await transferRequest(body,call,{backupKey:await keyOf()});return finish(reply(data),data.ok?'ok':'rejected');}
    // Nightly Google Drive backup (pg_cron with a one-time code), and the Administrator's Automatic backup card.
    if(protocol===2&&body.action==='backup.drive.tick'){

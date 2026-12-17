@@ -55,6 +55,7 @@ const Approvals = page(() => import('./pages/Approvals'));
 const Expenses = page(() => import('./pages/Expenses'));
 const Profit = page(() => import('./pages/Profit'));
 const Reports = page(() => import('./pages/Reports'));
+const Campaign = page(() => import('./pages/Campaign'));
 const Users = page(() => import('./pages/Users'));
 const Activity = page(() => import('./pages/Activity'));
 const StaffSalary = page(() => import('./pages/StaffSalary'));
@@ -197,6 +198,7 @@ export default function App() {
               <Route path="profit" element={<Guard perm={['reports', 'cost']}><Profit /></Guard>} />
               <Route path="expenses" element={<Guard perm="expenses"><Expenses /></Guard>} />
               <Route path="reports" element={<Guard perm="reports"><Reports /></Guard>} />
+              <Route path="sms-campaign" element={<Guard perm="campaign"><Campaign /></Guard>} />
               <Route path="users" element={<Guard perm="users"><Users /></Guard>} />
               <Route path="activity" element={<Guard perm="users"><Activity /></Guard>} />
               <Route path="staff-salary" element={<Guard perm="staff_salary"><StaffSalary /></Guard>} />

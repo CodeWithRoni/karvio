@@ -9,7 +9,7 @@ const read = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || '[]'
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
 /** Call when a product goes into the cart: it moves to the front of "Recent". */
-export function rememberRecent(id) { write(RECENT_KEY, [id, ...read(RECENT_KEY).filter((x) => x !== id)].slice(0, 12)); }
+export function rememberRecent(id) { write(RECENT_KEY, [id, ...read(RECENT_KEY).filter((x) => x !== id)].slice(0, 60)); }
 
 export default function QuickPicks({ products, priceFor, onPick, hover }) {
   const [tab, setTabState] = useState(() => { try { return localStorage.getItem(TAB_KEY) || 'best'; } catch { return 'best'; } });
@@ -22,9 +22,10 @@ export default function QuickPicks({ products, priceFor, onPick, hover }) {
     return () => { live = false; };
   }, []);
   const pmap = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
-  const ids = tab === 'best' ? best || [] : tab === 'recent' ? read(RECENT_KEY) : favs;
-  const list = ids.map((id) => pmap[id]).filter((p) => p && p.active !== false).slice(0, 12);
-  const toggleFav = (id) => setFavs((f) => { const next = f.includes(id) ? f.filter((x) => x !== id) : [id, ...f].slice(0, 24); write(FAV_KEY, next); return next; });
+  const ids = tab === 'best' ? best || [] : tab === 'recent' ? read(RECENT_KEY).slice(0, 60) : favs;
+  const list = ids.map((id) => pmap[id]).filter((p) => p && p.active !== false);
+  const favourites = useMemo(() => new Set(favs), [favs]);
+  const toggleFav = (id) => setFavs((f) => { const next = f.includes(id) ? f.filter((x) => x !== id) : [id, ...f]; write(FAV_KEY, next); return next; });
   const emptyText = tab === 'best' ? (best === null ? 'Loading best sellers…' : 'Best sellers appear here after a few sales.')
     : tab === 'recent' ? 'Products you add to a sale on this computer appear here.' : 'Tap the star on any product to keep it here.';
 
@@ -32,9 +33,9 @@ export default function QuickPicks({ products, priceFor, onPick, hover }) {
     <div className="quick-picks" aria-label="Quick add">
       <div className="qp-head"><b>Quick add</b><Tabs tabs={[['best', 'Best sellers'], ['recent', 'Recent'], ['fav', 'Favourites']]} value={tab} onChange={setTab} /></div>
       {list.length ? (
-        <div className="qp-grid">
+        <div key={tab} className="qp-grid">
           {list.map((p) => {
-            const stock = p.available ?? p.stock, out = !p.service && stock <= 0, fav = favs.includes(p.id);
+            const stock = p.available ?? p.stock, out = !p.service && stock <= 0, fav = favourites.has(p.id);
             const tile = (
               <div className={`qp-tile ${out ? 'out' : ''}`} key={p.id}>
                 <button type="button" className="qp-add" onClick={() => onPick(p)} aria-label={`Add ${p.name}`} title={`Add ${p.name}`}>

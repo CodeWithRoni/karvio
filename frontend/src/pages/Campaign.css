@@ -1,0 +1,17 @@
+
+.cmp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:16px }
+.campaign .card { display:flex; flex-direction:column; min-width:0; gap:12px; margin-top:14px; padding:18px }
+.campaign .row { flex-wrap:wrap; justify-content:space-between; gap:10px }
+.campaign .row:has(input[type=datetime-local]) { align-items:flex-start }
+.campaign .row > :is(input,.field) { flex:1 1 150px; min-width:0 }
+.campaign :is(textarea,select,input) { max-width:100% }
+.campaign small { display:block; color:var(--muted); line-height:1.5 }
+.cmp-scroll { max-height:54vh; overflow:auto }
+.cmp-scroll label { display:grid; align-items:center; grid-template-columns:auto 1fr auto; gap:10px; padding:12px 4px; border-bottom:1px solid var(--line); cursor:pointer }
+.cmp-scroll label:has(:checked), .cmp-preview { background:rgba(15,175,160,.09) }
+.cmp-scroll label:has(:disabled) { opacity:.65 }
+.cmp-preview { border:1px solid rgba(15,175,160,.45); border-radius:9px; padding:14px; white-space:pre-wrap; line-height:1.6 }
+.campaign details { padding:10px; border:1px solid var(--line); border-radius:8px }
+.campaign summary { cursor:pointer; padding:5px }
+.campaign,.cmp-preview { overflow-wrap:anywhere }
+@media(max-width:520px){.campaign .row > .field {flex-basis:100%}.campaign .card {padding:12px}.cmp-scroll{max-height:32vh}}

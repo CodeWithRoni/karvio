@@ -98,6 +98,7 @@ export const NAV = [
   { to: '/approvals/expense', label: 'Expenses Approval', approval: 'expense' },
   { to: '/approvals/transfer', label: 'Branch Transfer Approval', approval: 'transfer' },
   { group: 'Admin' },
+  { to: '/sms-campaign', label: 'SMS Campaign', perm: 'campaign' },
   { to: '/users', label: 'Users & Roles', perm: 'users' },
   { to: '/activity', label: 'Activity Log', perm: 'users' },
   { to: '/staff-salary', label: 'Staff & Salary', perm: 'staff_salary' },

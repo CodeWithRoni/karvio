@@ -78,6 +78,7 @@ var PERMS = {
   'service':      'Service jobs (field work: give to technicians, complete with an invoice)',
   'reports':      'Reports hub & full dashboard',
   'cancel':       'Cancel / reverse transactions',
+  'campaign':     'SMS Campaign — customer contacts, scheduling and sending',
   'users':        'User management',
   'settings':     'System settings',
   'customers.view': 'Customers — see the list',
@@ -458,7 +459,7 @@ function withLock_(fn, write, request, waitMs) {
     dailyReceiptPrune_();
     staged.sms.forEach(function (job) {
       try {
-        var delivered = sendSms_(job.phone, job.message, job.logMessage);
+        var delivered = sendSms_(job.phone, job.message, job.logMessage, job.campaignLog);
         Object.keys(job.result).forEach(function (k) { delete job.result[k]; });
         Object.assign(job.result, delivered);
         if (job.linkId && (delivered.status === 'failed' || delivered.status === 'skipped')) removeLink_(job.linkId);
@@ -3801,7 +3802,7 @@ function databaseReset_(p, user) {
   var sm = settingsMap_();
   var settings = keepSettings ? Object.keys(sm).filter(function (k) {
     // Attendance, salary payments, VAT marks and warranty SMS records belong to the old data (hr_cfg, the rules, stays).
-    return k.indexOf('seq_') !== 0 && !/^(hr_att_|hr_adj_|hr_pay$|svat_|wsms_|imei2_|imei_products$|bb_)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
+    return k.indexOf('seq_') !== 0 && !/^(campaign_job_|campaign_next$|hr_att_|hr_adj_|hr_pay$|svat_|wsms_|imei2_|imei_products$|bb_)/.test(k) && ['branches', 'user_branches', 'account_branches', 'open_shifts', 'day_close_locks', 'books_locked_until'].indexOf(k) < 0;
   }).map(function (k) { return [k, sm[k]]; }) : [];
 
   wipeAll_(ss);
@@ -3823,7 +3824,7 @@ function databaseReset_(p, user) {
 var SECRET_KEYS = ['sms_api_key', 'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_redx_token'];
 function settingsGet_(p, user) {
   var m = Object.assign({}, settingsMap_());
-  Object.keys(m).forEach(function (k) { if (k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k.indexOf('imei2_') === 0 || k.indexOf('bb_') === 0 || k === 'uname_hist' || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (k.indexOf('campaign_') === 0 || k.indexOf('seq_') === 0 || k.indexOf('notes_') === 0 || k.indexOf('po_') === 0 || k.indexOf('uperm_') === 0 || k.indexOf('hr_') === 0 || k.indexOf('svat_') === 0 || k.indexOf('wsms_') === 0 || k.indexOf('imei2_') === 0 || k.indexOf('bb_') === 0 || k === 'uname_hist' || k === 'commission_rules' || k === 'open_shifts') delete m[k]; });
   if (!can_(user, 'settings')) SECRET_KEYS.concat(['sms_url', 'sms_body', 'sms_sender_id', 'sms_headers']).forEach(function (k) { delete m[k]; });
   // Each user's own Dashboard choice reaches only that user, as dashboard_mine.
   Object.keys(m).forEach(function (k) { if (k.indexOf('dash_mine_') === 0) { if (user && k === 'dash_mine_' + user.id) m.dashboard_mine = m[k]; delete m[k]; } });
@@ -3985,6 +3986,125 @@ function fillTpl_(tpl, vars, mode) {
     return encodeURIComponent(v);
   });
 }
+// Campaigns use Bangladesh local time and a snapshot of the selected contacts.
+// Verify both the current number and the suppression list again before dispatch.
+function campaignPhone_(raw) {
+  var digits = String(raw || '').replace(/[\s()+-]/g, '').replace(/^88/, '');
+  return /^01[3-9]\d{8}$/.test(digits) ? digits : '';
+}
+function campaignState_() {
+  var cfg = settingsMap_(), blocked = JSON.parse(cfg.campaign_blocked || '[]'), people = {}, jobs = [];
+  all_('Customers').forEach(function (c) {
+    if (!c.active) return;
+    var phone = parseList_(c.phones).map(campaignPhone_).find(Boolean) || '';
+    people[c.id] = { id:c.id, name:c.name, address:c.addresses, phone:phone, blocked:blocked.indexOf(phone)>=0 };
+  });
+  Object.keys(cfg).forEach(function(k) { if (k.indexOf('campaign_job_')===0) jobs.push(JSON.parse(cfg[k])); });
+  return { people:people, jobs:jobs, blocked:blocked, shop:cfg.shop_name, ready:cfg.sms_enabled==='true' && !!cfg.sms_url,
+    templates:JSON.parse(cfg.campaign_templates || '[]') };
+}
+function campaignLogs_() {
+  var logs = {};
+  all_('SmsLog').forEach(function(l) { logs[l.id] = { status:l.status, at:l.ts }; });
+  return logs;
+}
+function campaignList_() {
+  var d = campaignState_(), logs = campaignLogs_();
+  d.jobs.forEach(function(j) {
+    j.rows.forEach(function(r) {
+      if (r.log) Object.assign(r, logs[r.log] || {status:'unknown'});
+    });
+  });
+  d.jobs.sort(function(a,b) { return b.created.localeCompare(a.created); });
+  return d;
+}
+function campaignTick_() {
+  var d = campaignState_(), now = now_().slice(0,16), next = '', count = 0;
+  d.jobs.sort(function(a,b) { return a.when.localeCompare(b.when); }).forEach(function(j) {
+    var changed = false;
+    j.rows.forEach(function(r) {
+      if (r.status !== 'pending') return;
+      if (j.when > now || count >= 10 || !d.ready) {
+        if (!next || next > j.when) next = j.when;
+        return;
+      }
+      changed = true;
+      var c = d.people[r.id];
+      if (d.blocked.indexOf(r.phone)>=0 || (!j.test && (!c || c.phone!==r.phone))) { r.status='skipped'; return; }
+      r.log = uid_();
+      r.status = 'queued';
+      sendSms_(r.phone, 'Dear '+r.name+',\n'+j.body+'\n'+j.shop, null, r.log);
+      count++;
+    });
+    if (changed) setSetting_('campaign_job_'+j.id, JSON.stringify(j));
+  });
+  setSetting_('campaign_next', next);
+  return { queued:count };
+}
+function campaignSave_(p,user) {
+  var d = campaignState_(), body = String(p.body || '').trim(), now = now_(), phone = campaignPhone_(p.phone);
+  var job = d.jobs.find(function(j){ return j.id===p.id; });
+  if (p.op==='block' || p.op==='allow') {
+    if (!phone) fail_('Invalid mobile number');
+    var list = d.blocked.filter(function(n){ return n!==phone; });
+    if (p.op==='block') list.push(phone);
+    setSetting_('campaign_blocked',JSON.stringify(list));
+  } else if (p.op==='template' || p.op==='remove') {
+    var name = String(p.name || '').trim();
+    if (!name || name.length>80) fail_('Enter a template name');
+    var templates = d.templates.filter(function(t){ return t.name!==name; });
+    if (p.op==='template') {
+      if (!body || body.length>1000) fail_('Enter up to 1,000 characters');
+      templates.push({name:name,body:body});
+    }
+    setSetting_('campaign_templates',JSON.stringify(templates));
+  } else if (p.op==='cancel') {
+    if (!job) fail_('Campaign not found');
+    job.rows.forEach(function(r){ if (r.status==='pending') r.status='cancelled'; });
+    setSetting_('campaign_job_'+job.id,JSON.stringify(job));
+    campaignTick_();
+  } else {
+    if (!d.ready) fail_('Enable the SMS gateway in Settings');
+    if (p.op==='retry') {
+      if (!job) fail_('Campaign not found');
+      var logs = campaignLogs_(), retries = 0;
+      job.rows.forEach(function(r) {
+        if (!r.log || !logs[r.log] || logs[r.log].status!=='failed') return;
+        r.previous = (r.previous || []).concat(r.log);
+        delete r.log;
+        r.status='pending';
+        retries++;
+      });
+      if (!retries) fail_('No confirmed failures to retry');
+    } else {
+      if (p.op!=='send' && p.op!=='test') fail_('Unknown campaign action');
+      if (!body || body.length>1000) fail_('Enter up to 1,000 characters');
+      var when = now.slice(0,16), rows = [], seen = {};
+      if (p.op==='test') {
+        if (!phone || d.blocked.indexOf(phone)>=0) fail_('Enter a valid mobile number that has not opted out');
+        rows.push({name:user.name,phone:phone,status:'pending'});
+      } else {
+        if (p.when) {
+          if (!/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(p.when) || !isDate_(p.when.slice(0,10)) || p.when<=when) fail_('Choose a future time in Bangladesh');
+          when = p.when;
+        }
+        (p.ids || []).forEach(function(id){
+          var c=d.people[id];
+          if (!c || !c.phone || c.blocked || seen[c.phone]) return;
+          seen[c.phone]=true;
+          rows.push({id:c.id,name:c.name,phone:c.phone,status:'pending'});
+        });
+        if (!rows.length || rows.some(function(r,i){return !p.phones || p.phones[i]!==r.phone;}) || rows.length!==p.phones.length) fail_('Review recipients again');
+      }
+      job={id:uid_(),body:body,shop:d.shop,created:now,when:when,by:user.name,test:p.op==='test',rows:rows};
+    }
+    setSetting_('campaign_job_'+job.id,JSON.stringify(job));
+    campaignTick_();
+  }
+  audit_(user,'campaign_'+p.op,{id:job && job.id});
+  return {ok:true};
+}
+
 function smsNumber_(phone) {
   var d = String(phone || '').replace(/\D/g, '');
   if (getSetting_('sms_number_format', 'intl') === 'intl') {
@@ -8687,7 +8807,7 @@ function posPicks_(p, user) {
   var prods = indexBy_(all_('Products'));
   return Object.keys(count).map(function (id) { return { product_id: id, invoices: Object.keys(count[id]).length }; })
     .filter(function (r) { var x = prods[r.product_id]; return x && x.active && (isService_(x) || x.stock > 0); })
-    .sort(function (a, b) { return b.invoices - a.invoices; }).slice(0, 12);
+    .sort(function (a, b) { return b.invoices - a.invoices; }).slice(0, 60);
 }
 
 function dashboard_(p, user) {
@@ -10313,6 +10433,8 @@ var ROUTES = {
   'database.export':  r_('settings', databaseExport_, false),
   'database.restore': r_('settings', databaseRestore_, false),
   'sale.link':        r_('pos', saleLink_, true),
+  'campaign.list':    r_('campaign', campaignList_),
+  'campaign.save':    r_('campaign', campaignSave_, true),
   'sms.test':         r_('settings', smsTest_),
   'sms.balance':      r_('settings', smsBalance_),
   'summary.preview':  r_('settings', summaryPreview_),
@@ -10390,10 +10512,11 @@ ROUTES['sms.balance'].fn = function() { return { __gatewayBalance: smsBalanceJob
 // The scheduler's call: the Edge handler redeems its one-time code before this runs (see handler.mjs).
 ROUTES['summary.tick'] = { public: true, write: true, fn: function () { return dailySummaryTick_(); } };
 // Persist messages with the financial commit; the worker claims each job once.
-sendSms_ = function(phone, message, logMessage) {
+ROUTES['campaign.tick'] = { public: true, write: true, fn: function () { return campaignTick_(); } };
+sendSms_ = function(phone, message, logMessage, campaignLog) {
   if (_txn) {
     var queued = {ok:false,status:'queued',response:'SMS queued; check the SMS log for delivery.'};
-    _txn.sms.push({phone:phone,message:message,logMessage:logMessage,result:queued}); return queued;
+    _txn.sms.push({campaignLog:campaignLog,phone:phone,message:message,logMessage:logMessage,result:queued}); return queued;
   }
   var number = smsNumber_(phone);
   if (!number) return {ok:false,status:'skipped',response:'No phone number'};
@@ -10409,7 +10532,7 @@ sendSms_ = function(phone, message, logMessage) {
     options.body=fillTpl_(getSetting_('sms_body'),vars,type==='json'?'json':'form');
     if(type==='json'){try{var o=JSON.parse(options.body);Object.keys(o).forEach(function(k){if(o[k]==='')delete o[k];});options.body=JSON.stringify(o);}catch(e){}}
   }
-  var log=insert_('SmsLog',{ts:now_(),phone:number,message:logMessage||message,status:'queued',response:'SMS queued; delivery is not confirmed.'});
+  var log=insert_('SmsLog',{id:campaignLog,ts:now_(),phone:number,message:logMessage||message,status:'queued',response:'SMS queued; delivery is not confirmed.'});
   security.queueSms({id:log.id,url:fillTpl_(getSetting_('sms_url'),vars,'url'),options:options});
   return {ok:false,status:'queued',response:'SMS queued; check the SMS log for delivery.'};
 };
