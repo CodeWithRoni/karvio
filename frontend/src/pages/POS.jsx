@@ -222,9 +222,10 @@ export default function POS() {
   const reset = () => { setBbNote(null); setPayPrevious(false); setPreviousPays(defaultPay('')); setNextPay(''); setSmsOverride(null); setVatInv(false); setCart([]); setCustomerId(''); setDiscount(''); setPaysRaw(defaultPay()); setPayTouched(false); setUseCredit(false); setNote(''); setEditing(null); searchRef.current?.focus(); };
   useEffect(() => onShopDraftsCleared(() => { reset(); setHolds([]); refresh('products').catch(() => {}); }), []);
 
-  // Hold: put this cart aside (items, customer, discount, price tier, note) and start a fresh one.
+  // Keep raw payment rows and auto-fill mode separate so an untouched bill still follows price changes.
   const cartTotal = (c, disc) => { const sub = round2(c.reduce((s, l) => s + round2((Number(l.qty) || 0) * (Number(l.price) || 0)), 0)); return round2(Math.max(0, sub - Math.min(Math.max(Number(disc) || 0, 0), sub))); }; // same as the bill total
   const currentHold = () => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), cart, customerId, discount, tier, note, smsOverride,
+    paysRaw, payTouched, useCredit,
     label: customer?.name || 'Cash sale', items: cart.length, total: cartTotal(cart, discount) });
   const changeHolds = async (update, after) => {
     if (holdsBusy.current) return;
@@ -251,7 +252,9 @@ export default function POS() {
     }, () => {
       reset();
       setCart(selected.cart || []); setCustomerId(selected.customerId || ''); setDiscount(selected.discount || ''); setTier(selected.tier || 'retail'); setNote(selected.note || ''); setSmsOverride(selected.smsOverride ?? null);
-      if (selected.customerId) setPayTouched(true);
+      setPaysRaw(selected.paysRaw ?? defaultPay());
+      setPayTouched(selected.payTouched ?? !!selected.customerId);
+      setUseCredit(selected.useCredit ?? false);
       setShowHolds(false);
       toast(active ? `Resumed ${selected.label}; the open cart was held` : `Resumed ${selected.label}`);
     });

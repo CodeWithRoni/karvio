@@ -46,3 +46,21 @@ test('actual POS starts blank in another tab and clear cart stays in that tab', 
   await expect(second.locator('.cart tbody tr')).toHaveCount(0); await expect(page.locator('.cart tbody tr',{hasText:p.name})).toBeVisible();
   await page.reload(); await expect(page.locator('.cart tbody tr',{hasText:p.name})).toBeVisible(); await second.close();
 });
+
+test('another tab resumes the exact cash received, including change', async ({page,context,request}) => {
+  await seed(context);
+  const product = await call(request, 'product.save', {name: 'Cash hold '+Date.now(), service: true, sale_price: 100});
+  const second = await context.newPage();
+  await Promise.all([page.goto('/#/pos'), second.goto('/#/pos')]);
+  const search = page.getByRole('combobox', {name: 'Search product'});
+  await search.fill(product.name);
+  await search.press('Enter');
+  const amount = tab => tab.locator('.paysplit-row input[aria-label="Amount"]').first();
+  await expect(amount(page)).toHaveValue('100');
+  await amount(page).fill('150');
+  await page.getByRole('button', {name:'Hold', exact:true}).click();
+  await second.getByRole('button', {name:/^Held · 1/}).click();
+  await second.getByRole('button', {name:'Resume', exact:true}).click();
+  await expect(amount(second)).toHaveValue('150');
+  await expect(page.getByRole('button', {name:/^Held/})).toBeDisabled();
+});

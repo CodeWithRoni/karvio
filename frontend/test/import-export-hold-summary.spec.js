@@ -56,6 +56,10 @@ test('POS: hold a sale, serve another, then resume the held one', async ({ page,
   const search = page.getByRole('combobox', { name: 'Search product' });
   await search.fill(p.name); await search.press('Enter');
   await expect(page.locator('.cart tbody tr')).toHaveCount(1);
+  const amounts = page.locator('.paysplit-row input[aria-label="Amount"]');
+  await amounts.first().fill('4200');
+  await page.getByRole('button', { name: /Add another method/ }).click();
+  await amounts.nth(1).fill('800');
   await page.getByRole('button', { name: 'Hold', exact: true }).click();
   await expect(page.locator('.cart tbody tr')).toHaveCount(0);
   await page.reload();
@@ -64,6 +68,8 @@ test('POS: hold a sale, serve another, then resume the held one', async ({ page,
   await expect(dlg).toContainText('Cash sale');
   await expect(dlg).toContainText('5,000');
   await dlg.getByRole('button', { name: 'Resume' }).click();
+  await expect(amounts.first()).toHaveValue('4200');
+  await expect(amounts.nth(1)).toHaveValue('800');
   await expect(page.locator('.cart tbody tr')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^Held/ })).toBeDisabled();
 });
