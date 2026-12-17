@@ -41,5 +41,13 @@ await dispatchSms(rpcFor(db),async url=>{
 });
 eq(delivered,1,'mock gateway');
 eq((await q('campaign.list')).jobs[0].rows[0].status,'sent','history');
+// Simulate a lost reply and a replay of the same immediate send.
+const request = {request_id:crypto.randomUUID()};
+const payload = {op:'send',body:'Holiday',ids:[c.id],phones:['01712345678']};
+await q('campaign.save',payload,request);
+await q('campaign.save',payload,request);
+eq((await q('campaign.list')).jobs.filter(j=>j.body==='Holiday').length,1,'one campaign after replay');
+await dispatchSms(rpcFor(db),async ()=>{ delivered++; return new Response('success'); });
+eq(delivered,2,'one scheduled and one immediate SMS after replay');
 await db.close();
 console.log(checks+' campaign scheduler checks passed');
