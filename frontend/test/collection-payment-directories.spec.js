@@ -144,7 +144,9 @@ test('stock report: click a product without supplier warranty to open its purcha
   await expect(dlg.locator("tr").filter({ hasText: other.name }).getByText(/Supplier warranty/)).toHaveCount(0);
   await dlg.locator('tr').filter({ hasText: p.name }).getByRole('button', { name: 'Set supplier warranty' }).click();
   const w = page.getByRole('dialog', { name: 'Supplier warranty expiry' });
-  await w.locator('.dinput input').fill('15/11/2030'); await w.locator('.dinput input').blur();
+  const expiry = w.getByLabel('Supplier warranty expiry', { exact: true });
+  await expiry.fill('15/11/2030');
+  await expiry.blur();
   await w.getByRole('button', { name: 'Save warranty date' }).click();
   await expect(dlg).toContainText('Supplier warranty: 15 Nov 2030');
   expect((await call(request, 'purchase.detail', { id: pur.id })).items[0].supplier_warranty_expiry).toBe('2030-11-15');
