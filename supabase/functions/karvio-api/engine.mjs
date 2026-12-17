@@ -5649,7 +5649,7 @@ function purchaseCreate_(p, user, keep) {
       if (isImeiProduct_(pr)) imeiPairs = imeiCheckLine_(pr, sers, it.imei2, seen);
     } else if (!isDecimalUnit_(pr.unit) && qty % 1 !== 0) fail_('Quantity for ' + pr.name + ' must be a whole number');
     var total = round_(qty * cost);
-    lines.push({ pr: pr, qty: qty, cost: cost, total: total, serials: sers, imei: imeiPairs, sale: newSale, whole: newWhole, supplierExpiry: supplierWarrantyDate_(it.supplier_warranty_expiry) });
+    lines.push({ pr: pr, qty: qty, cost: cost, total: total, serials: sers, imei: imeiPairs, sale: newSale, whole: newWhole, supplierExpiry: supplierWarrantyDate_(it.supplier_warranty_expiry), supplierStart: supplierWarrantyStart_(it.supplier_warranty_start, it.supplier_warranty_expiry) });
     subtotal += total;
   });
 
@@ -5715,7 +5715,7 @@ function purchaseCreate_(p, user, keep) {
       var arriving = newSerials.filter(function (s) { return s.product_id === pr.id; });
       newCost = round_((sum_(held.concat(arriving), function (s) { return num_(s.cost); }) + l.inventoryCost) / (held.length + arriving.length + l.qty), 4);
     } else if (oldStock > 0) newCost = round_((oldStock * pr.cost_price + l.inventoryCost) / (oldStock + l.qty), 4);
-    update_('PurchaseItems', rows[index].id, { valuation: { stock: oldStock, cost: pr.cost_price, after_stock: round_(oldStock + l.qty, 4), after_cost: newCost, cost_version: 1, inventory_cost: l.inventoryCost, supplier_warranty_expiry: l.supplierExpiry } });
+    update_('PurchaseItems', rows[index].id, { valuation: { stock: oldStock, cost: pr.cost_price, after_stock: round_(oldStock + l.qty, 4), after_cost: newCost, cost_version: 1, inventory_cost: l.inventoryCost, supplier_warranty_expiry: l.supplierExpiry, supplier_warranty_start: l.supplierStart } });
     var patch = { stock: round_(oldStock + l.qty, 4), cost_price: newCost };
     if (l.sale > 0) patch.sale_price = l.sale;
     if (l.whole !== null) patch.wholesale_price = l.whole;
@@ -5824,6 +5824,11 @@ function supplierWarrantyDate_(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== s) fail_('Enter a valid supplier warranty expiry date');
   return s;
 }
+function supplierWarrantyStart_(start, expiry) {
+  if (!start || !expiry) return '';
+  if (!isDate_(start) || start > expiry) fail_('Check the supplier warranty start date');
+  return start;
+}
 function purchaseWarranty_(p, user) {
   var line = all_('PurchaseItems').filter(function(i) { return i.id === p.item_id; })[0];
   if (!line) fail_('Purchase line not found');
@@ -5833,6 +5838,7 @@ function purchaseWarranty_(p, user) {
   var v = {}; try { v = JSON.parse(line.valuation || '{}'); } catch (e) { fail_('Purchase valuation metadata is invalid'); }
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail_('Purchase valuation metadata is invalid');
   v.supplier_warranty_expiry = supplierWarrantyDate_(p.expiry);
+  v.supplier_warranty_start = supplierWarrantyStart_(p.start, v.supplier_warranty_expiry);
   update_('PurchaseItems', line.id, { valuation: v });
   audit_(user, 'supplier_warranty_date', { item_id: line.id, expiry: v.supplier_warranty_expiry });
   return { item_id: line.id, expiry: v.supplier_warranty_expiry };
@@ -5853,7 +5859,11 @@ function purchaseDetail_(p) {
       var o = Object.assign({}, i), pr = prods[i.product_id]; delete o._row;
       o.description = pr ? pr.description || '' : ''; o.sku = pr ? pr.sku || '' : '';
       o.has_warranty = !!pr && pr.has_warranty === true;
-      try { o.supplier_warranty_expiry = JSON.parse(i.valuation || '{}').supplier_warranty_expiry || ''; } catch(e) { o.supplier_warranty_expiry = ''; }
+      try {
+        var warranty = JSON.parse(i.valuation || '{}');
+        o.supplier_warranty_expiry = warranty.supplier_warranty_expiry || '';
+        o.supplier_warranty_start = warranty.supplier_warranty_start || '';
+      } catch(e) { o.supplier_warranty_expiry = ''; }
       o.returned_qty = retQty[i.id] || 0; o.returned_value = retValue[i.id] || 0; o.net_total = invoiceLineNet_(i, items, pur);
       // Serials that can still go back to the supplier: in stock and from this purchase (not sold or already returned).
       if (i.serials) o.serials_left = parseList_(i.serials).filter(function (sn) { var rec = sidx[i.product_id + '|' + sn]; return rec && rec.status === 'in_stock' && rec.purchase_id === pur.id; });
