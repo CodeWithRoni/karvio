@@ -264,6 +264,13 @@ input[type='checkbox'] { width: auto; min-height: 0; accent-color: var(--fiber);
 table { width: 100%; border-collapse: collapse; }
 .dt th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 700; padding: 0; border-bottom: 1px solid var(--line); background: var(--panel-2); white-space: nowrap; position: sticky; top: 0; }
 .dt th button { all: unset; display: block; padding: 8px 10px; cursor: pointer; width: 100%; box-sizing: border-box; }
+/* Numeric headings must use the same alignment as their values, including non-sortable headings. */
+.dt th.r { text-align: right; }
+@media (min-width: 641px) {
+  .dt td.r > input[type="number"], .dc-hist td.r > input[type="number"], .po-lines td.r > input[type="number"] {
+    text-align: right; font-variant-numeric: tabular-nums;
+  }
+}
 .dt th.r button { text-align: right; }
 .dt th:not(:has(button)) { padding: 8px 10px; }
 .dt td { padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); vertical-align: top; }
@@ -338,6 +345,7 @@ table { width: 100%; border-collapse: collapse; }
 .cart { flex: 1; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .cart table td, .cart table th { padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .cart th { font-size: 12px; color: var(--muted); text-align: left; background: var(--panel-2); position: sticky; top: 0; z-index: 1; }
+.cart th.r { text-align: right; }
 .cart input { min-height: 32px; padding: 4px 8px; text-align: right; }
 .cart .cn b { display: block; }
 .cart .cn small { color: var(--muted); }
@@ -640,6 +648,9 @@ small.margin.bad { color: var(--bad); }
 .pur-table .pur-line-number { width: 40px; text-align: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .pur-table td[data-label="Qty"] { min-width: 56px; }
 .pur-table :is([data-label="Qty"], [data-label="Unit cost"], [data-label="Retail price"], [data-label="Wholesale"]) input[type="number"] { padding-inline: 5px; appearance: textfield; }
+@media (min-width: 641px) {
+  .pur-table :is([data-label="Qty"], [data-label="Unit cost"], [data-label="Retail price"], [data-label="Wholesale"]) input[type="number"] { text-align: right; font-variant-numeric: tabular-nums; }
+}
 @media (min-width: 1025px) {
   .pur-table :is([data-label="Unit cost"], [data-label="Retail price"], [data-label="Wholesale"]) { min-width: 98px; }
 }
@@ -1527,6 +1538,17 @@ tr.best td { background: color-mix(in srgb, var(--ok) 9%, transparent); }
 .rb-split .card > div { display: flex; justify-content: space-between; gap: 10px; }
 
 /* Purchase detail: item line, then its serial numbers in a short scrolling box */
+/* Keep purchase-detail headings on the same alignment axis as their values. */
+@media (min-width: 641px) {
+  .dt .pd-items th:nth-child(2), .dt .pd-items th:nth-child(3) { width: 10%; }
+  .dt .pd-items th:nth-child(4), .dt .pd-items th:nth-child(5) { width: 16%; }
+  .dt .pd-items th:nth-child(2), .dt .pd-items td:nth-child(2),
+  .dt .pd-items th:nth-child(3), .dt .pd-items td:nth-child(3) { text-align: center; }
+  .dt .pd-items th.r:nth-child(n+4), .dt .pd-items td.r:nth-child(n+4) { text-align: right; }
+  .dt .pd-items th:nth-child(n+2), .dt .pd-items td:nth-child(n+2) { white-space: nowrap; }
+  .dt .pd-items td:nth-child(n+2) { font-variant-numeric: tabular-nums; }
+  .dt .pd-items th, .dt .pd-items td { padding-left: 12px; padding-right: 12px; }
+}
 .pd-items td { vertical-align: top; }
 .pd-items .pd-name { min-width: 260px; }
 .pd-items .pd-name > b { display: block; line-height: 1.35; }
@@ -2784,7 +2806,8 @@ td.bs-total { font-weight: 700; }
 .or-compare .dt { border: 0; }
 .or-cmp { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
 .or-cmp th, .or-cmp td { padding: 8px 10px; border-top: 1px solid var(--line); white-space: nowrap; font-size: 13px; }
-.or-cmp th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; }
+.or-cmp th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; text-align: left; }
+.or-cmp th.r { text-align: right; }
 /* Dashboard → jobs for staff who do repairs / service (no money) */
 .work-kpis { margin-bottom: 12px; }
 .work-jobs { margin-bottom: 14px; }

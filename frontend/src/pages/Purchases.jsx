@@ -704,7 +704,7 @@ function PReturnForm({ detail, onClose, onDone }) {
           const sers = Array.isArray(it.serials_left) ? it.serials_left : splitList(it.serials);
           return (
           <tr key={it.id}><td>{it.name}</td><td className="r num">{fqty(it.qty, it.unit)}</td>
-            <td><input type="number" min="0" max={Math.max(0, it.qty - (it.returned_qty || 0))} step="any" value={lines[i].qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} /></td>
+            <td className="r"><input type="number" min="0" max={Math.max(0, it.qty - (it.returned_qty || 0))} step="any" value={lines[i].qty} onChange={(e) => set(i, { qty: e.target.value })} onWheel={noWheel} /></td>
             <td>{it.serials && !sers.length && <span className="muted">No serial left in stock from this purchase</span>}{sers.length > 0 && <div className="serial-grid">{sers.map((sn) => (
               <button type="button" key={sn} className={lines[i].serials.includes(sn) ? 'on' : ''} onClick={() => { const c = lines[i].serials; const n = c.includes(sn) ? c.filter((x) => x !== sn) : [...c, sn]; set(i, { serials: n, qty: n.length || '' }); }}>{serialsText([sn], detail.imei2)}</button>
             ))}</div>}</td></tr>

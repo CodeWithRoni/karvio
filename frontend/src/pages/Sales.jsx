@@ -385,7 +385,7 @@ function ReturnForm({ detail, onClose, onDone }) {
           return (
             <tr key={it.id}>
               <td>{it.name}</td><td className="r num">{fqty(it.qty, it.unit)}</td><td className="r num">{fqty(left, it.unit)}</td>
-              <td><input type="number" min="0" max={left} step={isDecimalUnit(it.unit) ? 'any' : 1} value={lines[i].qty} disabled={left <= 0}
+              <td className="r"><input type="number" min="0" max={left} step={isDecimalUnit(it.unit) ? 'any' : 1} value={lines[i].qty} disabled={left <= 0}
                 onChange={(e) => set(i, { qty: e.target.value, serials: sers.length ? pickFor(e.target.value) : lines[i].serials })} onWheel={noWheel} aria-label={`Return quantity for ${it.name}`} /></td>
               <td>{sers.length > 0 && <div className="serial-grid">{sers.length > 1 && <button type="button" className="sg-all" onClick={() => { const all = lines[i].serials.length === sers.length; set(i, { serials: all ? [] : [...sers], qty: all ? '' : sers.length }); }}>{lines[i].serials.length === sers.length ? 'Clear' : 'All'}</button>}{sers.map((sn) => (
                 <button type="button" key={sn} className={lines[i].serials.includes(sn) ? 'on' : ''}
@@ -405,8 +405,8 @@ function ReturnForm({ detail, onClose, onDone }) {
           <tbody>{repl.map((l, i) => (
             <tr key={l.product_id}>
               <td>{l.name}{l.serial && <SerialChooser productId={l.product_id} value={l.serials} onChange={(sers) => setRepLine(i, { serials: sers, qty: sers.length })} />}</td>
-              <td>{l.serial ? <span className="num">{l.qty}</span> : <input type="number" min="0" step={isDecimalUnit(l.unit) ? 'any' : 1} value={l.qty} onChange={(e) => setRepLine(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
-              <td><input type="number" min="0" step="any" value={l.price} onChange={(e) => setRepLine(i, { price: e.target.value })} onWheel={noWheel} aria-label={`Price of ${l.name}`} /></td>
+              <td className="r">{l.serial ? <span className="num">{l.qty}</span> : <input type="number" min="0" step={isDecimalUnit(l.unit) ? 'any' : 1} value={l.qty} onChange={(e) => setRepLine(i, { qty: e.target.value })} onWheel={noWheel} aria-label={`Quantity of ${l.name}`} />}</td>
+              <td className="r"><input type="number" min="0" step="any" value={l.price} onChange={(e) => setRepLine(i, { price: e.target.value })} onWheel={noWheel} aria-label={`Price of ${l.name}`} /></td>
               <td className="r num">{money(round2((Number(l.qty) || 0) * (Number(l.price) || 0)), false)}</td>
               <td><button type="button" className="x" aria-label={`Remove ${l.name}`} onClick={() => setRepl((r) => r.filter((_, j) => j !== i))}>×</button></td>
             </tr>
