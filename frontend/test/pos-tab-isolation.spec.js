@@ -42,7 +42,7 @@ test('actual POS starts blank in another tab and clear cart stays in that tab', 
   await expect(second.locator('.cart tbody tr')).toHaveCount(0);
   await second.getByRole('combobox',{name:'Search product'}).fill(q.name); await second.keyboard.press('Enter');
   await expect(second.locator('.cart tbody tr',{hasText:q.name})).toBeVisible();
-  await second.getByRole('button',{name:/Clear cart/i}).click(); await second.getByRole('dialog',{name:'Clear the cart?'}).getByRole('button',{name:/Confirm|Clear/i}).click();
+  await second.getByRole('button',{name:/Clear cart/i}).click(); await second.getByRole('dialog',{name:'Clear the cart?'}).getByRole('button',{name:'Delete',exact:true}).click();
   await expect(second.locator('.cart tbody tr')).toHaveCount(0); await expect(page.locator('.cart tbody tr',{hasText:p.name})).toBeVisible();
   await page.reload(); await expect(page.locator('.cart tbody tr',{hasText:p.name})).toBeVisible(); await second.close();
 });
