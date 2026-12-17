@@ -173,8 +173,8 @@ test('Shop sets the initial POS SMS switch and cashiers can override it', async 
     await expect(sms).toHaveAttribute('aria-checked', 'true');
     await sms.click();
     await page.getByRole('button', { name: 'Remove customer' }).click();
-    // Use a fresh browser context state for the next sale, with no per-sale override.
-    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('erp_pos_draft:')) localStorage.removeItem(key); });
+    // Use a fresh tab draft for the next sale, with no per-sale override.
+    await page.evaluate(() => { for (const key of Object.keys(sessionStorage)) if (key.startsWith('erp_pos_draft:')) sessionStorage.removeItem(key); });
     await page.goto('/#/settings');
     const setting = page.getByRole('switch', { name: /Send POS sale SMS by default/ });
     await setting.check();

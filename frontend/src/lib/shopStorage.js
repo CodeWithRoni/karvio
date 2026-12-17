@@ -20,6 +20,14 @@ export function clearShopDrafts() {
   keys.forEach((key) => {
     if (key === 'erp_pos_draft' || key === 'erp_quotes' || key === 'erp_pos_holds' || key === 'karvio_stock_count' || prefixes.some((p) => key?.startsWith(p))) localStorage.removeItem(key);
   });
+  // Clear this tab's sessions; the reset generation below also invalidates inactive tabs.
+  try {
+    const prefix = `erp_pos_draft:${encodeURIComponent(endpoint())}:`;
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
+    }
+  } catch { /* local reset still proceeds if session storage is unavailable */ }
   // Other open tabs must drop their in-memory carts/counts too, or they can save stale drafts again.
   localStorage.setItem(resetKey(), `${Date.now()}:${Math.random()}`);
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('karvio:drafts-cleared', {detail:{endpoint:endpoint()}}));

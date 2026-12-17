@@ -65,9 +65,9 @@ rejects('claim.update',{id:expired.id,status:'Replaced',replacement_serial:'ab12
 eq(Q('claims.list').find(x=>x.id===expired.id).status,'Pending');
 
 // Real client helpers: user/shop isolation and no automatic import of shared legacy carts.
-let state={user:{id:'A'}}, target='shop1'; const map=new Map([['erp_pos_draft',JSON.stringify({cart:['legacy']})]]);
+let state={user:{id:'A'}}, target='shop1'; const map=new Map([['erp_pos_draft',JSON.stringify({cart:['legacy']})]]), sessionMap=new Map();
 const modules={'./store':{useStore:{getState:()=>state}},'./api':{endpoint:()=>target}};
-const load=(relative,imports=modules)=>{const context={module:{exports:{}},require:n=>imports[n],localStorage:{getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)}};vm.runInNewContext(esbuild.transformSync(fs.readFileSync(path.resolve(__dirname,relative),'utf8'),{format:'cjs',loader:'jsx'}).code,context);return context.module.exports;};
+const load=(relative,imports=modules)=>{const context={module:{exports:{}},require:n=>imports[n],localStorage:{getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)},sessionStorage:{getItem:k=>sessionMap.get(k)||null,setItem:(k,v)=>sessionMap.set(k,v)}};vm.runInNewContext(esbuild.transformSync(fs.readFileSync(path.resolve(__dirname,relative),'utf8'),{format:'cjs',loader:'jsx'}).code,context);return context.module.exports;};
 const drafts=load('../src/lib/posDraft.js'); eq(drafts.loadPosDraft(),null);
 drafts.savePosDraft({cart:['A']}); state={user:{id:'B'}};eq(drafts.loadPosDraft(),null);
 drafts.savePosDraft({cart:['B']});state={user:{id:'A'}};eq(drafts.loadPosDraft(),{cart:['A']});

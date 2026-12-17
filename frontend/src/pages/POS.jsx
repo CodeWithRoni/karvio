@@ -14,7 +14,7 @@ import { Btn, Modal, Field, Tabs, useAction, useHotkeys, useConfirm, noWheel, us
 import { Link } from 'react-router-dom';
 import { OpenShift } from './Shifts';
 import { ProductSearch, PaymentSplit, defaultPay, cleanPays, QuickCustomer, CustomerPicker, SerialChooser } from '../components/widgets';
-import { loadPosDraft, savePosDraft, loadHolds, saveHolds, posDraftKey } from '../lib/posDraft';
+import { loadPosDraft, savePosDraft, loadHolds, watchHolds, updateHolds, posDraftKey } from '../lib/posDraft';
 import { onShopDraftsCleared } from '../lib/shopStorage';
 import DateInput from '../components/DateInput';
 import WhatsAppBtn from '../components/WhatsAppBtn';
@@ -25,7 +25,7 @@ const SaleDetail = lazy(() => import('./Sales').then(({ SaleDetail }) => ({ defa
 
 export default function POS() {
   const { products, categories, brands, customers, warrantyPeriods, settings, refresh, toast } = useStore();
-  const draft = loadPosDraft();
+  const [draft] = useState(loadPosDraft);
   const shiftQ = useApi('shift.mine', {}, []);
   const [openingShift, setOpeningShift] = useState(false);
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches);
@@ -38,46 +38,48 @@ export default function POS() {
   const [cart, setCart] = useState(draft?.cart || []);
   const [customerId, setCustomerId] = useState(draft?.customerId || '');
   const [discount, setDiscount] = useState(draft?.discount || '');
-  const [paysRaw, setPaysRaw] = useState(() => defaultPay());
+  const [paysRaw, setPaysRaw] = useState(() => draft?.paysRaw ?? defaultPay());
   // Walk-in (cash) sale: payment follows the bill total. Customer sale: starts at 0 so anything not collected becomes due.
-  const [payTouched, setPayTouched] = useState(!!draft?.customerId);
+  const [payTouched, setPayTouched] = useState(draft?.payTouched ?? !!draft?.customerId);
   const setPays = (v) => { setPayTouched(true); setPaysRaw(v); };
-  const [useCredit, setUseCredit] = useState(false);
+  const [useCredit, setUseCredit] = useState(draft?.useCredit ?? false);
   // Editing a saved invoice in the POS: { id, invoice_no, date, user_name, customer_id, credit_used, qty: {product: qty}, serials: {product: [..]} }.
   // Complete then saves the changes to that invoice (same number); Clear cart stops editing.
   const [editing, setEditing] = useState(draft?.editing || null);
   const [invoicePreview, setInvoicePreview] = useState(null);
   const [editSave, setEditSave] = useState(null); // { print } while asking for the admin password
-  const [payPrevious, setPayPrevious] = useState(false);
-  const [previousPays, setPreviousPays] = useState(() => defaultPay(''));
+  const [payPrevious, setPayPrevious] = useState(draft?.payPrevious ?? false);
+  const [previousPays, setPreviousPays] = useState(() => draft?.previousPays ?? defaultPay(''));
   const canPayPrevious = useStore((st) => st.can('customers') && st.apiCapabilities?.saleDuePayment === true);
   const [treeOpen, setTreeOpen] = useState(false);
-  const [tier, setTier] = useState('retail');
-  const [note, setNote] = useState('');
+  const [tier, setTier] = useState(draft?.tier || 'retail');
+  const [note, setNote] = useState(draft?.note || '');
   const [smsOverride, setSmsOverride] = useState(draft?.smsOverride ?? null);
   const sendSms = smsOverride ?? (settings.pos_sms_default === "true");
-  const [vatInv, setVatInv] = useState(false); // VAT mode "choose": print this invoice as a VAT invoice
+  const [vatInv, setVatInv] = useState(draft?.vatInv ?? false); // VAT mode "choose": print this invoice as a VAT invoice
   const [serialFor, setSerialFor] = useState(null);
   const [quick, setQuick] = useState(null);
   const [done, setDone] = useState(null);
   // Exchange from Buy back: { no, label, amount, customer_name } — the customer's advance from that buy back pays this sale.
-  const [bbNote, setBbNote] = useState(null);
+  const [bbNote, setBbNote] = useState(draft?.bbNote ?? null);
   // Cost peek: Show / Hide under "Cost" for each item. Screen only — never sent with the sale or printed.
   const canCost = useStore((st) => st.can('pos.cost'));
   const [costShown, setCostShown] = useState({});
-  const [nextPay, setNextPay] = useState(''); // promised date for the due on this sale
+  const [nextPay, setNextPay] = useState(draft?.nextPay || ''); // promised date for the due on this sale
   const [hist, setHist] = useState({}); // product_id -> { last_sales, last_purchase, avg_cost } (POS price history)
   const [supW, setSupW] = useState({}); // "product_id|serials" -> supplier warranty of what is being sold
   const [oos, setOos] = useState(null); // out-of-stock product being looked at
   const [holds, setHolds] = useState(loadHolds); // sales put aside on this computer
   const [showHolds, setShowHolds] = useState(false);
+  const holdsBusy = useRef(false);
   const [busy, run] = useAction();
   const checkingOut = useRef(false);
   const searchRef = useRef();
   const discRef = useRef();
 
-  const cartKey = useRef(posDraftKey()); // this branch's cart (switching branch opens the POS again with that branch's cart)
-  useEffect(() => { try { savePosDraft({ cart, customerId, discount, editing, smsOverride }, cartKey.current); } catch {} }, [cart, customerId, discount, editing, smsOverride]);
+  const cartKey = useRef(posDraftKey()); // this tab and branch's cart
+  useEffect(() => { try { savePosDraft({ cart, customerId, discount, editing, smsOverride, paysRaw, payTouched, useCredit, payPrevious, previousPays, tier, note, vatInv, bbNote, nextPay }, cartKey.current); } catch {} }, [cart, customerId, discount, editing, smsOverride, paysRaw, payTouched, useCredit, payPrevious, previousPays, tier, note, vatInv, bbNote, nextPay]);
+  useEffect(() => { setHolds(loadHolds(cartKey.current)); return watchHolds(cartKey.current, setHolds); }, []);
 
   const pmap = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products]);
   const customer = customers.find((c) => c.id === customerId);
@@ -224,24 +226,37 @@ export default function POS() {
   const cartTotal = (c, disc) => { const sub = round2(c.reduce((s, l) => s + round2((Number(l.qty) || 0) * (Number(l.price) || 0)), 0)); return round2(Math.max(0, sub - Math.min(Math.max(Number(disc) || 0, 0), sub))); }; // same as the bill total
   const currentHold = () => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), cart, customerId, discount, tier, note, smsOverride,
     label: customer?.name || 'Cash sale', items: cart.length, total: cartTotal(cart, discount) });
-  const putHolds = (list) => { try { saveHolds(list, cartKey.current); setHolds(list); return true; } catch (e) { toast(e.message, 'err'); return false; } };
+  const changeHolds = async (update, after) => {
+    if (holdsBusy.current) return;
+    holdsBusy.current = true;
+    try { const list = await updateHolds(update, cartKey.current); setHolds(list); after?.(); }
+    catch (e) { setHolds(loadHolds(cartKey.current)); toast(e.message, 'err'); }
+    finally { holdsBusy.current = false; }
+  };
   const hold = () => {
+    if (editing || checkingOut.current || busy) return;
     if (!cart.length) return toast('Add items before holding a sale', 'err');
-    if (holds.length >= 20) return toast('20 sales are already on hold; finish or remove one first', 'err');
     const h = currentHold();
-    if (putHolds([h, ...holds])) { reset(); toast(`Held: ${h.label} · ${money(h.total)}`); searchRef.current?.focus(); }
+    return changeHolds((list) => [h, ...list], () => { reset(); toast(`Held: ${h.label} · ${money(h.total)}`); searchRef.current?.focus(); });
   };
   const resume = (h) => {
-    const rest = holds.filter((x) => x.id !== h.id);
-    const list = cart.length ? [currentHold(), ...rest] : rest; // the open cart swaps places with the held one
-    if (!putHolds(list)) return;
-    reset();
-    setCart(h.cart || []); setCustomerId(h.customerId || ''); setDiscount(h.discount || ''); setTier(h.tier || 'retail'); setNote(h.note || ''); setSmsOverride(h.smsOverride ?? null);
-    if (h.customerId) setPayTouched(true);
-    setShowHolds(false);
-    toast(cart.length ? `Resumed ${h.label}; the open cart was held` : `Resumed ${h.label}`);
+    if (editing || checkingOut.current || busy) return;
+    const active = cart.length ? currentHold() : null;
+    let selected;
+    return changeHolds((list) => {
+      selected = list.find((x) => x.id === h.id);
+      if (!selected) throw new Error('This held sale was already resumed or removed in another tab');
+      const rest = list.filter((x) => x.id !== h.id);
+      return active ? [active, ...rest] : rest;
+    }, () => {
+      reset();
+      setCart(selected.cart || []); setCustomerId(selected.customerId || ''); setDiscount(selected.discount || ''); setTier(selected.tier || 'retail'); setNote(selected.note || ''); setSmsOverride(selected.smsOverride ?? null);
+      if (selected.customerId) setPayTouched(true);
+      setShowHolds(false);
+      toast(active ? `Resumed ${selected.label}; the open cart was held` : `Resumed ${selected.label}`);
+    });
   };
-  const dropHold = async (h) => { if (await ask({ title: 'Remove held sale?', message: `${h.label} · ${h.items} item${h.items === 1 ? '' : 's'} · ${money(h.total)} will be removed. Nothing was sold.`, confirmLabel: 'Remove' })) putHolds(holds.filter((x) => x.id !== h.id)); };
+  const dropHold = async (h) => { if (await ask({ title: 'Remove held sale?', message: `${h.label} · ${h.items} item${h.items === 1 ? '' : 's'} · ${money(h.total)} will be removed. Nothing was sold.`, confirmLabel: 'Remove' })) return changeHolds((list) => list.filter((x) => x.id !== h.id)); };
 
   const gatewayOn = settings.sms_enabled === 'true';
   const vatCfg = vatSettings(settings);
@@ -252,7 +267,7 @@ export default function POS() {
   const smsReady = gatewayOn && saleSmsOn && !!customer && !!phone;
 
   const checkout = async (print) => {
-    if (!cart.length || busy || checkingOut.current) return;
+    if (!cart.length || busy || checkingOut.current || holdsBusy.current) return;
     if (problems.length) return toast(problems[0], 'err');
     if (editing) { setEditSave({ print }); return; }
     // Collected more than the bill (cash change): only send what the invoice needs.
@@ -287,7 +302,7 @@ export default function POS() {
   const canSearchInvoices = useStore((st) => st.can('pos.invoice_search'));
   // Open a saved invoice in the POS for editing (from the recent invoices under the search box).
   const openInvoice = async (row) => {
-    if (editing?.id === row.id) return;
+    if (holdsBusy.current || editing?.id === row.id) return;
     if ((cart.length || editing) && !await ask({ title: editing ? `Stop editing ${editing.invoice_no}?` : 'Replace the cart?', message: `${row.invoice_no} will open here for editing. ${editing ? 'Changes not saved' : 'The items in the cart'} will be removed.`, confirmLabel: `Open ${row.invoice_no}` })) return;
     let d;
     try { d = await api('sale.detail', { id: row.id }); } catch (e) { return toast(e.message, 'err'); }
