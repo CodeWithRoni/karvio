@@ -1,3 +1,4 @@
+import { byName } from '../lib/byName';
 import { imeiText } from '../lib/imei';
 import { useState } from 'react';
 import { api } from '../lib/api';
@@ -142,7 +143,7 @@ function ClaimDetail({ claim, onClose, onDone }) {
         {replacing && !claim.serial && <p className="muted" style={{ gridColumn: '1 / -1', margin: 0 }}>One unit of {claim.product_name} leaves stock as the replacement.</p>}
         <Field label="Vendor / service centre" hint={claim.supplier_name ? `Bought from ${claim.supplier_name}${claim.supplier_from === 'serial' ? ' (this serial)' : ' (last purchase)'}` : 'Pick a supplier or type a service centre'}>
           <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="e.g. Smart Technologies" list="claim-vendors" />
-          <datalist id="claim-vendors">{(suppliers || []).map((x) => <option key={x.id} value={x.name} />)}</datalist>
+          <datalist id="claim-vendors">{[...(suppliers || [])].sort(byName).map((x) => <option key={x.id} value={x.name} />)}</datalist>
         </Field>
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Vendor reference" /></Field>
       </div>
@@ -230,7 +231,7 @@ function EndingSoon() {
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         <span className="muted" style={{ fontSize: 13 }}>{d ? (d.auto ? `Automatic SMS is on: ${d.sms_days} days before the end, once per item.` : 'Automatic SMS is off — turn it on in Settings → SMS settings → Warranty ending soon.') : ''}</span>
         <span className="spacer" />
-        <select value={days} style={{ width: "auto", minWidth: 150 }} onChange={(e) => { setDays(Number(e.target.value)); setTicked([]); }} aria-label="Ending within">{[7, 15, 30, 60, 90].map((n) => <option key={n} value={n}>Next {n} days</option>)}</select>
+        <select data-keep-order value={days} style={{ width: "auto", minWidth: 150 }} onChange={(e) => { setDays(Number(e.target.value)); setTicked([]); }} aria-label="Ending within">{[7, 15, 30, 60, 90].map((n) => <option key={n} value={n}>Next {n} days</option>)}</select>
         <Btn kind="primary" busy={busy} disabled={!ticked.length || (d && !d.gateway)} title={d && !d.gateway ? 'Turn on the SMS gateway first' : ''} onClick={send}>Send SMS to ticked ({ticked.length})</Btn>
       </div>
       <ErrorBox error={q.error} onRetry={q.reload} />

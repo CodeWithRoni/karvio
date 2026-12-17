@@ -235,7 +235,7 @@ function Builder() {
                   {bad ? <small className="pcb-warn">Not compatible with the selected {l.group === 'RAM' ? (board?.ddr ? 'motherboard' : 'processor') : 'processor'} — choose another</small> : h && <small className="pcb-hint">{h}</small>}
                   <input className="pcb-manual" value={l.manual ? l.name : ''} onChange={(e) => typeManual(i, e.target.value)} placeholder="Or type a part that is not in stock…" aria-label={`${l.group} typed by hand`} />
                 </div>
-                <select value={warrantyDays(l)} onChange={(e) => upd(i, { warranty: Number(e.target.value) > 0 ? wLabel(e.target.value) : '' })} aria-label={`${l.group} warranty`} title="Warranty shown on the quote">
+                <select data-keep-order value={warrantyDays(l)} onChange={(e) => upd(i, { warranty: Number(e.target.value) > 0 ? wLabel(e.target.value) : '' })} aria-label={`${l.group} warranty`} title="Warranty shown on the quote">
                   {warrantyOptions(l).map((d) => <option key={d} value={d}>{isLifetime(d) ? 'Lifetime warranty' : d ? `${d} days warranty` : 'No warranty'}</option>)}
                 </select>
                 <input type="number" min="0" value={l.qty} onChange={(e) => upd(i, { qty: e.target.value })} onWheel={noWheel} aria-label="Qty" />

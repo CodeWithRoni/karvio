@@ -1,3 +1,4 @@
+import { byName } from '../lib/byName';
 import { PartyHover } from './PartyCard';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
@@ -45,7 +46,7 @@ export function ProductSearch({ onPick, onCode, camera = false, inStockOnly = fa
     return products
       .filter((p) => p.active && (!noServices || !p.service) && (!inStockOnly || p.service || (p.available ?? p.stock) > 0))
       .filter((p) => { const hay = `${p.name} ${p.sku || ''} ${p.barcode || ''} ${brandMap[p.brand_id] || ''}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
-      .slice(0, LIST_MAX);
+      .sort(byName).slice(0, LIST_MAX);
   }, [q, products, inStockOnly, noServices, brandMap]);
 
   const listRef = useRef();
@@ -201,7 +202,7 @@ export function QuickCustomer({ open, onClose, onCreated, initial = '' }) {
 /* ------------------------------------------------------------------
  * Customer picker (search by name / phone)
  * ---------------------------------------------------------------- */
-const byName = (a, b) => String(a.name || '').trim().localeCompare(String(b.name || '').trim(), 'en', { sensitivity: 'base', numeric: true });
+
 export function CustomerPicker({ value, onChange, onAddNew }) {
   const customers = useStore((s) => s.customers);
   const [q, setQ] = useState('');

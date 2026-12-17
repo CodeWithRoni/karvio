@@ -423,6 +423,8 @@ function PurchaseEntry({ onDone, onClear, po }) {
                         <CameraScanButton label={`Scan serial for ${p?.name} with camera`} title="Scan purchase serial" onScan={code=>addSerials(l.product_id, code)}/>
                         <input className="sn-input" autoFocus placeholder={l.serials.length ? 'Next serial…' : 'Scan or type serial, then Enter'} aria-label={`Add serial for ${p?.name}`}
                           onKeyDown={(e) => {
+                            // Keep scanner Alt+digit sequences out of global navigation.
+                            if (e.altKey && /^[0-9]$/.test(e.key)) e.stopPropagation();
                             if (e.key === 'Enter' || e.key === 'Tab') {
                               if (!e.currentTarget.value.trim()) return;
                               e.preventDefault();

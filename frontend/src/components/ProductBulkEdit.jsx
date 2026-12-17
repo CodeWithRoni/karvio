@@ -71,7 +71,7 @@ export default function ProductBulkEdit({ rows, onClose, onDone }) {
             <Field label="Warranty"><select value={v.has_warranty ? 'yes' : 'no'} onChange={(e) => setV({ ...v, has_warranty: e.target.value === 'yes' })} disabled={!on.warranty}><option value="yes">Has warranty</option><option value="no">No warranty</option></select></Field>
             {v.has_warranty && <>
               <Field label="Tracking"><select value={v.warranty_type} onChange={(e) => setV({ ...v, warranty_type: e.target.value })} disabled={!on.warranty}><option value="invoice">Invoice-based</option><option value="serial">Serial-based (serial / IMEI)</option></select></Field>
-              <Field label="Period"><select value={v.warranty_days} onChange={(e) => setV({ ...v, warranty_days: e.target.value })} disabled={!on.warranty}>
+              <Field label="Period"><select data-keep-order value={v.warranty_days} onChange={(e) => setV({ ...v, warranty_days: e.target.value })} disabled={!on.warranty}>
                 <option value="">Choose…</option>
                 {days.map((d) => <option key={d} value={d}>{warrantyText(d, warrantyPeriods)}</option>)}
               </select></Field>

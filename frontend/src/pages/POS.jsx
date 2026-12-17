@@ -431,7 +431,7 @@ export default function POS() {
                             <span className="wc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />{days > 0 && <path d="M9 12l2 2 4-4" />}</svg></span>
                             <span className="wc-label">Warranty</span>
                             <span className="wc-sel">
-                              <select value={custom ? 'custom' : l.warranty_days} onChange={(e) => upd(i, e.target.value === 'custom' ? { w_custom: true, w_txt: undefined } : { w_custom: false, w_txt: undefined, warranty_days: e.target.value })} aria-label="Warranty period">
+                              <select data-keep-order value={custom ? 'custom' : l.warranty_days} onChange={(e) => upd(i, e.target.value === 'custom' ? { w_custom: true, w_txt: undefined } : { w_custom: false, w_txt: undefined, warranty_days: e.target.value })} aria-label="Warranty period">
                                 {opts.map((d) => <option key={d} value={d}>{isLifetime(d) ? 'Lifetime' : d ? `${d} days` : 'No warranty'}</option>)}
                                 <option value="custom">Custom days…</option>
                               </select>

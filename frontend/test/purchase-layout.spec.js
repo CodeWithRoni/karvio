@@ -68,6 +68,16 @@ test('purchase item list scrolls under a fixed search and shows newest numbered 
   await expect(names.first()).toHaveText(products.at(-1).name);
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
   const serial = page.getByRole('textbox', { name: 'Add serial for ' + products.at(-1).name });
+  const purchaseUrl = page.url();
+  await serial.press('Alt+9');
+  await expect(page).toHaveURL(purchaseUrl);
+  await expect(serial).toBeFocused();
+  await serial.fill('');
+  await serial.pressSequentially('918468B05492AA21PGXA118846');
+  await serial.press('Enter');
+  const scanned = page.getByRole('button', { name: 'Remove serial 918468B05492AA21PGXA118846' });
+  await expect(scanned).toBeVisible();
+  await scanned.click();
   await serial.fill('hk-already-saved');
   await serial.press('Enter');
   await expect(page.getByText(/Serial already exists in Karvio for this product/)).toBeVisible();

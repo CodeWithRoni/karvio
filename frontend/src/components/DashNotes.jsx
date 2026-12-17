@@ -48,9 +48,9 @@ export function WhenInput({ value, onChange, label = 'Remind me at' }) {
     <div className="when-in" role="group" aria-label={label}>
       <DateInput value={day} onChange={(e) => e.target.value && put(e.target.value, h12, min, pm)} aria-label={`${label} — date`} />
       <div className="when-time">
-        <select value={h12} onChange={(e) => put(day, Number(e.target.value), min, pm)} aria-label={`${label} — hour`}>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <option key={h} value={h}>{pad(h)}</option>)}</select>
+        <select data-keep-order value={h12} onChange={(e) => put(day, Number(e.target.value), min, pm)} aria-label={`${label} — hour`}>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <option key={h} value={h}>{pad(h)}</option>)}</select>
         <b>:</b>
-        <select value={min} onChange={(e) => put(day, h12, Number(e.target.value), pm)} aria-label={`${label} — minute`}>{mins.map((m) => <option key={m} value={m}>{pad(m)}</option>)}</select>
+        <select data-keep-order value={min} onChange={(e) => put(day, h12, Number(e.target.value), pm)} aria-label={`${label} — minute`}>{mins.map((m) => <option key={m} value={m}>{pad(m)}</option>)}</select>
         <div className="when-ampm" role="radiogroup" aria-label={`${label} — AM or PM`}>
           {[['AM', false], ['PM', true]].map(([l, p]) => <button key={l} type="button" role="radio" aria-checked={pm === p} className={pm === p ? 'on' : ''} onClick={() => put(day, h12, min, p)}>{l}</button>)}
         </div>

@@ -65,7 +65,7 @@ export default function LedgerReport({ kind }) {
         <div className={`lr-filters ${partyId ? '' : 'all'}`}>
           <label className="lr-f"><span>{L.who}</span><PartyPicker kind={kind} value={partyId} onChange={setParty} allowAll label={L.who} /></label>
           <label className="lr-f"><span>Period</span>
-            <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">{PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            <select data-keep-order value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">{PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           </label>
           {partyId && <>
             <label className="lr-f"><span>Entry type</span><select value={f.entry} onChange={(e) => setF({ ...f, entry: e.target.value })} aria-label="Entry type">{ENTRIES[kind].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>

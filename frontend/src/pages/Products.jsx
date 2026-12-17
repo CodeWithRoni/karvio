@@ -213,7 +213,7 @@ function ProductForm({ initial, onClose }) {
                 </select>
               </Field>}
               <Field label="Default warranty period">
-                <select value={f.warranty_days} onChange={(e) => { setWTxt(null); setF({ ...f, warranty_days: e.target.value }); }}>
+                <select data-keep-order value={f.warranty_days} onChange={(e) => { setWTxt(null); setF({ ...f, warranty_days: e.target.value }); }}>
                   {[...new Set([Number(f.warranty_days) || 0, ...warrantyPeriods.map((w) => Number(w.days))])].filter(Boolean).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{warrantyText(d, warrantyPeriods)}</option>)}
                   {!f.warranty_days && <option value={0}>Choose…</option>}
                 </select>

@@ -1,3 +1,4 @@
+import { byName } from '../lib/byName';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { splitList } from '../lib/format';
@@ -19,7 +20,7 @@ export default function PartyPicker({ kind, value, onChange, extra, allowAll = f
   const who = kind === 'customer' ? 'customer' : 'supplier';
   const hits = useMemo(() => {
     const t = q.trim().toLowerCase(), digits = t.replace(/\D/g, '');
-    return list.filter((p) => !t || String(p.name).toLowerCase().includes(t) || (digits.length >= 3 && String(p.phones || '').replace(/\D/g, '').includes(digits))).slice(0, MAX_SHOWN);
+    return list.filter((p) => !t || String(p.name).toLowerCase().includes(t) || (digits.length >= 3 && String(p.phones || '').replace(/\D/g, '').includes(digits))).sort(byName).slice(0, MAX_SHOWN);
   }, [list, q]);
   const listRef = useRef(null);
   // keep the highlighted name in view while moving with the arrow keys
