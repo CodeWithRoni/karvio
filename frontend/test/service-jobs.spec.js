@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 // technician presses Work done; the admin completes it with what was used (the rest back to stock) and an invoice.
 const endpoint = 'http://localhost:8787';
 const shots = process.env.KARVIO_SHOTS || '';
-const shot = (page, name, full = true) => (shots ? page.screenshot({ path: `${shots}/${name}.png`, fullPage: full }) : null);
+const shot = (page, name, full = true) => (shots ? page.screenshot({ path: `${shots}/${name}.png`, fullPage: full, animations: 'disabled' }) : null);
 async function login(request, username, password) { return (await (await request.post(endpoint, { data: { action: 'login', payload: { username, password } } })).json()).data.token; }
 const callAs = (request, token) => async (action, payload = {}) => { const r = await (await request.post(endpoint, { data: { action, payload, token } })).json(); expect(r.ok, r.error).toBe(true); return r.data; };
 async function open(page, token) { await page.addInitScript(({ endpoint, token }) => { localStorage.setItem('erp_api_config', JSON.stringify({ scriptUrl: endpoint })); localStorage.setItem('erp_token', token); }, { endpoint, token }); }
@@ -39,7 +39,7 @@ test('a service job from start to invoice', async ({ browser, request }) => {
   await form.getByLabel('Phone').fill('0181' + String(stamp).padStart(7, '0'));
   await form.getByLabel('Service', { exact: true }).selectOption({ label: svc });
   await expect(form.getByLabel('Service charge')).toHaveValue('1500');
-  await form.getByLabel('Technician').selectOption({ label: `Rakib ${stamp}` });
+  await form.getByLabel('Assigned to').selectOption({ label: `Rakib ${stamp}` });
   await form.getByLabel('Work details').fill('4 cameras at the shop front, DVR in the office');
   await form.getByLabel('Work address').fill('House 12, Road 5, Mirpur 10');
   await form.getByPlaceholder(/Search a product in stock/).fill(`Dahua 2MP camera ${stamp}`);
@@ -64,11 +64,40 @@ test('a service job from start to invoice', async ({ browser, request }) => {
   const tj = techPage.getByRole('dialog', { name: /^Service SRV-/ });
   await expect(tj).toContainText('House 12, Road 5, Mirpur 10');
   await expect(tj.getByRole('button', { name: 'Complete & invoice' })).toHaveCount(0);
-  await tj.getByLabel('Note with Work done (optional)').fill('3 cameras fitted, 2 cameras and 5 connectors back');
-  await shot(techPage, '4-technician-mobile');
-  await tj.getByRole('button', { name: 'Work done' }).click();
+  const today = (await call('dashboard')).date;
+  const update = techPage.getByRole('dialog', { name: 'Add Update' });
+  await tj.getByRole('button', {name:'Add Update'}).click();
+  await update.getByLabel('Update', {exact:true}).selectOption('Rescheduled');
+  await expect(update.getByText('Save Update')).toBeDisabled();
+  await update.getByLabel('Update note').fill('Customer requested a visit after lunch.');
+  await update.getByLabel('Next visit date').fill(today);
+  await update.getByLabel('Next visit date').press('Tab');
+  await update.getByLabel('Visit time').fill('15:30');
+  await shot(techPage, 'visit-form', false);
+  await update.getByText('Save Update').click();
+  await expect(tj).toContainText('Customer requested a visit after lunch.');
+  await expect(tj).toContainText('15:30');
+  if (shots) {
+    await expect(techPage.getByText('Update saved', {exact:true})).toBeHidden({timeout:10000});
+    await tj.getByText('Update History').scrollIntoViewIfNeeded();
+    await shot(techPage, '4-technician-mobile', false);
+  }
+  const dashboard = await browser.newPage();
+  await open(dashboard, await login(request, 'admin', 'admin-pass-123'));
+  await dashboard.goto('/#/');
+  const reminder = dashboard.getByRole('link').filter({hasText: 'Karim '+stamp}).filter({hasText:'15:30'});
+  await expect(reminder).toBeVisible();
+  if (shots) await reminder.locator('..').screenshot({path: shots + '/reminder.png', animations:'disabled'});
+  await reminder.click();
+  await expect(dashboard.getByRole('dialog', {name:/^Service SRV-/})).toContainText('Customer requested');
+  await dashboard.close();
+  await tj.getByRole('button', {name:'Add Update'}).click();
+  await update.getByLabel('Update', {exact:true}).selectOption('Work done');
+  await update.getByLabel('Update note').fill('3 cameras fitted, 2 cameras and 5 connectors back');
+  await update.getByText('Save Update').click();
   await expect(techPage.getByText(/: work done$/)).toBeVisible();
 
+  expect((await call('dashboard')).service_visits.some(v => v.customer === 'Karim '+stamp)).toBe(false);
   // admin: complete with 3 cameras and 15 connectors
   await admin.reload();
   await admin.getByRole('button', { name: /Work done/ }).first().click();

@@ -4700,11 +4700,12 @@ function repairCustomer_(p, user) {
   if (same) return same; // the same phone number is the same customer
   return insert_('Customers', { name: name, phones: phone, addresses: '', opening_balance: 0, note: '', active: true, created_at: now_() });
 }
-function repairTechnician_(id, keepId) {
+function serviceSalesStaff_(u) { return u.role === 'sales' && can_(u, 'service'); }
+function repairTechnician_(id, keepId, service) {
   if (!id) return null;
   var u = all_('Users').filter(function (x) { return x.id === id && x.active; })[0];
   if (!u) fail_('Technician not found');
-  // A newly chosen technician must have the Technician role (an already assigned person may stay).
+  if (service && serviceSalesStaff_(u)) return u;
   if (u.role !== 'technician' && u.id !== keepId) fail_(u.name + ' is not a Technician — add technicians in Users & Roles');
   return u;
 }
@@ -4946,8 +4947,19 @@ function serviceRow_(id, user) {
   return r;
 }
 function serviceManager_(user) { if (user.role === 'technician') fail_('Only an admin or manager can do this'); }
+// Visit plans live in the append-only job history, never in the invoice or stock fields.
+function serviceVisit_(r) {
+  if (r.status !== 'Pending') return null;
+  var log = repairLog_(r);
+  for (var i = log.length - 1; i >= 0; i--) {
+    if (log[i].status === 'Work done') break;
+    if (log[i].visit_date) return { date: log[i].visit_date, time: log[i].visit_time || '' };
+  }
+  return null;
+}
 function serviceOut_(r, sales) {
   var o = repairOut_(r, sales);
+  o.next_visit = serviceVisit_(r);
   o.service = r.device; o.type_id = r.serial; o.details = r.problem; o.address = r.accessories;
   return o;
 }
@@ -4957,7 +4969,7 @@ function servicesMeta_(p, user) {
   return {
     today: today_(), statuses: SERVICE_STATUSES, manage: user.role !== 'technician', admin: user.role === 'admin',
     types: user.role === 'admin' ? all : all.filter(function (t) { return t.active !== false; }),
-    technicians: all_('Users').filter(function (u) { return u.active && u.role === 'technician'; }).map(function (u) { return { id: u.id, name: u.name, phone: u.phone || '' }; }),
+    technicians: all_('Users').filter(function (u) { return u.active && (u.role === 'technician' || serviceSalesStaff_(u)); }).map(function (u) { return { id: u.id, name: u.name, phone: u.phone || '' }; }),
     accounts: user.role === 'technician' ? [] : all_('Accounts').filter(function (a) { return a.active && allowed(a.id); }).map(function (a) { return { id: a.id, name: a.name, type: a.type }; })
   };
 }
@@ -5049,7 +5061,7 @@ function serviceSave_(p, user) {
   if (type.active === false && !(open && open.serial === type.id)) fail_('"' + type.name + '" is switched off in the service list');
   var details = String(p.details || '').trim(); if (!details) fail_('Write what work is to be done');
   var address = String(p.address || '').trim();
-  var tech = repairTechnician_(p.technician_id, open ? open.technician_id : '');
+  var tech = repairTechnician_(p.technician_id, open ? open.technician_id : '', true);
   var charge = round_(p.charge); if (!(charge >= 0)) fail_('The service charge cannot be negative');
   var parts = repairPartsClean_(p.parts, p.id);
   requirePartPricePermission_(parts, open, user);
@@ -5084,6 +5096,21 @@ function serviceSave_(p, user) {
  *  An admin or manager can also send it back to Pending. */
 function serviceStatus_(p, user) {
   var r = serviceRow_(p.id, user), to = p.status;
+  if (to === 'Progress') {
+    if (r.status !== 'Pending') fail_('Only pending jobs can receive updates');
+    var kind = p.activity, date = String(p.visit_date || ''), time = String(p.visit_time || '');
+    if (['Customer contacted', 'Rescheduled', 'Could not complete'].indexOf(kind) < 0) fail_('Choose an update');
+    if (kind === 'Rescheduled' && !date) fail_('Choose the new visit date');
+    if (date && (!isDate_(date) || date < today_())) fail_('Choose today or a future date');
+    if (time && (!date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) fail_('Check the visit date and time');
+    var text = String(p.note || '').trim();
+    if (text.length > 300) fail_('Use up to 300 characters for the note');
+    var history = repairLog_(r), stamp = now_();
+    history.push({ ts: stamp, user: user.name, user_id: user.id, status: 'Pending', activity: kind, note: text, visit_date: date, visit_time: time });
+    var saved = update_('Repairs', r.id, { log: history, updated_at: stamp });
+    audit_(user, 'service_progress', { job: r.job_no, activity: kind, visit_date: date, visit_time: time });
+    return serviceOut_(saved);
+  }
   if (to !== 'Work done' && to !== 'Pending') fail_('Use Complete or Cancel for that');
   if (!repairOpen_(r)) fail_('Service ' + r.job_no + ' is ' + r.status);
   if (r.status === to) fail_('Service ' + r.job_no + ' is already ' + to);
@@ -8766,6 +8793,16 @@ function dashboard_(p, user) {
   out.low_stock = lowAll
     .sort(function (a, b) { return a.stock - b.stock; }).slice(0, 40)
     .map(function (x) { return { id: x.id, name: x.name, stock: x.stock, unit: x.unit, threshold: x.low_stock > 0 ? x.low_stock : thDef }; });
+  if (can_(user, 'service')) {
+    var seeAllJobs = can_(user, 'service.all');
+    out.service_visits = [];
+    all_('Repairs').forEach(function (r) {
+      if (!isServiceJob_(r) || (!seeAllJobs && r.technician_id !== user.id) || !branchSees_('Repairs', r.id)) return;
+      var visit = serviceVisit_(r);
+      if (visit && visit.date === today) out.service_visits.push({ id: r.id, job_no: r.job_no, customer: r.customer_name, time: visit.time, technician: r.technician_name });
+    });
+    out.service_visits.sort(function (a, b) { return (a.time || '24:00').localeCompare(b.time || '24:00'); });
+  }
   // Work for staff who do jobs and see no sales money (e.g. technicians): their own open repair / service jobs, and the
   // shop's jobs and claims waiting.
   if (!can_(user, 'dash.money') && (can_(user, 'repairs') || can_(user, 'service') || can_(user, 'warranty'))) {

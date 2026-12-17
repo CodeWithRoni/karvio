@@ -202,6 +202,16 @@ export default function Dashboard() {
         </div>
       )}
 
+      {can('service') && d.service_visits?.length > 0 && (
+        <section className="card work-jobs">
+          <h3>Today's service visits ({d.service_visits.length})</h3>
+          {d.service_visits.map(v => <Link className="work-job" key={v.id} to={'/service/' + v.id}>
+            <b>{v.time || 'Today'}</b>
+            <span style={{overflowWrap: 'anywhere'}}><b>{v.customer}</b>{v.technician && ' · ' + v.technician}</span>
+            <small style={{whiteSpace: 'nowrap'}}>{v.job_no}</small>
+          </Link>)}
+        </section>
+      )}
       {d.work && <WorkCards w={d.work} can={can} />}
       {shown.money && <><div className="dash-overview">
         <h2 className="sr-only">Business overview</h2>

@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { money, fdate, fdatetime, round2, splitList } from '../lib/format';
 import { printInvoice } from '../lib/receipt';
-import { useStore } from '../lib/store';
+import { shopDay, useStore } from '../lib/store';
 import DataTable from '../components/DataTable';
 import DateInput from '../components/DateInput';
 import { useApi, PageHead, Tabs, Modal, Btn, Field, Badge, useAction, ErrorBox, Select } from '../components/ui';
@@ -50,7 +50,7 @@ export default function Service() {
       <ErrorBox error={list.error || meta.error} onRetry={() => { list.reload(); meta.reload(); }} />
       {m?.admin && !m.types.length && <div className="card sv-empty">No services yet. Add the kinds of work you do — e.g. <b>CC Camera Installation</b>, <b>New Internet Connection</b> — in <button className="link" onClick={() => setTypes(true)}>Service list</button>.</div>}
       <div className="sv-counts">
-        {[['Pending', 'Pending', 'Given to a technician, not done yet'], ['Work done', 'Work done', 'Technician finished — complete and invoice'], ['Completed', 'Completed', 'Invoice made'], ['Cancelled', 'Cancelled', '']].map(([k, l, h]) => (
+        {[['Pending', 'Pending', 'Waiting for work to finish'], ['Work done', 'Work done', 'Work finished — complete and invoice'], ['Completed', 'Completed', 'Invoice made'], ['Cancelled', 'Cancelled', '']].map(([k, l, h]) => (
           <button key={k} type="button" className={`sv-count tone-${TONE[k]} ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)} aria-pressed={tab === k}>
             <span>{l}</span><b>{count(k)}</b>{h && <small>{h}</small>}
           </button>
@@ -58,7 +58,7 @@ export default function Service() {
       </div>
       <div className="filters">
         <Tabs tabs={[['Pending', 'Pending'], ['Work done', 'Work done'], ['Completed', 'Completed'], ['Cancelled', 'Cancelled'], ['all', 'All']]} value={tab} onChange={setTab} />
-        {m?.manage && <Select value={tech} onChange={setTech} options={m.technicians} placeholder="All technicians" aria-label="Technician" />}
+        {m?.manage && <Select value={tech} onChange={setTech} options={m.technicians} placeholder="All assigned staff" aria-label="Assigned to" />}
       </div>
       <DataTable title="Service jobs" loading={list.loading && !list.data} rows={rows} onRowClick={setSel} empty="No service jobs here"
         sumFilter={(r) => r.status !== 'Cancelled'} rowClass={(r) => (r.status === 'Cancelled' ? 'dim' : '')}
@@ -66,7 +66,7 @@ export default function Service() {
           { key: 'job_no', label: 'Job #' }, { key: 'date', label: 'Date', type: 'date' },
           { key: 'customer_name', label: 'Customer', render: (r) => <>{r.customer_name}<small className="muted" style={{ display: 'block' }}>{r.phone}</small></> },
           { key: 'service', label: 'Service', className: 'sv-clip' }, { key: 'address', label: 'Address', className: 'sv-clip' },
-          { key: 'technician_name', label: 'Technician', value: (r) => r.technician_name || '—' },
+          { key: 'technician_name', label: 'Assigned to', value: (r) => r.technician_name || '—' },
           { key: 'items', label: 'Products', value: (r) => r.parts.length ? r.parts.map((x) => `${x.qty} ${x.name}`).join(', ') : '—', className: 'sv-clip' },
           { key: 'total', label: 'Total', type: 'money', sum: true },
           { key: 'status', label: 'Status', render: (r) => <Badge tone={TONE[r.status]}>{r.status}</Badge> }
@@ -134,8 +134,8 @@ function JobForm({ job, meta, onClose, onDone }) {
           </>
         )}
         <Field label="Service"><select value={f.type_id} onChange={(e) => pickType(e.target.value)} aria-label="Service"><option value="">Choose…</option>{active.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
-        <Field label="Technician" hint={!techs.length ? 'Add technicians in Users & roles (role: Technician).' : f.technician_id ? (techPhone ? `Mobile: ${techPhone} — gets the job, customer and address by SMS; the customer gets the technician's name and number` : 'No mobile number saved for this person, so neither SMS can be sent') : 'Not given yet — you can give it later'}>
-          <Select value={f.technician_id} onChange={(v) => set({ technician_id: v })} options={techs} placeholder="Not given yet" aria-label="Technician" />
+        <Field label="Assigned to" hint={!techs.length ? 'Add a technician or grant sales staff Service Jobs access.' : f.technician_id ? (techPhone ? `Mobile: ${techPhone} — gets the job, customer and address by SMS; the customer gets the assigned person's name and number` : 'No mobile number saved for this person, so neither SMS can be sent') : 'Not given yet — you can give it later'}>
+          <Select value={f.technician_id} onChange={(v) => set({ technician_id: v })} options={techs} placeholder="Not given yet" aria-label="Assigned to" />
         </Field>
         <Field label="Work details" wide><textarea value={f.details} onChange={(e) => set({ details: e.target.value })} placeholder="e.g. 4 cameras at the shop front and the store room, DVR in the office" /></Field>
         <Field label="Work address" wide hint={job ? '' : 'Filled from the customer. Change it when the work is somewhere else.'}><input value={f.address} onChange={(e) => set({ address: e.target.value })} placeholder="House, road, area" /></Field>
@@ -178,12 +178,41 @@ function JobDetail({ job, meta, onClose, onEdit, onDone }) {
   const [step, setStep] = useState('');
   const [note, setNote] = useState('');
   const open = OPEN.includes(job.status);
+  const [activity, setActivity] = useState('Customer contacted');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const finished = activity === 'Work done';
   const status = async (to) => {
-    const r = await run(() => api('service.status', { id: job.id, status: to, note }), to === 'Work done' ? `Service ${job.job_no}: work done` : `Service ${job.job_no} is Pending again`);
+    const r = await run(() => api('service.status', { id: job.id, status: to, note,
+      ...(to === 'Progress' ? { activity, visit_date: date, visit_time: time } : {})
+    }), to === 'Progress' ? 'Update saved' : to === 'Work done' ? `Service ${job.job_no}: work done` : `Service ${job.job_no} is Pending again`);
+    setStep(''); setNote(''); setDate(''); setTime(''); setActivity('Customer contacted');
     smsNote(r.sms, 'the admin / manager');
     onDone(r);
   };
   const invoice = async () => printInvoice(await run(() => api('sale.detail', { id: job.sale_id })));
+  if (step === 'update') return (
+    <Modal open title="Add Update" onClose={() => setStep('')} footer={<>
+      <Btn onClick={() => setStep('')}>Back</Btn>
+      <Btn kind="primary" busy={busy} disabled={activity === 'Rescheduled' && !date}
+        onClick={() => status(finished ? 'Work done' : 'Progress')}>Save Update</Btn>
+    </>}>
+      <div className="form">
+        <Field label="Update" wide><select aria-label="Update" value={activity} onChange={e => setActivity(e.target.value)}>
+          {['Customer contacted', 'Rescheduled', 'Could not complete', 'Work done'].map(a => <option key={a}>{a}</option>)}
+        </select></Field>
+        <Field label="Note" wide hint={finished ? 'Included in the work done notification.' : undefined}>
+          <textarea aria-label="Update note" value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="What happened?" />
+        </Field>
+        {!finished && <>
+          <Field label={activity === 'Rescheduled' ? 'Next visit date *' : 'Next visit date (optional)'}>
+            <DateInput aria-label="Next visit date" min={shopDay()} value={date} onChange={e => { setDate(e.target.value); if (!e.target.value) setTime(''); }} />
+          </Field>
+          <Field label="Time (optional)"><input aria-label="Visit time" type="time" value={time} disabled={!date} onChange={e => setTime(e.target.value)} /></Field>
+        </>}
+      </div>
+    </Modal>
+  );
   if (step === 'complete') return <Complete job={job} meta={meta} onClose={() => setStep('')} onDone={onDone} />;
   if (step === 'cancel') return <Cancel job={job} onClose={() => setStep('')} onDone={onDone} />;
   return (
@@ -194,7 +223,7 @@ function JobDetail({ job, meta, onClose, onEdit, onDone }) {
         {open && meta.manage && <Btn kind="danger" onClick={() => setStep('cancel')}>Cancel service</Btn>}
         {open && meta.manage && <Btn onClick={onEdit}>Edit / products</Btn>}
         {job.status === 'Work done' && meta.manage && <Btn busy={busy} onClick={() => status('Pending')}>Back to pending</Btn>}
-        {job.status === 'Pending' && <Btn kind={meta.manage ? 'ghost' : 'primary'} busy={busy} onClick={() => status('Work done')}>Work done</Btn>}
+        {job.status === 'Pending' && <Btn kind={meta.manage ? 'ghost' : 'primary'} busy={busy} onClick={() => setStep('update')}>Add Update</Btn>}
         {open && meta.manage && can('pos') && <Btn kind="primary" onClick={() => setStep('complete')}>Complete & invoice</Btn>}
       </>}>
       <div className="kv">
@@ -204,12 +233,12 @@ function JobDetail({ job, meta, onClose, onEdit, onDone }) {
         <div><span>Customer</span><b>{job.customer_name} · <a href={`tel:${job.phone}`}>{job.phone}</a></b></div>
         <div><span>Address</span><b>{job.address}</b></div>
         <div><span>Work details</span><b>{job.details}</b></div>
-        <div><span>Technician</span><b>{job.technician_name || 'Not given yet'}</b></div>
+        <div><span>Assigned to</span><b>{job.technician_name || 'Not given yet'}</b></div>
         <div><span>Service charge</span><b>{money(job.charge)}</b></div>
         <div><span>Products</span><b>{money(job.parts_total)}</b></div>
         <div><span>Total</span><b>{money(job.total)}</b></div>
         {job.invoice_no && <div><span>Invoice</span><b>{job.invoice_no}</b></div>}
-        {job.result_note && <div><span>Technician's note</span><b>{job.result_note}</b></div>}
+        {job.result_note && <div><span>Staff note</span><b>{job.result_note}</b></div>}
         {job.result_by && job.status !== 'Pending' && <div><span>Work done by</span><b>{job.result_by}{job.result_at ? ` · ${fdatetime(job.result_at)}` : ''}</b></div>}
         {job.cancel_reason && <div><span>Cancelled because</span><b>{job.cancel_reason}</b></div>}
         {job.note && meta.manage && <div><span>Note</span><b>{job.note}</b></div>}
@@ -220,13 +249,13 @@ function JobDetail({ job, meta, onClose, onEdit, onDone }) {
           <tbody>{job.parts.map((x) => <tr key={x.product_id}><td>{x.name}</td><td>{x.serials ? String(x.serials).split(',').join(', ') : '—'}</td><td className="r">{x.qty} {x.unit || ''}</td><td className="r num">{money(x.price, false)}</td><td className="r num">{money(x.qty * x.price, false)}</td></tr>)}</tbody>
         </table></div></div>
       )}
-      {job.status === 'Pending' && (
-        <div className="form" style={{ marginTop: 12 }}>
-          <Field label="Note with Work done (optional)" wide hint="Goes with the SMS to the admin / manager."><textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 4 cameras fitted, 1 camera and 20 m cable not used" /></Field>
-        </div>
-      )}
-      <h3 style={{ margin: '14px 0 6px' }}>History</h3>
-      {job.log.map((l, i) => <div key={i} className="muted" style={{ fontSize: 13 }}>{fdatetime(l.ts)} · <b>{l.status}</b> · {l.note} · {l.user}</div>)}
+      {job.next_visit && <p><b>Next visit</b> · {fdate(job.next_visit.date)} {job.next_visit.time}</p>}
+      <h3 style={{ margin: '14px 0 6px' }}>Update History</h3>
+      {job.log.map((l, i) => <div key={i} style={{ padding: '8px 0', borderTop: '1px solid var(--line)', overflowWrap: 'anywhere' }}>
+        <b>{l.activity || l.status}</b> <small className="muted">· {l.user} · {fdatetime(l.ts)}</small>
+        {l.note && <div style={{ whiteSpace: 'pre-wrap' }}>{l.note}</div>}
+        {l.visit_date && <small>Next visit · {fdate(l.visit_date)} {l.visit_time}</small>}
+      </div>)}
     </Modal>
   );
 }
