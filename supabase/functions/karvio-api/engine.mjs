@@ -6185,7 +6185,9 @@ function saleDetail_(p, user) {
     if (i.serials) o.serials_left = parseList_(i.serials).filter(function (sn) { return !retSers[i.id + '|' + String(sn).toLowerCase()]; });
     return o;
   });
-  s = Object.assign({}, s, { due_now: saleOpenDues_()[s.id] || 0 }); // copy: rows come from the shared per-request cache
+  // The seller's sign-in name (e.g. "roni") is what invoices print as Sold by / Served by.
+  var seller = s.user_id ? all_('Users').filter(function (u) { return u.id === s.user_id; })[0] : null;
+  s = Object.assign({}, s, { due_now: saleOpenDues_()[s.id] || 0, user_username: seller ? String(seller.username || '') : '' }); // copy: rows come from the shared per-request cache
   var out = { sale: s, items: itemsOut, customer: customer, returns: returns, vat: saleVat_(s) };
   var sold = []; items.forEach(function (i) { if (i.serials) sold = sold.concat(parseList_(i.serials)); });
   var pairs = sold.length ? imeiPairs_(sold) : {}; if (Object.keys(pairs).length) out.imei2 = pairs; // IMEI 2 of the phones on this invoice

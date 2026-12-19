@@ -5,7 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { vatSettings } from '../lib/vat';
 import { api } from '../lib/api';
-import { unitPrice, money, qty as fqty, fdate, fdatetime, monthStart, today, splitList, round2, isDecimalUnit, cap1, isLifetime, periodOf, pickedName } from '../lib/format';
+import { unitPrice, money, qty as fqty, fdate, fdatetime, monthStart, today, splitList, round2, isDecimalUnit, cap1, isLifetime, periodOf, pickedName, sellerName } from '../lib/format';
 import { printReceipt, printInvoice } from '../lib/receipt';
 import DataTable from '../components/DataTable';
 import { excelSales, pdfSales, printSales } from '../lib/salesDocs';
@@ -182,7 +182,7 @@ export function SaleDetail({ id, onClose, onChanged, readOnly = false }) {
           <div className="kv">
             <div><span>Date</span><b>{fdatetime(s.created_at)}</b></div>
             <div><span>Customer</span><b>{s.customer_name}</b></div>
-            <div><span>Served by</span><b>{cap1(s.user_name)}</b></div>
+            <div><span>Served by</span><b>{sellerName(s)}</b></div>
             <div><span>Total</span><b>{money(s.total)}</b></div>
             <div><span>Paid</span><b>{money(s.paid)}{pays.length ? ` (${pays.map((p) => p.account_name).join(', ')})` : ''}</b></div>
             <div><span>Due at sale</span><b>{money(s.due)}</b></div>

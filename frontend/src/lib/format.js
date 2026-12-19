@@ -85,3 +85,6 @@ export function periodOf(from, to) {
 }
 /** Report filter line: "Customer: Rahim" from a picked id and its list ([{ id, name }]). */
 export const pickedName = (label, id, list = []) => (id ? `${label}: ${(list.find((x) => String(x.id) === String(id)) || {}).name || id}` : '');
+
+/** Seller on invoices / receipts: the sign-in name with a capital first letter ("Roni"); old data falls back to the full name. */
+export const sellerName = (s) => cap1(String((s && (s.user_username || s.user_name)) || '').trim());

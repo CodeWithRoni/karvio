@@ -1,7 +1,7 @@
 // Sales invoices and warranty claims as full A4 documents: print, PDF (one per page) and Excel.
 import { serialsText, snLabel, hasImei2, imeiText } from './imei';
 import { useStore } from './store';
-import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1, round2, isLifetime, isLifetimeDate } from './format';
+import { unitPrice, money, qty, fdate, fdatetime, splitList, today, cap1, round2, isLifetime, isLifetimeDate, sellerName } from './format';
 import { printHtml, esc, shopContacts } from './export';
 import { invoiceVat } from './vat';
 import { pdfPages } from './pdfPages';
@@ -156,7 +156,7 @@ function businessInvoiceHtml(d) {
   const recorded = snapshot && Number.isFinite(Number(snapshot.previous)) && Number.isFinite(Number(snapshot.outstanding));
   const outstanding = s.live_invoice ? Number(s.due_now ?? s.due) || 0 : recorded ? Number(snapshot.outstanding) : !s.customer_id ? Number(s.due) || 0 : null;
   const prev = recorded ? Number(snapshot.previous) : !s.customer_id ? 0 : null;
-  const user = esc(cap1(s.user_name || ''));
+  const user = esc(sellerName(s));
   const phone = c.phones ? esc(splitList(c.phones).join(', ')) : '';
   const walkIn = !s.customer_id || !s.customer_name || /^walk-?in/i.test(String(s.customer_name).trim());
   const now = new Date();
@@ -250,7 +250,7 @@ export function saleInvoiceHtml(d) {
   const payment = invoicePaymentSummary(d);
   const vt = invoiceVat(d, st);
   const fit = tpl === 'modern';
-  return `<div class="sdoc tpl-${esc(tpl)}${fit ? ' fitend' : ''}">${head(vt ? `${esc(vt.label.toUpperCase())} INVOICE` : 'INVOICE', `<b>${esc(s.invoice_no)}</b><br>${esc(fdatetime(s.created_at || s.date))}<br><span class="sm">Served by ${esc(s.user_name || '')}</span>${vt && vt.bin ? `<br><span class="sm">${esc(vt.label)} reg. (BIN): <b>${esc(vt.bin)}</b></span>` : ''}`, st)}
+  return `<div class="sdoc tpl-${esc(tpl)}${fit ? ' fitend' : ''}">${head(vt ? `${esc(vt.label.toUpperCase())} INVOICE` : 'INVOICE', `<b>${esc(s.invoice_no)}</b><br>${esc(fdatetime(s.created_at || s.date))}<br><span class="sm">Served by ${esc(sellerName(s))}</span>${vt && vt.bin ? `<br><span class="sm">${esc(vt.label)} reg. (BIN): <b>${esc(vt.bin)}</b></span>` : ''}`, st)}
     ${s.status === 'cancelled' ? `<div class="cx">CANCELLED — ${esc(s.cancel_reason || '')}</div>` : ''}
     <div class="meta">
       <div class="box"><b class="t">Customer</b><b>${esc(s.customer_name || 'Cash')}</b>${c.phones ? `<div>Phone: ${esc(splitList(c.phones).join(', '))}</div>` : ''}${c.addresses ? `<div>${esc(String(c.addresses).split('|').join('; '))}</div>` : ''}</div>
@@ -312,7 +312,7 @@ export async function excelSales(list, filename) {
   const b = [['Invoice #', 'Date', 'Customer', 'Phone', 'Product', 'Unit', 'Qty', 'Price', 'Amount', 'Serial numbers', 'Warranty days', 'Warranty till', 'Returned qty']];
   list.forEach((d) => {
     const s = d.sale, c = d.customer || {}, ph = splitList(c.phones || '').join(', ');
-    a.push([s.invoice_no, String(s.date).slice(0, 10), s.status, s.customer_name, ph, String(c.addresses || '').split('|').join('; '), s.subtotal, s.discount, s.total, s.paid, s.due, pays(s).map((x) => `${x.account_name || ''} ${x.amount}`).join('; '), s.user_name || '', s.note || '']);
+    a.push([s.invoice_no, String(s.date).slice(0, 10), s.status, s.customer_name, ph, String(c.addresses || '').split('|').join('; '), s.subtotal, s.discount, s.total, s.paid, s.due, pays(s).map((x) => `${x.account_name || ''} ${x.amount}`).join('; '), sellerName(s), s.note || '']);
     d.items.forEach((i) => b.push([s.invoice_no, String(s.date).slice(0, 10), s.customer_name, ph, i.name, i.unit || 'pcs', i.qty, i.price, i.total, serialsText(sers(i.serials), d.imei2), isLifetime(i.warranty_days) ? 'Lifetime' : i.warranty_days || '', isLifetime(i.warranty_days) ? 'Lifetime' : i.warranty_expiry ? String(i.warranty_expiry).slice(0, 10) : '', i.returned_qty || 0]));
   });
   const wb = XLSX.utils.book_new();
