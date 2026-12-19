@@ -3877,7 +3877,7 @@ function settingsSave_(p, user) {
     'courier_steadfast_key', 'courier_steadfast_secret', 'courier_pathao_client_id', 'courier_pathao_client_secret', 'courier_pathao_username', 'courier_pathao_password', 'courier_pathao_store_id', 'courier_pathao_sandbox', 'courier_redx_token', 'courier_redx_sandbox',
     'sms_on_sale', 'sms_on_due_reminder', 'sms_on_quote', 'sms_on_repair_done', 'sms_on_repair_tech', 'sms_on_service_tech', 'sms_on_service_customer', 'sms_on_service_done', 'sms_due_template',
     'invoice_link_days', 'quote_link_days', 'sms_repair_done_numbers', 'sms_on_approval', 'sms_approval_template', 'sms_approval_numbers',
-    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode', 'pos_sms_default', 'sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template', 'imei_on'];
+    'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode', 'pos_sms_default', 'invoice_stamp', 'invoice_stamp_mm', 'sms_on_warranty', 'sms_warranty_days', 'sms_warranty_min', 'sms_warranty_template', 'imei_on'];
   var vals = Object.assign({}, p.values || {});
   Object.keys(COURIERS).forEach(function (key) {
     var field = 'courier_rates_' + key;
@@ -3892,6 +3892,17 @@ function settingsSave_(p, user) {
     if (user.role !== 'admin') fail_('Only an admin can change the shop type');
     vals.imei_on = vals.imei_on === true || vals.imei_on === 'true' ? 'true' : '';
   }
+  // Company stamp / seal printed above the signature line (a picture, like the logo)
+  if (vals.invoice_stamp !== undefined) {
+    var stamp = String(vals.invoice_stamp || '');
+    if (stamp && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(stamp)) fail_('The stamp must be a PNG, JPEG or WebP picture');
+    if (stamp.length > 260000) fail_('The stamp picture is too large; use a smaller picture (under about 190 KB)');
+  }
+  if (vals.invoice_stamp_mm !== undefined && vals.invoice_stamp_mm !== '') {
+    var mm = Number(vals.invoice_stamp_mm);
+    if (!(mm >= 20 && mm <= 45)) fail_('Stamp size must be between 20 and 45 mm');
+    vals.invoice_stamp_mm = String(Math.round(mm));
+  }
   if (vals.shop_logo !== undefined) {
     var logo = String(vals.shop_logo || '');
     // A small picture only (the app shrinks it before upload): it travels with every invoice and the sign-in screen.
@@ -3904,6 +3915,7 @@ function settingsSave_(p, user) {
     if (vals[k] === undefined) return;
     var v = String(vals[k] || '').trim().toLowerCase();
     if (v === 'life' || v === 'lifetime' || v === '0') { vals[k] = 'life'; return; }
+    if (v === '') { vals[k] = ''; return; } // never set = the default (15 / 3 days)
     var n = Number(v);
     if (!(n >= 1 && n <= 3650) || Math.round(n) !== n) fail_((k === 'invoice_link_days' ? 'Invoice' : 'Quotation') + ' link validity: enter 1 to 3650 days, or choose Lifetime');
     vals[k] = String(n);
@@ -4353,7 +4365,7 @@ function invoicePublic_(p) {
   var d = saleDetail_({ id: s.id }, null);
   var pick = function (o, keys) { var r = {}; keys.forEach(function (k) { if (o && o[k] !== undefined) r[k] = o[k]; }); return r; };
   var st = settingsMap_(), shop = {};
-  ['shop_name', 'shop_address', 'shop_phone', 'shop_tel', 'shop_email', 'shop_web', 'shop_social', 'shop_footer', 'currency', 'invoice_template', 'invoice_note', 'shop_logo', 'invoice_qr', 'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode']
+  ['shop_name', 'shop_address', 'shop_phone', 'shop_tel', 'shop_email', 'shop_web', 'shop_social', 'shop_footer', 'currency', 'invoice_template', 'invoice_note', 'shop_logo', 'invoice_qr', 'invoice_stamp', 'invoice_stamp_mm', 'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode']
     .forEach(function (k) { shop[k] = st[k] || ''; });
   var pays = []; try { pays = (typeof s.payments === 'string' ? JSON.parse(s.payments || '[]') : s.payments) || []; } catch (e) {}
   var returnedTotal = round_(sum_(d.returns.filter(function(r) { return r.status === 'active'; }), function(r) { return num_(r.total); }));

@@ -155,6 +155,59 @@ function ShopTypeCard() {
 }
 
 /** Shop logo: shrunk in the browser (max 480 × 160) so it stays small on every invoice and on the sign-in screen. */
+/** Company stamp / seal: printed above "Authorised Signature And Company Stamp" on Business and Modern invoices.
+ *  White around the seal is made see-through so it sits on the paper like a real stamp. */
+function StampPicker({ value, mm, onChange, onMm }) {
+  const toast = useStore((s) => s.toast);
+  const size = Number(mm) || 30;
+  const pick = (file) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast('Choose a PNG, JPEG or WebP picture', 'err');
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 500 / img.naturalWidth, 500 / img.naturalHeight);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      const px = g.getImageData(0, 0, c.width, c.height), d = px.data;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225) d[i + 3] = 0;
+      g.putImageData(px, 0, 0);
+      let data = c.toDataURL('image/png');
+      if (data.length > 200000) data = c.toDataURL('image/webp', 0.9);
+      if (data.length > 255000) return toast('That stamp picture is too detailed; try a simpler or smaller one', 'err');
+      onChange(data);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('Could not read that picture', 'err'); };
+    img.src = url;
+  };
+  return (
+    <div className="wide logo-pick stamp-pick">
+      <span className="field-label">Company stamp / seal</span>
+      <div className="logo-row">
+        <div className="logo-previews">
+          <div className={`logo-box stamp-box ${value ? 'paper' : ''}`} title="Printed above Authorised Signature And Company Stamp">{value ? <img src={value} alt="Company stamp" /> : <span className="muted">No stamp<br /><small>{size} × {size} mm</small></span>}</div>
+        </div>
+        <div className="logo-actions">
+          <label className="btn">Upload stamp<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
+          {value && <Btn onClick={() => onChange('')}>Remove</Btn>}
+          <label className="stamp-mm">Size on paper
+            <select value={String(size)} onChange={(e) => onMm(e.target.value)} aria-label="Stamp size">
+              {[25, 30, 35, 40].map((n) => <option key={n} value={n}>{n} × {n} mm{n === 30 ? ' (standard)' : ''}</option>)}
+            </select>
+          </label>
+          <small className="muted logo-help">
+            Prints <b>{size} × {size} mm</b> on the invoice, above “Authorised Signature And Company Stamp”.
+            <Info wide>Use a <b>square</b> picture of the seal, at least <b>400 × 400 px</b> (600 × 600 px is best), cut close to the seal’s edge.
+            A scan or photo on white paper works: the white around the seal becomes see-through automatically. PNG, JPEG or WebP.
+            It prints on Business and Modern invoices. Save settings to keep it.</Info>
+          </small>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function LogoPicker({ value, onChange }) {
   const toast = useStore((s) => s.toast);
   const pick = (file) => {
@@ -362,7 +415,7 @@ function LinkDays({ label, hint, value, def, onChange }) {
 }
 
 function InvoiceSettings() {
-  const { f, setF, bind, save, busy } = useSettingsForm(['invoice_template', 'invoice_paper', 'invoice_custom_width', 'invoice_custom_height', 'invoice_note', 'shop_footer', 'receipt_width', 'invoice_qr', 'invoice_link_days', 'quote_link_days', 'invoice_link_base', 'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode']);
+  const { f, setF, bind, save, busy } = useSettingsForm(['invoice_stamp', 'invoice_stamp_mm', 'invoice_template', 'invoice_paper', 'invoice_custom_width', 'invoice_custom_height', 'invoice_note', 'shop_footer', 'receipt_width', 'invoice_qr', 'invoice_link_days', 'quote_link_days', 'invoice_link_base', 'vat_enabled', 'vat_rate', 'vat_label', 'vat_bin', 'vat_mode']);
   const settings = useStore((s) => s.settings);
   const paper = f.invoice_paper || String(f.receipt_width || 80);
   const tpl = f.invoice_template || 'classic';
@@ -414,6 +467,7 @@ function InvoiceSettings() {
         <textarea {...bind('invoice_note')} rows={3} placeholder="e.g. Goods once sold are not refundable. Warranty does not cover burn or physical damage." />
       </Field>
       {f.invoice_note && <p className="wide muted" style={{ margin: 0 }}>Preview: <b>Note:</b> {f.invoice_note}</p>}
+      <StampPicker value={f.invoice_stamp} mm={f.invoice_stamp_mm} onChange={(v) => setF({ ...f, invoice_stamp: v })} onMm={(v) => setF({ ...f, invoice_stamp_mm: v })} />
       <label className="check wide"><input type="checkbox" checked={f.invoice_qr !== 'false'} onChange={(e) => setF({ ...f, invoice_qr: String(e.target.checked) })} /> Print a QR code with the invoice number (scan it in Advanced search to find the invoice for warranty, service or returns)</label>
       <section className="wide vat-box" aria-label="VAT">
         <label className="check"><input type="checkbox" checked={f.vat_enabled === 'true'} onChange={(e) => setF({ ...f, vat_enabled: String(e.target.checked) })} /> <b>Show VAT on invoices</b></label>

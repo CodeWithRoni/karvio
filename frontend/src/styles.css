@@ -3344,3 +3344,8 @@ button.hr-c:focus-visible { outline: 2px solid var(--fiber); outline-offset: 1px
 .sms-balance-value { font-variant-numeric: tabular-nums; }
 .sms-balance-value b { font-size: 15px; }
 .sms-balance-error { color: var(--danger, #c0392b); font-size: 13px; max-width: 360px; }
+
+/* Settings → Invoice: company stamp */
+.stamp-pick .logo-box.stamp-box { width: 110px; height: 110px; }
+.stamp-pick .stamp-mm { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.stamp-pick .stamp-mm select { width: auto; }

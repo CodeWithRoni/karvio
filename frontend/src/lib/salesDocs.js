@@ -48,6 +48,8 @@ const tplCss = `
   .sdoc.fitend .mend .bleft{flex:1;min-width:0;max-width:62%;display:flex;flex-direction:column;gap:8px}
   .sdoc.fitend .mend .inv-qr{margin:0;border-color:#000}.sdoc.fitend .mend .note-line{margin:0;line-height:1.45}
   .sdoc.fitend .bsign{flex:none;width:230px;margin-left:auto;border-top:1px solid #000;text-align:center;padding-top:5px}
+  .sdoc.fitend .bsignw{flex:none;width:230px;margin-left:auto;display:flex;flex-direction:column;align-items:center}.sdoc.fitend .bsignw .bsign{margin-left:0;width:100%}
+  .sdoc .bstamp{display:block;object-fit:contain;margin:0 0 3px}
   .sdoc.fitend .bfoot{display:flex;justify-content:space-between;border-top:1px solid #777;margin-top:22px;padding-top:5px;font-size:11px;color:#000}
   @media print{.sdoc.fitend .bfoot{display:none}}
   .sdoc.tpl-minimal .top{border-bottom:1px solid #111}.sdoc.tpl-minimal th{background:#fff;color:#111;border-bottom:2px solid #111}
@@ -117,6 +119,8 @@ const bizCss = `
   .bdoc .bend .bleft .inv-qr{margin:0}
   .bdoc .bend .note-line{margin:0;text-align:left;white-space:pre-wrap;font-size:11.5px;line-height:1.45}
   .bdoc .bsign{flex:none;width:230px;margin-left:auto;border-top:1px solid #000;text-align:center;padding-top:5px}
+  .bsignw{flex:none;width:230px;margin-left:auto;display:flex;flex-direction:column;align-items:center}.bsignw .bsign{margin-left:0;width:100%}
+  .bstamp{display:block;object-fit:contain;margin:0 0 3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .bdoc .cx{margin:8px 0;padding:6px 10px;border:2px solid #c0392b;color:#c0392b;font-weight:800;text-align:center}
   .bdoc .bfoot{display:flex;justify-content:space-between;border-top:1px solid #777;margin-top:22px;padding-top:5px;font-size:11px}
   @media print{.bdoc .bfoot{display:none}}
@@ -148,6 +152,12 @@ const bizPageCss = () => {
     @bottom-right{content:"Page " counter(page) " of " counter(pages);${box}}}
     .bdoc,.fitend{--bdoc-h:269mm;--bdoc-w:186mm}`;
 };
+/** The signature line, with the shop's stamp / seal above it on documents that ask for a company stamp. */
+function signBlock(st, label) {
+  const img = /company stamp/i.test(label) && /^data:image\/(png|jpeg|webp);base64,/.test(String(st.invoice_stamp || '')) ? st.invoice_stamp : '';
+  const mm = Math.min(45, Math.max(20, Number(st.invoice_stamp_mm) || 30));
+  return `<div class="bsignw">${img ? `<img class="bstamp" src="${img}" alt="" style="width:${mm}mm;height:${mm}mm">` : ''}<div class="bsign">${esc(label)}</div></div>`;
+}
 function businessInvoiceHtml(d) {
   const st = d.shop || useStore.getState().settings;
   const vt = invoiceVat(d, st);
@@ -198,7 +208,7 @@ function businessInvoiceHtml(d) {
       </table>${mark ? `<div style="text-align:right;padding-right:30px"><span class="stamp${owing ? ' due' : ''}">${mark}</span></div>` : ''}</div>
     </div>
     <div class="bspace"></div>
-    <div class="bend"><div class="bleft">${invoiceQr(s.invoice_no, st)}${noteHtml(st)}</div><div class="bsign">Authorised Signature And Company Stamp</div></div></div>
+    <div class="bend"><div class="bleft">${invoiceQr(s.invoice_no, st)}${noteHtml(st)}</div>${signBlock(st, 'Authorised Signature And Company Stamp')}</div></div>
     <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(now.toLocaleTimeString('en-US'))}</span>${softwareLine() ? `<span>${esc(softwareLine())}</span>` : ''}<span>Page 1 of 1</span></div>
   </div>`;
 }
@@ -230,7 +240,7 @@ export function bizDocHtml(m) {
     <table class="bitems"><thead><tr>${m.cols.map((c) => `<th${c.w ? ` style="width:${c.w}px"` : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
     <div class="btail"><div class="bsum"><div>${left}${m.foot || ''}</div>${tot}</div>
     <div class="bspace"></div>
-    <div class="bend"><div class="bleft">${m.qr ? invoiceQr(m.qr, st) : ''}${m.note ? noteHtml(st) : ''}</div><div class="bsign">${esc(m.sign || 'Authorised Signature And Company Stamp')}</div></div></div>
+    <div class="bend"><div class="bleft">${m.qr ? invoiceQr(m.qr, st) : ''}${m.note ? noteHtml(st) : ''}</div>${signBlock(st, m.sign || 'Authorised Signature And Company Stamp')}</div></div>
     <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(now.toLocaleTimeString('en-US'))}</span>${softwareLine() ? `<span>${esc(softwareLine())}</span>` : ''}<span>Page 1 of 1</span></div>
   </div>`;
 }
@@ -280,7 +290,7 @@ export function saleInvoiceHtml(d) {
       ${s.next_payment_date && (s.due_now ?? s.due) > 0 ? `<tr><td>Next payment date</td><td class="r">${esc(fdate(s.next_payment_date))}</td></tr>` : ''}
     </table>
     ${d.returns && d.returns.length ? `<p class="sm">Returns: ${esc(d.returns.map((r) => `${r.return_no} (${money(r.total, false)}, ${r.status})`).join(', '))}</p>` : ''}
-    ${fit ? `<div class="bspace"></div><div class="mend"><div class="bleft">${invoiceQr(s.invoice_no, st)}${noteHtml(st)}</div><div class="bsign">Authorised Signature And Company Stamp</div></div></div>
+    ${fit ? `<div class="bspace"></div><div class="mend"><div class="bleft">${invoiceQr(s.invoice_no, st)}${noteHtml(st)}</div>${signBlock(st, 'Authorised Signature And Company Stamp')}</div></div>
     <div class="bfoot"><span>Print Date: ${esc(fdate(today()))}</span><span>Print Time: ${esc(new Date().toLocaleTimeString('en-US'))}</span>${softwareLine() ? `<span>${esc(softwareLine())}</span>` : ''}<span>Page 1 of 1</span></div></div>`
     : `${invoiceQr(s.invoice_no, st)}${noteHtml(st)}
     <div class="foot"><span>Printed ${esc(new Date().toLocaleString())}</span><span>Customer signature: ____________________</span></div></div>`}`;
