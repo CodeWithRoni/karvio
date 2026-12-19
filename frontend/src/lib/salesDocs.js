@@ -124,6 +124,14 @@ const bizCss = `
   .bdoc .bblock{border:1px solid #333;padding:8px 10px;margin-bottom:10px}.bdoc .bblock b.t{display:block;font-weight:700;margin-bottom:3px}
   .bdoc .bblock ul{margin:2px 0 0;padding-left:18px}.bdoc .bblock li{margin:2px 0}
   .bdoc .bfootnote{margin-top:8px;font-size:11.5px}
+  .bdoc .bbar.inv{display:flex;justify-content:center;align-items:center;position:relative;letter-spacing:.08em}
+  .bdoc .bbar .stp{position:absolute;right:8px;font-size:11px;letter-spacing:.06em;border:1.5px solid #000;padding:1px 8px;border-radius:3px;background:#fff}
+  .bdoc .bbar .stp.due{border-color:#b00020;color:#b00020}
+  .bdoc .btotw{display:flex;flex-direction:column;align-items:stretch}
+  .bdoc .btotw .btot{border:1.5px solid #000;border-collapse:collapse;min-width:270px}.bdoc .btotw .btot td{padding:4px 10px;border-bottom:1px solid #bbb}
+  .bdoc .btotw .btot tr.g td{background:#d6d6d6;font-size:14.5px;font-weight:800;border-bottom:0}
+  .bdoc .stamp{display:inline-block;margin-top:12px;border:3px double #1b7f3b;color:#1b7f3b;font-weight:800;font-size:18px;letter-spacing:.2em;padding:2px 14px;transform:rotate(-8deg)}
+  .bdoc .stamp.due{border-color:#b00020;color:#b00020}
 `;
 const m2 = (v, _x) => (Number(v) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** The super admin's line ("karvio.bd · For Software: …"), or '' when it is turned off. */
@@ -156,21 +164,24 @@ function businessInvoiceHtml(d) {
   const recorded = snapshot && Number.isFinite(Number(snapshot.previous)) && Number.isFinite(Number(snapshot.outstanding));
   const outstanding = s.live_invoice ? Number(s.due_now ?? s.due) || 0 : recorded ? Number(snapshot.outstanding) : !s.customer_id ? Number(s.due) || 0 : null;
   const prev = recorded ? Number(snapshot.previous) : !s.customer_id ? 0 : null;
-  const user = esc(sellerName(s));
+  const user = esc(sellerName(s)), pl = pays(s);
+  // PAID / DUE: from what is still owed on this invoice (not the customer's other dues)
+  const owing = Number(s.live_invoice ? s.due_now ?? s.due : s.status === 'cancelled' ? 0 : s.due_now ?? s.due) > 0.004;
+  const mark = s.status === 'cancelled' ? '' : owing ? 'DUE' : 'PAID';
   const phone = c.phones ? esc(splitList(c.phones).join(', ')) : '';
   const walkIn = !s.customer_id || !s.customer_name || /^walk-?in/i.test(String(s.customer_name).trim());
   const now = new Date();
   return `<div class="bdoc">
     <div class="bh">${logoImg(st, 'doc-logo blogo')}<h1>${esc(st.shop_name || 'Karvio')}</h1>${st.shop_address ? `<div>${esc(st.shop_address)}</div>` : ''}${shopContacts(st) ? `<div>${shopContacts(st)}</div>` : ''}</div>
-    <div class="bbar">Invoice/ Bill</div>
+    <div class="bbar inv">INVOICE / BILL${mark ? `<span class="stp${owing ? ' due' : ''}">${mark}</span>` : ''}</div>
     <div class="binfo">
-      <table>${row('Sold To', `<b>${walkIn ? 'CASH' : esc(s.customer_name)}</b>`)}${row('Address', !walkIn && c.addresses ? esc(String(c.addresses).split('|').map((x) => x.trim()).filter(Boolean).join('; ')) : '—')}${row('Contact No', walkIn ? esc(st.shop_tel || st.shop_phone || '—') : phone || '—')}${row('Invoice No', esc(s.invoice_no))}</table>
-      <table>${row('Date', esc(fdate(s.date || s.created_at)))}${row('Sold By', user)}${row('Billing By', user)}${row('Sales Person By', user)}${vt && vt.bin ? row(`${esc(vt.label)} Reg. (BIN)`, `<b>${esc(vt.bin)}</b>`) : ''}</table>
+      <table>${row('Sold To', `<b>${walkIn ? 'CASH' : esc(s.customer_name)}</b>`)}${!walkIn && c.addresses ? row('Address', esc(String(c.addresses).split('|').map((x) => x.trim()).filter(Boolean).join('; '))) : ''}${row('Contact No', walkIn ? esc(st.shop_tel || st.shop_phone || '—') : phone || '—')}${row('Invoice No', esc(s.invoice_no))}</table>
+      <table>${row('Date', `${esc(fdate(s.date || s.created_at))}${s.created_at ? `, ${esc(new Date(s.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}` : ''}`)}${row('Sold By', user)}${row('Payment', pl.length ? pl.map((x) => `${esc(x.account_name || 'Paid')} ${esc(m2(x.amount))}`).join(' · ') : 'Due')}${vt && vt.bin ? row(`${esc(vt.label)} Reg. (BIN)`, `<b>${esc(vt.bin)}</b>`) : ''}</table>
     </div>
     ${s.status === 'cancelled' ? `<div class="cx">CANCELLED — ${esc(s.cancel_reason || '')}</div>` : ''}
     <table class="bitems"><thead><tr><th style="width:38px">S/L</th><th>Item Descriptions</th><th style="width:72px">Warranty Days</th><th style="width:96px">Unit Price</th><th style="width:72px">Quantity</th><th style="width:100px">Total</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="btail"><div class="bsum">
-      <div><div><b>Amount In Words :</b> ${esc(amountInWords(total))}</div>
+      <div><div><b>Amount In Words :</b> Taka ${esc(amountInWords(total))}</div>
         <table class="bdue">
           <tr><td class="k">${s.live_invoice ? 'Previous balance at sale' : 'Previous Due'}</td><td>:</td><td class="r">${prev === null ? 'Not recorded' : esc(m2(prev, false))}</td></tr>
           <tr><td class="k">Sales Amount</td><td>:</td><td class="r">${esc(m2(total, false))}</td></tr>
@@ -179,12 +190,12 @@ function businessInvoiceHtml(d) {
           <tr><td class="k">${s.live_invoice ? 'Invoice due now' : 'Outstanding Amount'}</td><td>:</td><td class="r">${outstanding === null ? 'Not recorded' : esc(m2(outstanding, false))}</td></tr>
           ${s.next_payment_date && (s.due_now ?? s.due) > 0 ? `<tr><td class="k">Next Payment Date</td><td>:</td><td class="r">${esc(fdate(s.next_payment_date))}</td></tr>` : ''}
         </table></div>
-      <table class="btot">
+      <div class="btotw"><table class="btot">
         <tr><td class="k">TOTAL :</td><td class="r">${esc(m2(s.subtotal, false))}</td></tr>
         <tr><td class="k">Discount :</td><td class="r">${esc(m2(s.discount || 0, false))}</td></tr>
-        <tr><td class="k">Grand TOTAL${vt ? ` (incl. ${esc(vt.label)})` : ''} :</td><td class="r"><b>${esc(m2(total, false))}</b></td></tr>
+        <tr class="g"><td class="k">GRAND TOTAL${vt ? ` (incl. ${esc(vt.label)})` : ''} :</td><td class="r"><b>${esc(m2(total, false))}</b></td></tr>
         ${vt ? `<tr><td class="k">${esc(vt.label)} ${esc(String(vt.rate))}% included :</td><td class="r">${esc(m2(vt.vat, false))}</td></tr><tr><td class="k">Price without ${esc(vt.label)} :</td><td class="r">${esc(m2(vt.net, false))}</td></tr>` : ''}
-      </table>
+      </table>${mark ? `<div style="text-align:right;padding-right:30px"><span class="stamp${owing ? ' due' : ''}">${mark}</span></div>` : ''}</div>
     </div>
     <div class="bspace"></div>
     <div class="bend"><div class="bleft">${invoiceQr(s.invoice_no, st)}${noteHtml(st)}</div><div class="bsign">Authorised Signature And Company Stamp</div></div></div>

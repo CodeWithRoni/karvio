@@ -22,7 +22,7 @@ ok(h.includes('TOTAL (incl. VAT)')&&h.includes('VAT 5% included')&&h.includes('P
 h=docs.saleInvoiceHtml(detail);
 ok(h.includes('VAT INVOICE')&&h.includes('VAT 5% included')&&h.includes('001234567-0101'),'A4 classic shows VAT');
 state.settings.invoice_template='business';h=docs.saleInvoiceHtml(detail);
-ok(h.includes('Grand TOTAL (incl. VAT)')&&h.includes('VAT 5% included')&&h.includes('Reg. (BIN)'),'A4 business shows VAT');
+ok(h.includes('GRAND TOTAL (incl. VAT)')&&h.includes('VAT 5% included')&&h.includes('Reg. (BIN)'),'A4 business shows VAT');
 state.settings.vat_mode='choose';state.settings.invoice_template='classic';
 ok(!receipt.receiptHtml(detail,80).includes('VAT')&&!docs.saleInvoiceHtml(detail).includes('VAT'),'choose mode, not asked → no VAT');
 ok(receipt.receiptHtml({...detail,vat:true},80).includes('VAT 5% included'),'choose mode, asked → VAT');

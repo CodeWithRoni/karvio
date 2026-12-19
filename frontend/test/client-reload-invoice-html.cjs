@@ -105,7 +105,7 @@ async function retryChecks() {
 
 function invoiceChecks() {
   const fixture = { sale: { invoice_no: 'TEST', customer_id: 'C', customer_name: 'Customer', total: 100, subtotal: 100, paid: 100, credit_used: 20, due: 0, status: 'active', payments: [{ account_name: 'Cash', amount: 80 }] }, shop: { shop_name: 'Test', invoice_template: 'business' }, customer: { phones: '01700000000' }, items: [], returns: [], expires_at: '2026-11-26' };
-  const format = { money: n => 'Tk ' + n, splitList: x => String(x).split(','), fdate: x => x, fdatetime: x => x, qty: x => x, today: () => '2026-11-11', cap1: x => { const t = String(x ?? ''); return t ? t[0].toUpperCase() + t.slice(1) : t; } };
+  const format = { money: n => 'Tk ' + n, splitList: x => String(x).split(','), fdate: x => x, fdatetime: x => x, qty: x => x, today: () => '2026-11-11', cap1: x => { const t = String(x ?? ''); return t ? t[0].toUpperCase() + t.slice(1) : t; }, sellerName: s => { const t = String((s && (s.user_username || s.user_name)) || ''); return t ? t[0].toUpperCase() + t.slice(1) : t; } };
   // lib/imei: serials print as they are when no phone has an IMEI 2
   const imei = { serialsText: (v) => (Array.isArray(v) ? v : String(v || '').split(',')).join(', '), snLabel: () => 'S/N', hasImei2: () => false, imeiText: (v) => String(v || '') };
   let state = 0;
