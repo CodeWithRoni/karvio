@@ -1,4 +1,5 @@
 import { roundDecimal } from '../lib/round';
+import PartyPicker from './PartyPicker';
 // Customers / Suppliers are plain directories (mode "directory": names, phones, addresses).
 // Collection / Payment (mode "money") show the dues, the ledger and take or make payments.
 import { useEffect, useState } from 'react';
@@ -38,7 +39,7 @@ const CFG = {
 
 export default function PartyPage({ kind, mode = 'directory' }) {
   const c = CFG[kind], money_ = mode === 'money', path = money_ ? c.moneyPath : c.path;
-  const payments = money_ && kind === 'supplier'; // Payment page: the third tab lists payments, not suppliers
+  const payments = money_; // Payment / Collection: the third tab lists payments, not the parties
   const { id } = useParams();
   const nav = useNavigate();
   const can = useStore((s) => s.can);
@@ -57,12 +58,12 @@ export default function PartyPage({ kind, mode = 'directory' }) {
   return (
     <>
       <PageHead title={money_ ? c.moneyTitle : c.title} sub={money_ ? c.moneySub : collector ? 'Open a customer to collect a payment. Your collections and their approval are under My collections.' : c.sub}>
-        {!(collector && view === 'mine') && <Tabs tabs={money_ ? [['due', kind === 'customer' ? 'With dues' : 'Payable'], ['adv', 'Advance'], payments ? ['all', 'Payments'] : ['all', 'All']] : [['all', 'All'], ['inactive', 'Inactive']]} value={filter} onChange={setFilter} />}
+        {!(collector && view === 'mine') && <Tabs tabs={money_ ? [['due', kind === 'customer' ? 'With dues' : 'Payable'], ['adv', 'Advance'], payments ? ['all', kind === 'customer' ? 'Collections' : 'Payments'] : ['all', 'All']] : [['all', 'All'], ['inactive', 'Inactive']]} value={filter} onChange={setFilter} />}
         {collector && <Tabs tabs={[['list', 'Customers'], ['mine', 'My collections']]} value={view} onChange={setView} />}
         {!money_ && (canManage || (kind === 'customer' && can('pos'))) && <Btn kind="primary" onClick={() => setEdit({ name: '', phones: [''], addresses: [''], address: '', opening_balance: 0, note: '' })}>Add {kind}</Btn>}
       </PageHead>
       <ErrorBox error={list.error} onRetry={list.reload} />
-      {view === 'mine' && collector ? <MyCollections /> : payments && filter === 'all' ? <SupplierPayments onOpen={canManage ? (r) => nav(`${path}/${r.supplier_id}`) : undefined} /> :
+      {view === 'mine' && collector ? <MyCollections /> : payments && filter === 'all' ? <PartyPayments kind={kind} onOpen={canManage ? (r) => nav(`${path}/${r[`${kind}_id`]}`) : undefined} /> :
       <PartyList kind={kind} mode={mode} filter={filter} rows={rows} loading={list.loading} onOpen={canManage ? (r) => nav(`${path}/${r.id}`) : collector ? setCollectFor : undefined} onImported={!money_ && canManage ? refreshAll : undefined} />}
       {collectFor && <CollectOnly party={collectFor} onClose={() => setCollectFor(null)} onDone={() => setView('mine')} />}
       {edit && <PartyForm kind={kind} initial={edit} onClose={() => setEdit(null)} onSaved={refreshAll} />}
@@ -385,14 +386,20 @@ function CollectOnly({ party, onClose, onDone }) {
 }
 
 /** A collector's own payments that wait for (or got) an admin's approval. */
-/** Payment → Payments: every payment made to suppliers in the dates (cancelled ones in red). A row opens the supplier. */
-function SupplierPayments({ onOpen }) {
+const PAY = {
+  supplier: { list: 'supplier.payments', edit: 'supplier.payment_edit', title: 'Supplier payments', who: 'Supplier', acc: 'Paid from', by: 'Paid by', noun: 'payment', empty: 'No payments to suppliers in these dates' },
+  customer: { list: 'customer.payments', edit: 'customer.payment_edit', title: 'Customer collections', who: 'Customer', acc: 'Received in', by: 'Received by', noun: 'collection', empty: 'No collections from customers in these dates' }
+};
+/** Payment → Payments / Collection → Collections: every payment in the dates (cancelled ones in red). A row opens the
+ *  party's ledger; Edit fixes a payment, Cancel cancels it. */
+function PartyPayments({ kind, onOpen }) {
   const can = useStore((st) => st.can);
+  const P = PAY[kind], key = `${kind}_id`;
   const [range, setRange] = useState({ from: monthStart(), to: today() });
   const [status, setStatus] = useState('');
   const [rev, setRev] = useState(null);
   const [edit, setEdit] = useState(null);
-  const q = useApi('supplier.payments', range, [range.from, range.to]);
+  const q = useApi(P.list, range, [range.from, range.to]);
   const rows = (q.data || []).filter((r) => !status || r.status === status);
   return (
     <>
@@ -401,57 +408,58 @@ function SupplierPayments({ onOpen }) {
         <Select aria-label="Payment status" value={status} onChange={setStatus} options={[{ id: 'active', name: 'Active' }, { id: 'cancelled', name: 'Cancelled' }]} placeholder="All statuses" />
       </div>
       <ErrorBox error={q.error} onRetry={q.reload} />
-      <DataTable title="Supplier payments" loading={q.loading} rows={rows} onRowClick={onOpen} sumFilter={(r) => r.status === 'active'}
-        empty="No payments to suppliers in these dates"
+      <DataTable title={P.title} loading={q.loading} rows={rows} onRowClick={onOpen} sumFilter={(r) => r.status === 'active'} empty={P.empty}
         columns={[
-          { key: 'date', label: 'Date', type: 'date' }, { key: 'ref_no', label: 'Receipt' }, { key: 'supplier', label: 'Supplier' }, { key: 'phone', label: 'Phone' },
-          { key: 'type', label: 'Type' }, { key: 'account', label: 'Account' }, { key: 'by', label: 'Paid by' }, { key: 'note', label: 'Note', className: 'clip' },
+          { key: 'date', label: 'Date', type: 'date' }, { key: 'ref_no', label: 'Receipt' }, { key: kind, label: P.who }, { key: 'phone', label: 'Phone' },
+          { key: 'type', label: 'Type' }, { key: 'account', label: 'Account' }, { key: 'by', label: P.by }, { key: 'note', label: 'Note', className: 'clip' },
           { key: 'amount', label: 'Amount', type: 'money', sum: true },
           { key: 'status', label: 'Status', render: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
           { key: 'x', label: '', noSort: true, noExport: true, render: (r) => r.status === 'active' && <span className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
             {onOpen && <Btn size="sm" onClick={(e) => { e.stopPropagation(); setEdit(r); }}>Edit</Btn>}
-            {can('cancel') && <Btn size="sm" kind="danger" onClick={(e) => { e.stopPropagation(); setRev({ type: 'spay', id: r.id, label: `payment ${r.ref_no}` }); }}>Cancel</Btn>}
+            {can('cancel') && <Btn size="sm" kind="danger" onClick={(e) => { e.stopPropagation(); setRev({ type: kind === 'customer' ? 'cpay' : 'spay', id: r.id, label: `${P.noun} ${r.ref_no}` }); }}>Cancel</Btn>}
           </span> }
         ]} />
       <ReverseDialog open={!!rev} {...(rev || {})} onClose={() => setRev(null)} onDone={() => q.reload()} />
-      {edit && <SupplierPaymentEdit pay={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
+      {edit && <PartyPaymentEdit kind={kind} pay={edit} partyKey={key} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
     </>
   );
 }
 
-/** Fix a supplier payment (same receipt no.). The note changes freely; supplier, amount, account or date move money,
- *  so they need an admin password. */
-function SupplierPaymentEdit({ pay, onClose, onSaved }) {
-  const { accounts, suppliers, user } = useStore();
-  const [f, setF] = useState({ supplier_id: pay.supplier_id, date: pay.date, amount: String(Math.abs(pay.amount)), account_id: pay.account_id, note: pay.note || '' });
+/** Fix a payment (same receipt no.). The note changes freely; the party, amount, account or date move money, so they
+ *  need an admin password. A collection taken against an invoice keeps its customer. */
+function PartyPaymentEdit({ kind, pay, partyKey, onClose, onSaved }) {
+  const { accounts, user } = useStore();
+  const P = PAY[kind];
+  const [f, setF] = useState({ [partyKey]: pay[partyKey], date: pay.date, amount: String(Math.abs(pay.amount)), account_id: pay.account_id, note: pay.note || '' });
   const [password, setPassword] = useState('');
   const [busy, run] = useAction();
   const amount = Number(f.amount);
   const accOptions = accounts.filter((a) => a.active !== false || a.id === pay.account_id);
-  const supOptions = (suppliers || []).some((x) => x.id === pay.supplier_id) ? suppliers : [{ id: pay.supplier_id, name: pay.supplier }, ...(suppliers || [])];
-  const moneyChanged = Math.abs(roundDecimal(amount, 2) - Math.abs(pay.amount)) > 0.004 || f.account_id !== pay.account_id || f.date !== pay.date || f.supplier_id !== pay.supplier_id;
+  const moneyChanged = Math.abs(roundDecimal(amount, 2) - Math.abs(pay.amount)) > 0.004 || f.account_id !== pay.account_id || f.date !== pay.date || f[partyKey] !== pay[partyKey];
   const anyChange = moneyChanged || f.note.trim() !== (pay.note || '');
   const save = async () => {
     if (!(amount > 0)) return useStore.getState().toast('Amount must be greater than 0', 'err');
-    if (moneyChanged && !password) return useStore.getState().toast('Enter the admin password to change the supplier, amount, account or date', 'err');
+    if (moneyChanged && !password) return useStore.getState().toast(`Enter the admin password to change the ${P.who.toLowerCase()}, amount, account or date`, 'err');
     try {
-      await run(() => api('supplier.payment_edit', { id: pay.id, ...f, amount: roundDecimal(amount, 2), note: f.note.trim(), ...(moneyChanged ? { password } : {}) }), 'Payment updated');
+      await run(() => api(P.edit, { id: pay.id, ...f, amount: roundDecimal(amount, 2), note: f.note.trim(), ...(moneyChanged ? { password } : {}) }), `${P.noun[0].toUpperCase()}${P.noun.slice(1)} updated`);
       onSaved();
     } catch { /* toast shown */ }
   };
   return (
-    <Modal open onClose={onClose} title={`Edit payment ${pay.ref_no}`}
+    <Modal open onClose={onClose} title={`Edit ${P.noun} ${pay.ref_no}`}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" busy={busy} disabled={!anyChange} onClick={save}>Save changes</Btn></>}>
       <div className="form">
-        <Field label="Supplier" wide><Select value={f.supplier_id} onChange={(v) => setF({ ...f, supplier_id: v })} options={supOptions} allowEmpty={false} /></Field>
+        <Field label={P.who} wide hint={pay.for_invoice ? 'Taken against an invoice, so the customer stays.' : undefined}>
+          {pay.for_invoice ? <input value={pay[kind]} disabled /> : <PartyPicker kind={kind} value={f[partyKey]} onChange={(id) => setF({ ...f, [partyKey]: id || pay[partyKey] })} />}
+        </Field>
         <Field label="Date"><DateInput value={f.date} max={today()} onChange={(ev) => setF({ ...f, date: ev.target.value })} /></Field>
         <Field label="Amount"><input type="number" step="any" min="0" value={f.amount} onChange={(ev) => setF({ ...f, amount: ev.target.value })} /></Field>
-        <Field label="Paid from" wide><Select value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} options={accOptions} allowEmpty={false} /></Field>
+        <Field label={P.acc} wide><Select value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} options={accOptions} allowEmpty={false} /></Field>
         <Field label="Note" wide><input value={f.note} onChange={(ev) => setF({ ...f, note: ev.target.value })} /></Field>
-        {moneyChanged && <Field label={user?.role === 'admin' ? 'Your password' : 'Admin password'} wide hint="Changing the supplier, amount, account or date changes balances, so it needs admin authorisation.">
+        {moneyChanged && <Field label={user?.role === 'admin' ? 'Your password' : 'Admin password'} wide hint={`Changing the ${P.who.toLowerCase()}, amount, account or date changes balances, so it needs admin authorisation.`}>
           <input type="password" value={password} onChange={(ev) => setPassword(ev.target.value)} autoComplete="current-password" />
         </Field>}
-        <p className="muted wide">The receipt number stays {pay.ref_no}. Paid by {pay.by || '—'}. Every change is kept in the audit log.</p>
+        <p className="muted wide">The receipt number stays {pay.ref_no}. {P.by} {pay.by || '—'}. Every change is kept in the audit log.</p>
       </div>
     </Modal>
   );

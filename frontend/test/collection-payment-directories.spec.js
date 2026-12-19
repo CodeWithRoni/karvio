@@ -53,14 +53,16 @@ test('Customers is a directory; Collection shows the dues and takes the payment'
   await expect(ledger).toContainText('Tk 1,500 (customer owes)');
   await ledger.getByRole('button', { name: 'Close' }).click().catch(() => page.keyboard.press('Escape'));
 
-  // Collection opens on the people who owe; the others are under All
+  // Collection opens on the people who owe; the third tab lists the collections taken
   await page.goto('/#/collection');
   await page.getByLabel('Search customers').fill(`Coll ${stamp}`);
   await expect(page.locator('.pl-table tbody tr')).toHaveCount(1);
   await expect(page.locator('.pl-table tbody tr')).toContainText('1,500');
-  await page.getByRole('tab', { name: 'All', exact: true }).click();
-  await page.getByLabel('Search customers').fill(`Coll ${stamp}`);
-  await expect(page.locator('.pl-table tbody tr')).toHaveCount(2);
+  await page.getByRole('tab', { name: 'Collections', exact: true }).click();
+  await page.getByPlaceholder('Search this table').fill(String(stamp));
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody tr')).toContainText(owes.name);
+  await expect(page.locator('tbody tr')).toContainText('1,000');
   expect(clear.id).toBeTruthy();
 });
 
@@ -170,10 +172,9 @@ test('Collection and Payment find parties by address and formatted phone number'
   ];
   for (const fixture of fixtures) {
     const { kind, route, name, phones, query, address } = fixture;
-    // Payment's third tab lists payments, so the supplier owes something and is found under Payable
-    await call(request, kind + '.save', { name, phones, address, ...(kind === 'customer' ? { addresses: ['Pabna Main Road', address] } : { opening_balance: 100 }) });
+    // The third tab lists payments, so the party owes something and is found on the first tab
+    await call(request, kind + '.save', { name, phones, address, opening_balance: 100, ...(kind === 'customer' ? { addresses: ['Pabna Main Road', address] } : {}) });
     await page.goto('/#/' + route);
-    if (kind === 'customer') await page.getByRole('tab', { name: 'All', exact: true }).click();
     const search = page.getByRole('textbox', { name: 'Search ' + kind + 's' });
     for (const term of [query, address.toLowerCase(), phones.slice(-5)]) {
       await search.fill(term);

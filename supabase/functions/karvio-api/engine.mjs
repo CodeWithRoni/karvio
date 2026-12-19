@@ -6583,51 +6583,73 @@ function customerCollect_(p, user) {
   if (r && typeof r === 'object') { r = Object.assign({}, r); delete r.balance; }
   return r;
 }
-/** Payment page → Payments: every payment made to a supplier (and refund received) in the dates, cancelled ones
- *  included with status 'cancelled'. Newest first. */
-function supplierPaymentsList_(p) {
-  var from = p.from || '', to = p.to || '', sups = indexBy_(all_('Suppliers')), accs = indexBy_(all_('Accounts')), txns = {};
+/* Payment page → Payments and Collection page → Collections: the payment history of suppliers / customers, and
+ * fixing one payment in place. A supplier 'payment' is money out (debit), its 'refund' money back in (credit);
+ * a customer 'payment' is a collection (credit), its 'refund' an advance paid back (debit). */
+var PARTY_PAY = {
+  supplier: { ledger: 'SupplierLedger', ref: 'spay', table: 'Suppliers', key: 'supplier_id', name: 'supplier', main: 'debit', label: ['Payment', 'Refund received'], txnNote: ['Paid to ', 'Received from '], what: 'Supplier' },
+  customer: { ledger: 'CustomerLedger', ref: 'cpay', table: 'Customers', key: 'customer_id', name: 'customer', main: 'credit', label: ['Collection', 'Advance refund'], txnNote: ['Collection from ', 'Paid to '], what: 'Customer' }
+};
+/** Every payment in the dates, cancelled ones included with status 'cancelled'. Newest first. */
+function partyPaymentsList_(kind, p) {
+  var k = PARTY_PAY[kind], from = p.from || '', to = p.to || '', parties = indexBy_(all_(k.table)), accs = indexBy_(all_('Accounts')), txns = {};
   var fixed = _reqUser ? branchFixed_(_reqUser) : '', ab = accountBranches_();
-  all_('AccountTxns').forEach(function (t) { if (t.ref_type === 'spay') txns[t.ref_id] = t; });
+  all_('AccountTxns').forEach(function (t) { if (t.ref_type === k.ref) txns[t.ref_id] = t; });
   var rows = [];
-  all_('SupplierLedger').forEach(function (l) {
+  all_(k.ledger).forEach(function (l) {
     if ((l.type !== 'payment' && l.type !== 'refund') || !inRange_(l.date, from, to)) return;
-    var t = txns[l.ref_id] || {}, s = sups[l.supplier_id] || {}, main = l.type === 'payment';
+    var t = txns[l.ref_id] || {}, x = parties[l[k.key]] || {}, main = l.type === 'payment';
     if (fixed && t.account_id && ab[t.account_id] && ab[t.account_id] !== fixed) return;
-    rows.push({ id: l.id, date: String(l.date).slice(0, 10), ref_no: l.ref_no || '', supplier_id: l.supplier_id, supplier: s.name || '(deleted)', phone: parseList_(s.phones)[0] || '',
-      type: main ? 'Payment' : 'Refund received', account_id: t.account_id || '', account: (accs[t.account_id] || {}).name || '', by: t.user || '', note: cleanPayNote_(l.note),
-      amount: round_(main ? num_(l.debit) : -num_(l.credit)), status: l.voided ? 'cancelled' : 'active' });
+    var r = { id: l.id, date: String(l.date).slice(0, 10), ref_no: l.ref_no || '', phone: parseList_(x.phones)[0] || '',
+      type: k.label[main ? 0 : 1], account_id: t.account_id || '', account: (accs[t.account_id] || {}).name || '', by: t.user || '', note: cleanPayNote_(l.note),
+      amount: round_(main ? num_(l[k.main]) : -num_(l[k.main === 'debit' ? 'credit' : 'debit'])), status: l.voided ? 'cancelled' : 'active' };
+    r[k.key] = l[k.key]; r[k.name] = x.name || '(deleted)';
+    if (kind === 'customer' && String(l.ref_id).indexOf(PAY_FOR_PREFIX) === 0) r.for_invoice = true;
+    rows.push(r);
   });
   return rows.sort(function (a, b) { return b.date.localeCompare(a.date) || String(b.ref_no).localeCompare(String(a.ref_no), undefined, { numeric: true }); });
 }
-/** Fix a supplier payment in place (same receipt no.): note changes freely; supplier, amount, account or date move
- *  money, so they need an admin password, and closed days / books stay protected. Every change is audited. */
-function supplierPaymentEdit_(p, user) {
-  var l = all_('SupplierLedger').filter(function (x) { return x.id === p.id; })[0];
+function supplierPaymentsList_(p) { return partyPaymentsList_('supplier', p); }
+function customerPaymentsList_(p) { return partyPaymentsList_('customer', p); }
+/** Fix a payment in place (same receipt no.): note changes freely; the party, amount, account or date move money, so
+ *  they need an admin password, and closed days / books stay protected. Every change is audited. */
+function partyPaymentEdit_(kind, p, user) {
+  var k = PARTY_PAY[kind], other = k.main === 'debit' ? 'credit' : 'debit';
+  var l = all_(k.ledger).filter(function (x) { return x.id === p.id; })[0];
   if (!l || (l.type !== 'payment' && l.type !== 'refund')) fail_('Payment not found');
   if (l.voided) fail_('A cancelled payment cannot be edited');
   lockCheck_(l.date, 'a payment');
-  var txns = all_('AccountTxns').filter(function (t) { return t.ref_type === 'spay' && t.ref_id === l.ref_id && !t.voided; });
+  var txns = all_('AccountTxns').filter(function (t) { return t.ref_type === k.ref && t.ref_id === l.ref_id && !t.voided; });
   if (txns.length !== 1) fail_('The account entry of this payment is missing or duplicated. Review it before editing');
   var t = txns[0], main = l.type === 'payment';
-  var sups = indexBy_(all_('Suppliers')), s = sups[p.supplier_id || l.supplier_id]; if (!s) fail_('Supplier not found');
-  var oldAmt = round_(main ? num_(l.debit) : num_(l.credit));
+  var parties = indexBy_(all_(k.table)), x = parties[p[k.key] || l[k.key]]; if (!x) fail_(k.what + ' not found');
+  var oldAmt = round_(num_(l[main ? k.main : other]));
   var amt = p.amount === undefined || p.amount === null || p.amount === '' ? oldAmt : round_(p.amount); if (!(amt > 0)) fail_('Amount must be greater than 0');
   var accs = indexBy_(all_('Accounts')), acc = accs[p.account_id || t.account_id];
   if (!acc) fail_('Select an account');
   if (acc.id !== t.account_id && !acc.active) fail_('Select an active account');
   var date = bookDate_(p.date || String(l.date).slice(0, 10), 'payment');
   var oldNote = cleanPayNote_(l.note), note = String(p.note === undefined || p.note === null ? oldNote : p.note).trim().slice(0, 500);
-  var moneyChanged = Math.abs(amt - oldAmt) > 0.004 || acc.id !== t.account_id || date !== String(l.date).slice(0, 10) || s.id !== l.supplier_id;
+  var moved = x.id !== l[k.key];
+  var moneyChanged = Math.abs(amt - oldAmt) > 0.004 || acc.id !== t.account_id || date !== String(l.date).slice(0, 10) || moved;
   if (!moneyChanged && note === oldNote) fail_('No changes to save');
+  if (moved && kind === 'customer' && String(l.ref_id).indexOf(PAY_FOR_PREFIX) === 0) fail_('This collection was taken against an invoice, so its customer cannot be changed. Cancel it and collect again');
+  if (kind === 'customer' && !main && (moved || amt > oldAmt)) {
+    var bal = customerBalances_()[x.id] || 0, avail = round_(Math.max(-(bal - (moved ? 0 : oldAmt)), 0));
+    if (amt > avail + 0.005) fail_('Advance refund cannot exceed available advance (' + avail + ')');
+  }
   if (moneyChanged) { confirmAdmin_(user, p.password); dayLockCheck_(t.account_id, t.date); dayLockCheck_(acc.id, date); }
-  var before = { supplier: (sups[l.supplier_id] || {}).name || '', date: String(l.date).slice(0, 10), amount: oldAmt, account: (accs[t.account_id] || {}).name || '', note: oldNote };
-  update_('AccountTxns', t.id, { account_id: acc.id, amount: amt, date: date, note: (main ? 'Paid to ' : 'Received from ') + s.name });
-  var upd = update_('SupplierLedger', l.id, { supplier_id: s.id, date: date, debit: main ? amt : 0, credit: main ? 0 : amt, note: (note ? note + ' ' : '') + '[' + acc.name + ']' });
-  audit_(user, 'supplier_payment_edit', { receipt: l.ref_no, before: before, after: { supplier: s.name, date: date, amount: amt, account: acc.name, note: note } });
+  var before = { party: (parties[l[k.key]] || {}).name || '', date: String(l.date).slice(0, 10), amount: oldAmt, account: (accs[t.account_id] || {}).name || '', note: oldNote };
+  update_('AccountTxns', t.id, { account_id: acc.id, amount: amt, date: date, note: k.txnNote[main ? 0 : 1] + x.name });
+  var ch = { date: date, note: (note ? note + ' ' : '') + '[' + acc.name + ']' };
+  ch[k.key] = x.id; ch[main ? k.main : other] = amt; ch[main ? other : k.main] = 0;
+  var upd = update_(k.ledger, l.id, ch);
+  audit_(user, kind + '_payment_edit', { receipt: l.ref_no, before: before, after: { party: x.name, date: date, amount: amt, account: acc.name, note: note } });
   var o = Object.assign({}, upd); delete o._row;
   return o;
 }
+function supplierPaymentEdit_(p, user) { return partyPaymentEdit_('supplier', p, user); }
+function customerPaymentEdit_(p, user) { return partyPaymentEdit_('customer', p, user); }
 function supplierPayment_(p, user) {
   var s = all_('Suppliers').filter(function (x) { return x.id === p.supplier_id; })[0]; if (!s) fail_('Supplier not found');
   var amt = round_(p.amount); if (amt <= 0) fail_('Amount must be greater than 0');
@@ -10301,6 +10323,8 @@ var ROUTES = {
   'supplier.statements': r_('suppliers', function (p, user) { return partyStatements_('supplier', p, user); }),
   'supplier.delete':  r_('suppliers', function (p, u) { return partyDelete_('supplier', p, u); }, true),
   'customer.payment': r_(null, customerCollect_, true),
+  'customer.payments': r_('customers', customerPaymentsList_),
+  'customer.payment_edit': r_('customers', customerPaymentEdit_, true),
   // Purchase staff pick suppliers too (bootstrap already gives them this list without opening balances).
   'suppliers.list':   r_(null, function (p, user) { if (!can_(user, 'suppliers') && !can_(user, 'purchase')) fail_('Permission denied: ' + PERMS.suppliers); return visibleSuppliers_(user); }),
   'supplier.save':    r_('suppliers', supplierSave_, true),

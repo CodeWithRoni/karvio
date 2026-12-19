@@ -133,14 +133,19 @@ test('due reminder counts only the ticked customers under the open tab', async (
   const svc = await call(request, 'product.save', { name: `Tab svc ${stamp}`, service: true, sale_price: 100 });
   const ph = () => '017' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
   const owes = await call(request, 'customer.save', { name: `Tab owes ${stamp}`, phones: ph() });
-  await call(request, 'customer.save', { name: `Tab clear ${stamp}`, phones: ph() });
+  // "clear" owes nothing (an advance), so it is under Advance, not With dues
+  const clear = await call(request, 'customer.save', { name: `Tab clear ${stamp}`, phones: ph() });
+  const cash = (await call(request, 'bootstrap')).accounts[0];
+  await call(request, 'customer.payment', { customer_id: clear.id, amount: 50, account_id: cash.id });
   await call(request, 'sale.create', { customer_id: owes.id, items: [{ product_id: svc.id, qty: 1, price: 500 }], payments: [] });
   await page.goto('/#/collection');
-  await page.getByRole('tab', { name: 'All', exact: true }).click();
   await page.getByLabel('Search customers').fill(`Tab ${stamp}`);
   await page.getByLabel(`Select Tab owes ${stamp}`).check();
+  await page.getByRole('tab', { name: 'Advance', exact: true }).click();
+  await page.getByLabel('Search customers').fill(`Tab ${stamp}`);
   await page.getByLabel(`Select Tab clear ${stamp}`).check();
-  await expect(page.getByRole('button', { name: 'Send due reminder (2)' })).toBeVisible();
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send due reminder (1)' })).toBeVisible(); // only the ticked row under Advance
   await page.getByRole('tab', { name: 'With dues' }).click();
   await page.getByLabel('Search customers').fill(`Tab ${stamp}`);
   await expect(page.getByText('2 selected')).toBeVisible();
