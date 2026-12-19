@@ -1,6 +1,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const YAML=require('../../frontend/node_modules/yaml');
 const config=YAML.parse(fs.readFileSync('.github/workflows/deploy.yml','utf8'));
+assert.deepEqual(config.jobs['build-and-test'].needs,['backend-checks','browser-checks']);
 assert.deepEqual(config.jobs['deploy-backend'].needs,'build-and-test');
 assert.deepEqual(config.jobs['publish-frontend'].needs,['build-and-test','deploy-backend']);
 const steps=config.jobs['deploy-backend'].steps;
