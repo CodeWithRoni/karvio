@@ -58,7 +58,9 @@ const tplCss = `
 `;
 const pageCss = (paper) => paper === 'a5' ? '@page{size:A5;margin:8mm}.sdoc{font-size:10.5px}.sdoc h1{font-size:16px}.sdoc h2{font-size:16px}' : '@page{size:A4;margin:12mm}';
 const isBiz = (list = []) => list.length ? list.some(d => (d.shop || useStore.getState().settings).invoice_template === 'business') : useStore.getState().settings.invoice_template === 'business';
-const isModern = (list = []) => list.some(d => ((d.shop || useStore.getState().settings).invoice_template || 'classic') === 'modern');
+// Classic, Modern and Minimal sale invoices end like Business: QR + note and the signature (with the stamp) at the
+// bottom of the last page, print date / time / page in the page margin.
+const isFitEnd = (list = []) => list.some(d => ((d.shop || useStore.getState().settings).invoice_template || 'classic') !== 'business');
 const wrap = (blocks, paper = 'a4', biz = false, fit = biz) => `<style>${fit && paper !== 'a5' ? bizPageCss() : pageCss(paper) + (fit ? '.bdoc,.fitend{--bdoc-h:194mm;--bdoc-w:132mm}' : '')}body{margin:0}${css}${tplCss}${biz ? bizCss : ''}.sdoc+.sdoc,.bdoc+.bdoc{page-break-before:always;break-before:page}</style>${blocks.join('')}`;
 /** The template chosen in Settings → Invoice. Every A4 document (returns, purchases, claims, statements, quotations,
  *  job cards) follows it; Business documents are drawn by bizDocHtml, the others restyle the classic layout. */
@@ -270,7 +272,7 @@ export function saleInvoiceHtml(d) {
   if (tpl === 'business') return businessInvoiceHtml(d);
   const payment = invoicePaymentSummary(d);
   const vt = invoiceVat(d, st);
-  const fit = tpl === 'modern';
+  const fit = tpl !== 'business';
   return `<div class="sdoc tpl-${esc(tpl)}${fit ? ' fitend' : ''}">${head(vt ? `${esc(vt.label.toUpperCase())} INVOICE` : 'INVOICE', `<b>${esc(s.invoice_no)}</b><br>${esc(fdatetime(s.created_at || s.date))}<br><span class="sm">Served by ${esc(sellerName(s))}</span>${vt && vt.bin ? `<br><span class="sm">${esc(vt.label)} reg. (BIN): <b>${esc(vt.bin)}</b></span>` : ''}`, st)}
     ${s.status === 'cancelled' ? `<div class="cx">CANCELLED — ${esc(s.cancel_reason || '')}</div>` : ''}
     <div class="meta">
@@ -295,7 +297,7 @@ export function saleInvoiceHtml(d) {
     : `${invoiceQr(s.invoice_no, st)}${noteHtml(st)}
     <div class="foot"><span>Printed ${esc(new Date().toLocaleString())}</span><span>Customer signature: ____________________</span></div></div>`}`;
 }
-export const printSales = (list, paper) => printHtml(wrap(list.map(saleInvoiceHtml), paper, isBiz(list), isBiz(list) || isModern(list)), fitBizEnd);
+export const printSales = (list, paper) => printHtml(wrap(list.map(saleInvoiceHtml), paper, isBiz(list), isBiz(list) || isFitEnd(list)), fitBizEnd);
 /**
  * Business invoices: push the note + signature row down so it sits at the bottom of the LAST printed page,
  * right above the print-date line. Works out where the browser will break the item table (rows never split,
@@ -325,8 +327,8 @@ export function fitBizEnd(doc) {
   });
 }
 /** One sale invoice as the full document printSales prints (A4 / A5, with the chosen template). */
-export const saleDocHtml = (d, paper = 'a4') => wrap([saleInvoiceHtml(d)], paper, isBiz([d]), isBiz([d]) || isModern([d]));
-export const pdfSales = (list, filename) => pdfPages(list.map(saleInvoiceHtml), css + tplCss + (isBiz(list) ? bizCss + PDF_FOOT : isModern(list) ? PDF_FOOT : ''), filename);
+export const saleDocHtml = (d, paper = 'a4') => wrap([saleInvoiceHtml(d)], paper, isBiz([d]), isBiz([d]) || isFitEnd([d]));
+export const pdfSales = (list, filename) => pdfPages(list.map(saleInvoiceHtml), css + tplCss + (isBiz(list) ? bizCss + PDF_FOOT : isFitEnd(list) ? PDF_FOOT : ''), filename);
 export async function excelSales(list, filename) {
   const XLSX = await import('xlsx');
   const a = [['Invoice #', 'Date', 'Status', 'Customer', 'Phone', 'Address', 'Subtotal', 'Discount', 'Total', 'Paid', 'Due', 'Payment', 'Served by', 'Note']];

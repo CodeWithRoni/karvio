@@ -200,7 +200,7 @@ function StampPicker({ value, mm, onChange, onMm }) {
             Prints <b>{size} × {size} mm</b> on the invoice, above “Authorised Signature And Company Stamp”.
             <Info wide>Use a <b>square</b> picture of the seal, at least <b>400 × 400 px</b> (600 × 600 px is best), cut close to the seal’s edge.
             A scan or photo on white paper works: the white around the seal becomes see-through automatically. PNG, JPEG or WebP.
-            It prints on Business and Modern invoices. Save settings to keep it.</Info>
+            It prints on every A4 / A5 invoice template. Save settings to keep it.</Info>
           </small>
         </div>
       </div>
