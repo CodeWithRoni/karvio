@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
-import { money, qty as fqty } from '../lib/format';
+import { money, qty as fqty, fdate, today } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { stockQuantityTotal } from '../lib/stockTotals';
 import { useApi, PageHead, Field, ErrorBox, Loading, Empty } from '../components/ui';
@@ -69,7 +69,7 @@ export default function BranchStock() {
           <label className="check"><input type="checkbox" checked={f.inStock} onChange={(e) => setF({ ...f, inStock: e.target.checked })} /> Only products with stock</label>
           <label className="check"><input type="checkbox" checked={f.serials} onChange={(e) => setF({ ...f, serials: e.target.checked })} /> Show serial numbers</label>
         </div>
-        <DataTable title="Branch stock" rows={rows} columns={cols}
+        <DataTable title="Branch stock" exportMeta={{ period: `Stock on ${fdate(today())}` }} rows={rows} columns={cols}
           empty={<Empty icon="search" title="No products match">Clear a filter above, or untick "Only products with stock".</Empty>} />
       </>}
     </>

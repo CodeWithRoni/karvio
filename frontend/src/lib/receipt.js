@@ -69,7 +69,7 @@ export function receiptHtml(detail, widthOverride, height = 0) {
     .c{text-align:center}.shop{font-size:${fs + 4}px}.r{text-align:right}.sm{font-size:${fs - 2}px}.nm{padding-top:4px;font-weight:700}
     table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:0}
     hr{border:0;border-top:1px ${tpl === 'minimal' ? 'solid' : 'dashed'} #000;margin:5px 0}.tot td{font-weight:700;font-size:${fs + 1}px}
-    .t-modern .head{background:#000;color:#fff;padding:5px 4px;border-radius:4px}.t-modern .tot td{border-top:1.5px solid #000;padding-top:2px}
+    .t-modern .head{background:#000;color:#fff;padding:5px 4px;border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.t-modern .tot td{border-top:1.5px solid #000;padding-top:2px}
     .t-modern .ttl{display:block;margin:4px 0;text-align:center;font-weight:800;letter-spacing:.2em}
     .note{margin-top:6px;text-align:left;white-space:pre-wrap;font-size:${fs - 1}px}
     .rlogo{display:block;margin:0 auto 4px;max-width:60%;max-height:22mm;object-fit:contain;filter:grayscale(1)}

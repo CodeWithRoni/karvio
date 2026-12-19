@@ -5,7 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { vatSettings } from '../lib/vat';
 import { api } from '../lib/api';
-import { unitPrice, money, qty as fqty, fdate, fdatetime, monthStart, today, splitList, round2, isDecimalUnit, cap1, isLifetime } from '../lib/format';
+import { unitPrice, money, qty as fqty, fdate, fdatetime, monthStart, today, splitList, round2, isDecimalUnit, cap1, isLifetime, periodOf, pickedName } from '../lib/format';
 import { printReceipt, printInvoice } from '../lib/receipt';
 import DataTable from '../components/DataTable';
 import { excelSales, pdfSales, printSales } from '../lib/salesDocs';
@@ -76,7 +76,7 @@ export default function Sales({ mode = 'sales' }) {
       {tab === 'sales' ? (
         <>
           <ErrorBox error={sales.error} onRetry={sales.reload} />
-          <DataTable title={`Sales ${range.from} to ${range.to}`} loading={sales.loading} rows={sales.data || []} docExport={saleDocs} sumFilter={(r) => r.status === 'active'} onRowClick={(r) => nav(`/sales/${r.id}`)}
+          <DataTable title="Sales" exportMeta={{ period: periodOf(range.from, range.to), filters: [status ? `Status: ${status}` : '', pickedName('Group', filters.group_id, categories), pickedName('Category', filters.category_id, productCategories), pickedName('Brand', filters.brand_id, brands), pickedName('Customer', filters.customer_id, customers), filters.vat_only === '1' ? `${vatList.label} invoices only` : ''] }} loading={sales.loading} rows={sales.data || []} docExport={saleDocs} sumFilter={(r) => r.status === 'active'} onRowClick={(r) => nav(`/sales/${r.id}`)}
             rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
             columns={[
               { key: 'date', label: 'Date', type: 'date' },
@@ -95,7 +95,7 @@ export default function Sales({ mode = 'sales' }) {
       ) : (
         <>
           <ErrorBox error={rets.error} onRetry={rets.reload} />
-          <DataTable title={mode === 'exchanges' ? 'Sales exchanges' : 'Sales returns'} sumFilter={(r) => r.status === 'active'} loading={rets.loading}
+          <DataTable title={mode === 'exchanges' ? 'Sales exchanges' : 'Sales returns'} exportMeta={{ period: periodOf(range.from, range.to), filters: [retStatus ? `Status: ${retStatus}` : 'All statuses'] }} sumFilter={(r) => r.status === 'active'} loading={rets.loading}
             onRowClick={(r) => setRetDoc({ type: 'sreturn', id: r.id, no: r.return_no, title: r.type === 'exchange' ? 'Sales exchange' : 'Sales return' })}
             rows={(rets.data || []).filter((r) => (mode === 'exchanges' ? r.type === 'exchange' : r.type !== 'exchange') && (!retStatus || r.status === retStatus))} rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
             columns={[

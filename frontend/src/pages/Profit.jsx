@@ -1,7 +1,7 @@
 import { quantityTotal } from '../lib/quantityTotals';
 import { useMemo, useState } from 'react';
 import { shopDay } from '../lib/store';
-import { money, fdate, addDays } from '../lib/format';
+import { money, fdate, addDays, periodOf } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { useApi, PageHead, Tabs, DateRange, Loading, ErrorBox, Btn, Empty } from '../components/ui';
 
@@ -71,6 +71,8 @@ function ExpenseMonths({ m }) {
 
 function Report({ d, group, setGroup, view, setView }) {
   const s = d.summary;
+  // The cards above the table go on top of the printed / PDF / Excel report too.
+  const pm = { period: periodOf(d.from, d.to), summary: [['Sales', money(s.net_sales, false)], ['Cost of goods', money(s.cost - s.returns_cost, false)], ['Gross profit', `${money(s.gross, false)} (${s.margin}%)`], ['Expenses', money(s.expenses, false)], ['Net profit', `${money(s.net, false)} (${s.net_margin}%)`]] };
   return (
     <>
       <div className="stats profit-summary">
@@ -107,9 +109,9 @@ function Report({ d, group, setGroup, view, setView }) {
         {view === 'timeline' && <Tabs tabs={[['auto', 'Auto'], ['day', 'Daily'], ['month', 'Monthly']]} value={group} onChange={setGroup} />}
       </div>
       <div style={{ marginTop: 10 }}>
-        {view === 'timeline' && <DataTable title={`Profit ${d.from} to ${d.to}`} rows={d.timeline} empty={<Empty title="No sales, returns or expenses in this period" />}
+        {view === 'timeline' && <DataTable title="Profit" exportMeta={pm} rows={d.timeline} empty={<Empty title="No sales, returns or expenses in this period" />}
           columns={[
-            { key: 'period', label: d.group === 'month' ? 'Month' : 'Date', render: (r) => periodLabel(r.period) },
+            { key: 'period', label: d.group === 'month' ? 'Month' : 'Date', render: (r) => periodLabel(r.period), value: (r) => periodLabel(r.period) },
             { key: 'invoices', label: 'Invoices', type: 'num', sum: true },
             { key: 'sales', label: 'Sales', type: 'money', sum: true },
             { key: 'cost', label: 'Cost', type: 'money', sum: true },
@@ -122,7 +124,7 @@ function Report({ d, group, setGroup, view, setView }) {
             ...(d.timeline.some((r) => r.customer_charges || r.supplier_charges) ? [{ key: 'customer_charges', label: 'Customer charges', type: 'money', sum: true }, { key: 'supplier_charges', label: 'Supplier charges', type: 'money', sum: true }] : []),
             { key: 'net', label: 'Net profit', type: 'money', sum: true, className: 'profit-net' }
           ]} />}
-        {view === 'products' && <DataTable title={`Profit by product ${d.from} to ${d.to}`} rows={d.products} empty={<Empty title="Nothing sold in this period" />}
+        {view === 'products' && <DataTable title="Profit by product" exportMeta={pm} rows={d.products} empty={<Empty title="Nothing sold in this period" />}
           columns={[
             { key: 'name', label: 'Product' },
             { key: 'unit', label: 'Unit' },
@@ -133,7 +135,7 @@ function Report({ d, group, setGroup, view, setView }) {
             { key: 'profit', label: 'Profit', type: 'money', sum: true },
             { key: 'margin', label: 'Margin %', type: 'num' }
           ]} />}
-        {view === 'staff' && <DataTable title={`Profit by staff ${d.from} to ${d.to}`} rows={d.staff} empty={<Empty title="No sales in this period" />}
+        {view === 'staff' && <DataTable title="Profit by staff" exportMeta={pm} rows={d.staff} empty={<Empty title="No sales in this period" />}
           columns={[
             { key: 'name', label: 'Staff' },
             { key: 'invoices', label: 'Invoices', type: 'num', sum: true },
@@ -141,7 +143,7 @@ function Report({ d, group, setGroup, view, setView }) {
             { key: 'returns', label: 'Returns', type: 'money', sum: true },
             { key: 'gross', label: 'Gross profit', type: 'money', sum: true }
           ]} />}
-        {view === 'expenses' && <DataTable title={`Expenses by category ${d.from} to ${d.to}`} rows={d.expenses} empty={<Empty title="No expenses in this period" />}
+        {view === 'expenses' && <DataTable title="Expenses by category" exportMeta={pm} rows={d.expenses} empty={<Empty title="No expenses in this period" />}
           columns={[
             { key: 'category', label: 'Category' },
             { key: 'count', label: 'Entries', type: 'num', sum: true },

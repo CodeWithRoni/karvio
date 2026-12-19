@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import * as XLSX from 'xlsx';
 import fs from 'node:fs/promises';
+import { xlsxTable } from './xlsxTable.js';
 const endpoint='http://localhost:8787';let token,cash,day;
 async function q(request,action,payload={}){const r=await(await request.post(endpoint,{data:{action,payload,token}})).json();expect(r.ok,r.error).toBe(true);return r.data;}
 test.beforeAll(async({request})=>{token=(await q(request,'login',{username:'admin',password:'admin-pass-123'})).token;const b=await q(request,'bootstrap');cash=b.accounts[0].id;day=b.serverToday;});
@@ -49,7 +50,7 @@ test('report search and Excel footer follow the matching invoices',async({page,r
  const index=await page.locator('thead th').evaluateAll(th=>th.findIndex(x=>x.innerText.trim()==='Total'));
  await expect(page.locator('tfoot td').nth(index)).toHaveText('300');
  await page.getByPlaceholder('Search this table').fill(a.sale.invoice_no);await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tfoot td').nth(index)).toHaveText('100');
- const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Excel',exact:true}).click();const file=await(await dl).path();const book=XLSX.read(await fs.readFile(file));const rows=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1});const col=rows[0].indexOf('Total');expect(rows[1][col]).toBe(100);expect(rows.at(-1)[col]).toBe(100);
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Excel',exact:true}).click();const file=await(await dl).path();const book=XLSX.read(await fs.readFile(file));const rows=xlsxTable(XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1}));const col=rows[0].indexOf('Total');expect(rows[1][col]).toBe(100);expect(rows.at(-1)[col]).toBe(100);
  await page.getByPlaceholder('Search this table').fill('');await expect(page.locator('tfoot td').nth(index)).toHaveText('300');
 });
 test('Profit quantities keep their units through table search and selected Excel export',async({page,request})=>{
@@ -59,5 +60,5 @@ test('Profit quantities keep their units through table search and selected Excel
  const daily=await q(request,'reports',{type:'daily_summary',from:day,to:day});expect(daily.totals.items).toContain('3 reportmeter');expect(daily.rows[0].item_quantities.reportmeter).toBe(3);
  await page.goto('/#/profit');await page.getByRole('tab',{name:'By product',exact:true}).click();await page.getByPlaceholder('Search this table').fill('REPORT-UNIT');
  const idx=await page.locator('thead th').evaluateAll(th=>th.findIndex(x=>x.innerText.trim()==='Qty sold'));await expect(page.locator('tfoot td').nth(idx)).toHaveText('2 pcs · 3 reportmeter');
- await page.locator('tbody tr').filter({hasText:b.name}).getByRole('checkbox').check();const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Excel',exact:true}).click();const file=await(await dl).path();const book=XLSX.read(await fs.readFile(file));const rows=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1});expect(rows.at(-1)[rows[0].indexOf('Qty sold')]).toBe('3 reportmeter');
+ await page.locator('tbody tr').filter({hasText:b.name}).getByRole('checkbox').check();const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Excel',exact:true}).click();const file=await(await dl).path();const book=XLSX.read(await fs.readFile(file));const rows=xlsxTable(XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1}));expect(rows.at(-1)[rows[0].indexOf('Qty sold')]).toBe('3 reportmeter');
 });

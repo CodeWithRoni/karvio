@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { money, fdate, fdatetime, round2, splitList } from '../lib/format';
+import { money, fdate, fdatetime, round2, splitList, today } from '../lib/format';
 import { esc } from '../lib/export';
 import { printInvoice } from '../lib/receipt';
 import { useStore } from '../lib/store';
@@ -123,7 +123,7 @@ export default function Repairs() {
         <Select data-keep-order value={period?.key||''} onChange={key=>setPeriod(periods.find(p=>p.key===key)||null)} options={periods.map(p=>({id:p.key,name:p.label}))} placeholder="All received dates" aria-label="Received period" />
         <Select value={tech} onChange={setTech} options={meta.data?.technicians || []} placeholder="All technicians" aria-label="Technician" />
       </div>
-      <DataTable key={tableReset} title="Repair jobs" loading={list.loading} rows={rows} onRowClick={setSel}
+      <DataTable key={tableReset} title="Repair jobs" exportMeta={{ period: `As of ${fdate(today())}`, filters: [`Tab: ${tab}`, tech ? `Technician: ${tech}` : '' ] }} loading={list.loading} rows={rows} onRowClick={setSel}
         sumFilter={(r) => r.status !== 'Cancelled'} rowClass={(r) => (r.status === 'Cancelled' ? 'dim' : '')}
         columns={[
           { key: 'job_no', label: 'Job #' }, { key: 'date', label: 'Received', type: 'date' },

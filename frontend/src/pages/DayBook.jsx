@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { money, today, fdate } from '../lib/format';
+import { money, today, fdate, periodOf } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { useApi, PageHead, Field, DateRange, ErrorBox, Badge, Loading, Btn, Empty } from '../components/ui';
 
@@ -59,7 +59,7 @@ export default function DayBook() {
         </section>
 
         {d.truncated && <p className="muted">Only the last 5,000 entries are listed — choose fewer days to see all.</p>}
-        <DataTable keepOrder title={`Day book ${d.from}${oneDay ? '' : ' to ' + d.to}`} rows={d.entries} loading={q.loading}
+        <DataTable keepOrder title="Day book" exportMeta={{ period: periodOf(d.from, d.to), filters: [accountId ? `Account: ${((d.all_accounts || []).find((a) => a.id === accountId) || {}).name || accountId}` : 'All accounts'] }} rows={d.entries} loading={q.loading}
           empty={<Empty icon="receipt" title="No money moved in or out on these days">Sales, payments, expenses and transfers will show here.</Empty>}
           totals={{ in_amount: d.in, out_amount: d.out }}
           columns={[

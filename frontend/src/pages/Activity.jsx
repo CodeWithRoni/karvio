@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { fdatetime, money, monthStart, today } from '../lib/format';
+import { fdatetime, money, monthStart, today, periodOf } from '../lib/format';
+import { exportExcel, exportPdf, printTable } from '../lib/export';
+import { useStore } from '../lib/store';
 import { useApi, PageHead, Field, DateRange, ErrorBox, Badge, Empty } from '../components/ui';
 import { TableSkeleton } from '../components/Skeleton';
 
@@ -34,6 +36,9 @@ function summary(code, raw) {
   return parts.length ? parts.join(' · ') : Object.entries(d).slice(0, 4).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v).slice(0, 40) : v}`).join(' · ');
 }
 
+const ACT_COLS = [{ key: 'ts', label: 'When', value: (r) => fdatetime(r.ts) }, { key: 'user', label: 'Staff', value: (r) => r.user || 'System' }, { key: 'action', label: 'What', value: (r) => label(r.action)[0] }, { key: 'detail', label: 'Details', value: (r) => summary(r.action, r.detail) }];
+const exportActivity = (kind, rows, meta) => (kind === 'Excel' ? exportExcel('Activity log', ACT_COLS, rows, null, meta) : kind === 'PDF' ? exportPdf('Activity log', ACT_COLS, rows, null, meta) : printTable('Activity log', ACT_COLS, rows, null, meta));
+
 /** Admin → Activity log: who did what and when. */
 export default function Activity() {
   const [range, setRange] = useState({ from: monthStart(), to: today() });
@@ -56,7 +61,8 @@ export default function Activity() {
       {!d && list.loading ? <div className="card"><TableSkeleton rows={8} cols={4} label="Loading activity" /></div> : d && (
         d.rows.length ? (
           <div className="card act-card">
-            <div className="card-head"><h2>{d.total} event{d.total === 1 ? '' : 's'}</h2>{d.total > d.rows.length && <span className="muted">Showing the newest {d.rows.length}; narrow the dates to see older ones</span>}</div>
+            <div className="card-head"><h2>{d.total} event{d.total === 1 ? '' : 's'}</h2>{d.total > d.rows.length && <span className="muted">Showing the newest {d.rows.length}; narrow the dates to see older ones</span>}
+              <div className="seg" role="group" aria-label="Export">{['Excel', 'PDF', 'Print'].map((k) => <button key={k} onClick={() => exportActivity(k, d.rows, { period: periodOf(range.from, range.to), filters: [user ? `Staff: ${user}` : '', action ? `Type: ${(FILTERS.find(([v]) => v === action) || [])[1] || action}` : '', search ? `Contains: "${search}"` : '', d.total > d.rows.length ? `Newest ${d.rows.length} of ${d.total} events` : ''] }).catch((e) => useStore.getState().toast(e.message, 'err'))}>{k}</button>)}</div></div>
             <div className="act-list">
               {d.rows.map((r) => { const [l, tone] = label(r.action); return (
                 <div className="act-row" key={r.id}>

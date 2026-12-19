@@ -12,10 +12,11 @@ import { isChunkError, isReloading, reloadForUpdate } from '../lib/chunkReload';
  * selectable: tick rows; Excel / PDF / Print then export only the ticked rows.
  * docExport: { excel(rows), pdf(rows), print(rows) } — full documents (e.g. invoices) for the ticked rows.
  * docAll: use docExport for the whole (filtered) table when nothing is ticked, too.
+ * exportMeta: { period, filters: [text], summary: [[label, value]] } — printed in the report header of Excel / PDF / Print.
  * columnPicker: hide columns that are empty (or the same on every row) and show a "Columns" button to
  *   show / hide any column; the choice is remembered in this browser per table title. col.keep = never auto-hidden.
  */
-export default function DataTable({ columns: allColumns, rows, loading, title = 'Export', exportable = true, searchable = true, onRowClick, empty, totals: totalsProp, toolbar, rowClass, selectable = exportable, docExport, docAll = false, keepOrder = false, sumFilter, selectionActions, columnPicker = false }) {
+export default function DataTable({ columns: allColumns, rows, loading, title = 'Export', exportable = true, searchable = true, onRowClick, empty, totals: totalsProp, toolbar, rowClass, selectable = exportable, docExport, docAll = false, keepOrder = false, sumFilter, selectionActions, columnPicker = false, exportMeta }) {
   const [q, setQ] = useState('');
   const [picks, setPicks] = useState(() => (columnPicker ? readPicks(title) : {}));
   useEffect(() => { if (columnPicker) setPicks(readPicks(title)); }, [columnPicker, title]);
@@ -102,11 +103,18 @@ export default function DataTable({ columns: allColumns, rows, loading, title = 
   // Ticked rows win; with nothing ticked the whole (filtered) table is exported.
   const outRows = picked.length ? picked : filtered;
   const outTotals = picked.length && totals ? Object.fromEntries(Object.keys(totals).map((k) => { const c = columns.find((x) => x.key === k); return [k, c?.total ? c.total(picked.filter((r) => !sumFilter || sumFilter(r))) : picked.filter((r) => !sumFilter || sumFilter(r)).reduce((a, r) => a + (Number(c && c.value ? c.value(r) : r[k]) || 0), 0)]; })) : totals;
+  // Report header: the page's period / filters / summary, plus this table's search and ticks; rows the totals
+  // leave out (cancelled) are struck through on paper.
+  const meta = () => ({
+    ...(exportMeta || {}),
+    filters: [...((exportMeta && exportMeta.filters) || []), q.trim() ? `Search: "${q.trim()}"` : '', picked.length ? `Only the ${picked.length} ticked ${picked.length === 1 ? 'row' : 'rows'}` : ''].filter(Boolean),
+    isOut: sumFilter ? (r) => !sumFilter(r) : undefined
+  });
   const run = (kind) => {
     if ((picked.length || docAll) && docExport && docExport[kind]) return download(() => docExport[kind](picked.length ? picked : filtered));
-    if (kind === 'excel') return download(() => exportExcel(title, expCols, outRows, outTotals));
-    if (kind === 'pdf') return download(() => exportPdf(title, expCols, outRows, outTotals));
-    return download(() => printTable(title, expCols, outRows, outTotals));
+    if (kind === 'excel') return download(() => exportExcel(title, expCols, outRows, outTotals, meta()));
+    if (kind === 'pdf') return download(() => exportPdf(title, expCols, outRows, outTotals, meta()));
+    return download(() => printTable(title, expCols, outRows, outTotals, meta()));
   };
 
   const fmt = (c, row) => {

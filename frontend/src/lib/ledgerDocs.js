@@ -28,18 +28,19 @@ export function rowText(kind, r) {
 export const subText = (r) => (r.adjust ? `Reason: ${r.adjust.reason}${r.adjust.reference ? ` · Ref: ${r.adjust.reference}` : ''}${r.adjust.by ? ` · by ${r.adjust.by}` : ''}` : '');
 
 export const LEDGER_CSS = `
-.lr-doc{font:12px/1.45 'Manrope','Hind Siliguri',system-ui,sans-serif;color:#1f2937;background:#fff}
+.lr-doc{font:12px/1.45 'Manrope','Hind Siliguri',system-ui,sans-serif;color:#111;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .lr-doc *{box-sizing:border-box}
 .lr-top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111827;padding-bottom:10px;gap:20px}
 .lr-shop b{font-size:19px;color:#111827}.lr-shop div{color:#4b5563}
 .lr-title{text-align:right}.lr-title h2{margin:0;font-size:16px;letter-spacing:.06em;color:#111827}.lr-title div{color:#4b5563}
 .lr-party{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin:12px 0;padding:9px 12px;background:#f3f4f6;border-radius:6px}
-.lr-party small{display:block;color:#6b7280;text-transform:uppercase;font-size:10px;letter-spacing:.05em;font-weight:700}
+.lr-party small{display:block;color:#333;text-transform:uppercase;font-size:10px;letter-spacing:.05em;font-weight:700}
 .lr-party b{font-size:13.5px;color:#111827}
 .lr-doc table{width:100%;border-collapse:collapse}
-.lr-doc th{background:#111827;color:#fff;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px 7px;text-align:left}
+.lr-doc th{background:#e6eaf0;color:#000;font-weight:800;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px 7px;text-align:left;border-top:2px solid #111;border-bottom:1.5px solid #111}
 .lr-doc td{padding:5px 7px;border-bottom:1px solid #e5e7eb;vertical-align:top}
 .lr-doc .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lr-doc tbody tr:not(.it) td:nth-child(-n+2){white-space:nowrap}
 .lr-doc tr.op td,.lr-doc tr.tot td{background:#f9fafb;font-weight:700}
 .lr-doc tr.tot td{border-top:2px solid #111827}
 .lr-doc tr.it td{background:#fbfbfd;border-bottom:0;padding:1px 7px;color:#4b5563;font-size:11px}
@@ -55,7 +56,7 @@ export const LEDGER_CSS = `
 .lr-sum div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #e5e7eb}
 .lr-sum div.big{border:0;border-top:2px solid #111827;margin-top:4px;padding-top:6px;font-size:14px;font-weight:800}
 .lr-sign{display:flex;justify-content:space-between;margin-top:40px;color:#6b7280}.lr-sign span{border-top:1px solid #9ca3af;padding-top:4px;width:170px;text-align:center}
-.lr-foot{margin-top:12px;text-align:center;color:#9ca3af;font-size:10px}
+.lr-foot{margin-top:12px;text-align:center;color:#555;font-size:10px}
 `;
 
 function head(kind, d, title) {

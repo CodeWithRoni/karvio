@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { money, fdate, fdatetime, round2, splitList } from '../lib/format';
+import { money, fdate, fdatetime, round2, splitList, today } from '../lib/format';
 import { printInvoice } from '../lib/receipt';
 import { shopDay, useStore } from '../lib/store';
 import DataTable from '../components/DataTable';
@@ -60,7 +60,7 @@ export default function Service() {
         <Tabs tabs={[['Pending', 'Pending'], ['Work done', 'Work done'], ['Completed', 'Completed'], ['Cancelled', 'Cancelled'], ['all', 'All']]} value={tab} onChange={setTab} />
         {m?.manage && <Select value={tech} onChange={setTech} options={m.technicians} placeholder="All assigned staff" aria-label="Assigned to" />}
       </div>
-      <DataTable title="Service jobs" loading={list.loading && !list.data} rows={rows} onRowClick={setSel} empty="No service jobs here"
+      <DataTable title="Service jobs" exportMeta={{ period: `As of ${fdate(today())}`, filters: [`Tab: ${tab}`, tech ? `Technician: ${tech}` : '' ] }} loading={list.loading && !list.data} rows={rows} onRowClick={setSel} empty="No service jobs here"
         sumFilter={(r) => r.status !== 'Cancelled'} rowClass={(r) => (r.status === 'Cancelled' ? 'dim' : '')}
         columns={[
           { key: 'job_no', label: 'Job #' }, { key: 'date', label: 'Date', type: 'date' },

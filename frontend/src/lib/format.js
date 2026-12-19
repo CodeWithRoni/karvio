@@ -76,3 +76,12 @@ export const parseWarrantyDays = (text) => {
   if (!/^\d+$/.test(t)) return null;
   return Math.min(Number(t), LIFETIME_DAYS);
 };
+
+/** "1 Dec 2026 – 19 Dec 2026" (one date when both match; 'All dates' when open) for report headers. */
+export function periodOf(from, to) {
+  if (!from && !to) return 'All dates';
+  if (from && to && String(from).slice(0, 10) === String(to).slice(0, 10)) return fdate(from);
+  return `${from ? fdate(from) : 'Start'} – ${to ? fdate(to) : fdate(today())}`;
+}
+/** Report filter line: "Customer: Rahim" from a picked id and its list ([{ id, name }]). */
+export const pickedName = (label, id, list = []) => (id ? `${label}: ${(list.find((x) => String(x.id) === String(id)) || {}).name || id}` : '');

@@ -10,11 +10,12 @@ import { useEffect, useRef, useState, Fragment } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useStore, shopDay } from '../lib/store';
 import { api } from '../lib/api';
-import { money, qty as fqty, fdate, monthStart, today, splitList, round2, isDecimalUnit, isLifetime, isLifetimeDate, LIFETIME_DATE } from '../lib/format';
+import { money, qty as fqty, fdate, monthStart, today, splitList, round2, isDecimalUnit, isLifetime, isLifetimeDate, LIFETIME_DATE, periodOf } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { useApi, PageHead, DateRange, Badge, statusTone, Modal, Btn, ClearFiltersButton, Field, Loading, ErrorBox, useAction, useConfirm, Select, noWheel } from '../components/ui';
 import { ProductSearch, PaymentSplit, cleanPays, defaultPay, ReverseDialog } from '../components/widgets';
 import { excelPurchases, pdfPurchases, printPurchases } from '../lib/purchaseDocs';
+import { exportExcel, exportPdf, printTable } from '../lib/export';
 import DateInput from '../components/DateInput';
 import ImeiBox, { imeiCounts, phoneProblems, useImeiUsed } from '../components/ImeiBox';
 import { isImei, serialsText } from '../lib/imei';
@@ -46,7 +47,7 @@ export default function Purchases({ mode = 'list' }) {
         <>
           {tab === 'list' ? <PurchaseList list={list} f={lf} setF={setLf} onOpen={setOpen} /> : <div className="filters"><DateRange {...range} onChange={setRange} /></div>}
           {tab === 'list' ? null : (
-            <DataTable title="Purchase returns" sumFilter={(r) => r.status === 'active'} loading={rets.loading} rows={rets.data || []} rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
+            <DataTable title="Purchase returns" exportMeta={{ period: periodOf(range.from, range.to) }} sumFilter={(r) => r.status === 'active'} loading={rets.loading} rows={rets.data || []} rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
               columns={[
                 { key: 'date', label: 'Date', type: 'date' }, { key: 'return_no', label: 'Return #' }, { key: 'invoice_no', label: 'Purchase' },
                 { key: 'supplier_name', label: 'Supplier' }, { key: 'items_text', label: 'Items', className: 'clip' },
@@ -76,9 +77,27 @@ function PurchaseList({ list, f, setF, onOpen }) {
   // search box: waits until typing stops
   const [q, setQ] = useState(f.q || '');
   useEffect(() => { const t = setTimeout(() => { if (q.trim() !== (f.q || '')) set({ q: q.trim() }); }, 350); return () => clearTimeout(t); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing ticked: the purchase list itself (every page that matches the filters) as a report.
+  const LIST_COLS = [{ key: 'date', label: 'Date', type: 'date' }, { key: 'invoice_no', label: 'Purchase #' }, { key: 'supplier_invoice', label: 'Supplier invoice' }, { key: 'supplier_name', label: 'Supplier' }, { key: 'items_text', label: 'Items' },
+    { key: 'total', label: 'Total', type: 'money' }, { key: 'paid', label: 'Paid', type: 'money' }, { key: 'due', label: 'Due at purchase', type: 'money' }, { key: 'due_now', label: 'Due now', type: 'money', value: (r) => r.due_now ?? r.due },
+    { key: 'status', label: 'Status', value: (r) => (r.status === 'cancelled' ? 'cancelled' : Number(r.due_now ?? r.due) > 0.004 ? 'due' : 'paid') }];
+  const outList = async (kind) => {
+    const all = [];
+    for (let page = 1; page < 200; page++) {
+      const res = await api('purchases.list', { ...f, page, per: 1000 });
+      all.push(...res.rows); if (all.length >= res.total || !res.rows.length) break;
+    }
+    const live = all.filter((r) => r.status !== 'cancelled'), sum = (k) => round2(live.reduce((a, r) => a + (Number(k === 'due_now' ? r.due_now ?? r.due : r[k]) || 0), 0));
+    const totals = { total: sum('total'), paid: sum('paid'), due: sum('due'), due_now: sum('due_now') };
+    const meta = { period: periodOf(f.from, f.to), filters: [f.supplier_id ? `Supplier: ${(suppliers.find((x) => x.id === f.supplier_id) || {}).name || ''}` : '', f.q ? `Search: "${f.q}"` : ''], isOut: (r) => r.status === 'cancelled' };
+    if (kind === 'excel') return exportExcel('Purchases', LIST_COLS, all, totals, meta);
+    if (kind === 'pdf') return exportPdf('Purchases', LIST_COLS, all, totals, meta);
+    return printTable('Purchases', LIST_COLS, all, totals, meta);
+  };
   const out = async (kind) => {
     setBusy(kind);
     try {
+      if (!ids.length) { await outList(kind); return; }
       const docs = await purchaseDetails(ids);
       const name = ids.length === 1 ? `purchase-${docs[0].purchase.invoice_no}` : `purchases-${ids.length}-invoices`;
       if (kind === 'excel') await excelPurchases(docs, `${name}.xlsx`);
@@ -98,12 +117,12 @@ function PurchaseList({ list, f, setF, onOpen }) {
         <Field label="To"><DateInput value={f.to} onChange={(e) => set({ to: e.target.value })} aria-label="To date" /></Field>
         <span className="spacer" />
         <div className="pl-export">
-          <span className="muted">{ids.length ? `${ids.length} selected` : 'Tick invoices to export'}</span>
+          <span className="muted">{ids.length ? `${ids.length} selected — full invoices` : 'The list, or tick invoices for full invoices'}</span>
           {ids.length > 0 && <button className="link" onClick={() => setSel({})}>Clear</button>}
           <div className="seg">
-            <button disabled={!ids.length || !!busy} onClick={() => out('excel')}>{busy === 'excel' ? '…' : 'Excel'}</button>
-            <button disabled={!ids.length || !!busy} onClick={() => out('pdf')}>{busy === 'pdf' ? '…' : 'PDF'}</button>
-            <button disabled={!ids.length || !!busy} onClick={() => out('print')}>{busy === 'print' ? '…' : 'Print'}</button>
+            <button disabled={!!busy} onClick={() => out('excel')}>{busy === 'excel' ? '…' : 'Excel'}</button>
+            <button disabled={!!busy} onClick={() => out('pdf')}>{busy === 'pdf' ? '…' : 'PDF'}</button>
+            <button disabled={!!busy} onClick={() => out('print')}>{busy === 'print' ? '…' : 'Print'}</button>
           </div>
         </div>
         <ClearFiltersButton onClick={() => { setQ(''); setF({ supplier_id: '', from: '', to: '', q: '', page: 1, per: f.per }); }} />

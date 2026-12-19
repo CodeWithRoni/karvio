@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { money, qty as fqty, isDecimalUnit, isLifetime, warrantyText, parseWarrantyDays } from '../lib/format';
+import { money, qty as fqty, isDecimalUnit, isLifetime, warrantyText, parseWarrantyDays, fdate, today, pickedName } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { stockQuantityTotal, stockMoneyTotal } from '../lib/stockTotals';
 import { imeiOn, isImei } from '../lib/imei';
@@ -59,9 +59,11 @@ export default function Stock() {
     { key: 'unit', label: 'Unit' },
     { key: 'reserved', label: 'Reserved for repairs', type: 'num', sum: true, total: (rows) => stockQuantityTotal(rows, 'reserved') },
     { key: 'available', label: 'Available to sell', type: 'num', sum: true, total: (rows) => stockQuantityTotal(rows, 'available') },
-    ...(can('cost') ? [{ key: 'cost_price', label: 'Cost', type: 'money', sum: true, total: (rows) => stockMoneyTotal(rows, 'cost_price') }] : []),
-    { key: 'sale_price', label: 'Price', type: 'money', sum: true, total: (rows) => stockMoneyTotal(rows, 'sale_price') },
-    ...(can('cost') ? [{ key: 'value', label: 'Stock value', type: 'money', sum: true }] : []),
+    // Unit prices have no total; the two values below are the money in stock (at cost and at the selling price).
+    ...(can('cost') ? [{ key: 'cost_price', label: 'Unit cost', type: 'money' }] : []),
+    { key: 'sale_price', label: 'Unit price', type: 'money' },
+    ...(can('cost') ? [{ key: 'value', label: 'Stock value (cost)', type: 'money', sum: true, total: (rows) => stockMoneyTotal(rows, 'cost_price') }] : []),
+    { key: 'sale_value', label: 'Stock value (price)', type: 'money', sum: true, value: (r) => (r.service ? 0 : (Number(r.stock) || 0) * (Number(r.sale_price) || 0)), total: (rows) => stockMoneyTotal(rows, 'sale_price') },
     { key: 'warranty', label: 'Warranty', value: (r) => (r.has_warranty ? `${isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} ${isImei(r) ? 'IMEI' : r.warranty_type === 'serial' ? 'serial' : 'invoice'}` : ''), render: (r) => r.has_warranty ? <Badge tone="violet">{isLifetime(r.warranty_days) ? 'Lifetime' : `${r.warranty_days}d`} · {isImei(r) ? 'IMEI' : r.warranty_type === 'serial' ? 'serial' : 'invoice'}</Badge> : '' },
     ...(can('products') ? [{ key: 'act', label: '', noSort: true, noExport: true, render: (r) => !r.service && !(r.has_warranty && r.warranty_type === 'serial') && <Btn size="sm" onClick={(e) => { e.stopPropagation(); setAdj(r); }}>Adjust</Btn> }] : [])
   ];
@@ -93,7 +95,7 @@ export default function Stock() {
             <label className="check"><input type="checkbox" checked={f.inactive} onChange={(e) => setF({ ...f, inactive: e.target.checked })} /> Show inactive</label>
             <ClearFiltersButton onClick={() => setF({ cat: '', sub: '', brand: '', qty: '', low: false, inactive: false })} />
           </div>
-          <DataTable title="Stock report" rows={rows} columns={cols} sumFilter={(r) => !r.service} onRowClick={can('products') ? (r) => setEdit(r) : undefined}
+          <DataTable title="Stock report" exportMeta={{ period: `Stock on ${fdate(today())}`, filters: [pickedName('Group', f.cat, tops), pickedName('Category', f.sub, subs), pickedName('Brand', f.brand, brands), f.qty !== '' && f.qty !== undefined ? `Stock qty: ${f.qty}` : '', f.low ? 'Low stock only' : '', f.inactive ? 'Inactive included' : ''] }} rows={rows} columns={cols} sumFilter={(r) => !r.service} onRowClick={can('products') ? (r) => setEdit(r) : undefined}
             selectionActions={can('products') || can('purchase') ? (picked, clear) => {
               const stock = picked.filter((r) => !r.service);
               return <>

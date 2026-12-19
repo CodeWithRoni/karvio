@@ -33,7 +33,7 @@ export default function PriceList({ onClose }) {
     printHtml(`<style>@page{size:A4;margin:12mm}body{font:12px/1.4 'Manrope','Hind Siliguri',sans-serif;color:#111}
       .hd{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0d1b2a;padding-bottom:10px;margin-bottom:12px}.doc-logo{max-height:56px;max-width:150px}
       h1{margin:0;font-size:20px}h2{margin:0 0 0 auto;font-size:18px;text-align:right}h2 small{display:block;font-size:11px;font-weight:400;color:#555}
-      table{width:100%;border-collapse:collapse}th{background:#0d1b2a;color:#fff;text-align:left;padding:6px 8px;font-size:11px}th.r,td.r{text-align:right}
+      table{width:100%;border-collapse:collapse}th{background:#e6eaf0;color:#000;font-weight:700;text-align:left;padding:6px 8px;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}th.r,td.r{text-align:right}
       td{padding:5px 8px;border-bottom:1px solid #dde3ea}tr.g td{background:#eef2f6;font-weight:800;padding-top:8px;border-bottom:0}
       .ft{margin-top:12px;font-size:10.5px;color:#555}</style>
       <div class="hd">${logoImg(settings)}<div><h1>${esc(settings.shop_name || 'Karvio')}</h1><div>${esc(settings.shop_address || '')}</div><div>${shopContacts(settings)}</div></div><h2>${esc(title)}<small>${esc(fdate(today()))} · ${rows.length} items</small></h2></div>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { money, today, monthStart, round2, fdate } from '../lib/format';
+import { money, today, monthStart, round2, fdate, periodOf } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { useApi, PageHead, Btn, Field, useAction, Select, DateRange, ErrorBox, Badge, statusTone, Tabs, useConfirm, Modal } from '../components/ui';
 import { ReverseDialog } from '../components/widgets';
@@ -136,7 +136,7 @@ export default function Expenses() {
           </ul>
         </div>
       )}
-      <DataTable title={catFilter ? `Expenses — ${catFilter}` : 'Expenses'} loading={list.loading} rows={rows} rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
+      <DataTable title={catFilter ? `Expenses — ${catFilter}` : 'Expenses'} exportMeta={{ period: periodOf(range.from, range.to), filters: [catFilter ? `Category: ${catFilter}` : ''] }} loading={list.loading} rows={rows} rowClass={(r) => (r.status === 'cancelled' ? 'dim' : '')}
         onRowClick={open}
         totals={{ amount: rows.filter((x) => x.status === 'active').reduce((a, x) => a + x.amount, 0) }}
         columns={[

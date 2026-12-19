@@ -2,7 +2,7 @@ import { byName } from '../lib/byName';
 import { imeiText } from '../lib/imei';
 import { useState } from 'react';
 import { api } from '../lib/api';
-import { fdate, fdatetime, isLifetimeDate } from '../lib/format';
+import { fdate, fdatetime, isLifetimeDate, today } from '../lib/format';
 import { printHtml, esc, shopContacts } from '../lib/export';
 import { useStore } from '../lib/store';
 import DataTable from '../components/DataTable';
@@ -30,7 +30,7 @@ export default function Warranty() {
       {ending ? <EndingSoon /> : <>
       <ErrorBox error={list.error} onRetry={list.reload} />
       {(status === 'open' || status === 'Sent to Vendor') && <AtVendor rows={list.data || []} onOpen={setSel} />}
-      <DataTable title="Warranty claims" loading={list.loading} rows={list.data || []} docExport={claimDocs} onRowClick={setSel}
+      <DataTable title="Warranty claims" exportMeta={{ period: `As of ${fdate(today())}`, filters: [`Status: ${status}`] }} loading={list.loading} rows={list.data || []} docExport={claimDocs} onRowClick={setSel}
         columns={[
           { key: 'claim_no', label: 'Claim #' }, { key: 'date', label: 'Received', type: 'date' },
           { key: 'product_name', label: 'Product' }, { key: 'serial', label: 'Serial / IMEI', value: (r) => imeiText(r.serial, r.imei2 ? { [r.serial]: r.imei2 } : null), render: (r) => (r.imei2 ? <span className="imei-lines">{r.serial}<br />{r.imei2}</span> : r.serial) }, { key: 'invoice_no', label: 'Invoice' },

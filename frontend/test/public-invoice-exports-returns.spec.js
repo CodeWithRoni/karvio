@@ -1,6 +1,7 @@
 import {test,expect} from './fixtures/print.js';
 import * as XLSX from 'xlsx';
 import fs from 'node:fs/promises';
+import { xlsxTable } from './xlsxTable.js';
 const endpoint='http://localhost:8787';let token,cash;
 async function call(request,action,payload={}){const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data;}
 test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
@@ -42,7 +43,7 @@ test('selected purchase export contains all 201 invoices across page boundaries'
 test('cancelled return: hidden by default, visible with All statuses, and totals / selected Excel exclude it',async({page})=>{
  await page.route(endpoint,async route=>{const req=route.request().postDataJSON();if(req.action==='sreturns.list')return route.fulfill({json:{ok:true,data:[{id:'cancelled-return',return_no:'SR-CANCEL',invoice_no:'INV-CANCEL',date:'2026-11-11',total:200,refund:200,status:'cancelled'},{id:'active-return',return_no:'SR-ACTIVE',invoice_no:'INV-ACTIVE',date:'2026-11-11',total:200,refund:200,status:'active'}]}});return route.continue();});
  await page.goto('/#/sales');await page.evaluate(() => { location.hash = '#/sales-returns'; });await expect(page.getByText('SR-ACTIVE',{exact:true})).toBeVisible();await expect(page.getByText('SR-CANCEL',{exact:true})).toHaveCount(0);await page.getByLabel('Return status').selectOption({label:'All statuses'});await expect(page.locator('tfoot')).toContainText('200');await expect(page.getByText('SR-CANCEL',{exact:true})).toBeVisible();
- await page.getByLabel('Select row',{exact:true}).first().check();const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Excel',exact:true}).click();const wb=XLSX.read(await fs.readFile(await (await dl).path()));const rows=XLSX.utils.sheet_to_json(wb.Sheets.Report,{header:1});const totalIndex=rows[0].indexOf('Value');expect(rows.at(-1)[totalIndex]).toBe(0);
+ await page.getByLabel('Select row',{exact:true}).first().check();const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Excel',exact:true}).click();const wb=XLSX.read(await fs.readFile(await (await dl).path()));const rows=xlsxTable(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1}));const totalIndex=rows[0].indexOf('Value');expect(rows.at(-1)[totalIndex]).toBe(0);
 });
 
 test('Reports hub shows historical and current purchase due separately',async({page,request})=>{

@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import fs from 'node:fs/promises';
 import * as XLSX from 'xlsx';
+import { xlsxTable } from './xlsxTable.js';
 const endpoint='http://localhost:8787';let token,cash,router,old,group,category;
 async function q(request,action,payload={}){const b=await(await request.post(endpoint,{data:{action,payload,token}})).json();expect(b.ok,b.error).toBe(true);return b.data;}
 test.beforeAll(async({request})=>{
@@ -95,7 +96,7 @@ test('Stock Summary toggles current serial numbers on screen and in Excel', asyn
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Excel', exact: true }).click();
     const workbook = XLSX.read(await fs.readFile(await (await download).path()));
-    return XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
+    return xlsxTable(XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 }));
   }
   const withSerials = await downloadRows();
   const serialIndex = withSerials[0].indexOf('Serial numbers');

@@ -7,7 +7,7 @@ import { api } from '../lib/api';
 import { money, qty as fqty, fdatetime, today } from '../lib/format';
 import { useApi, PageHead, Btn, Field, ErrorBox, Badge, Empty, Loading, useAction, useConfirm, Tabs, Modal } from '../components/ui';
 import { ProductSearch } from '../components/widgets';
-import { printTable } from '../lib/export';
+import { printTable, exportExcel, exportPdf } from '../lib/export';
 
 const r4 = (n) => roundDecimal(n, 4);
 
@@ -178,10 +178,11 @@ function History() {
 
 function CountView({ c, showCost, onClose }) {
   const cols = [{ key: 'name', label: 'Product' }, { key: 'expected', label: 'System' }, { key: 'counted', label: 'Counted' }, { key: 'difference', label: 'Difference' }, ...(showCost ? [{ key: 'value', label: 'Value', type: 'money' }] : []), { key: 'notes', label: 'Serials' }];
+  const scMeta = { period: `Applied ${fdatetime(c.applied_at)} by ${c.by}`, summary: [['Products fixed', String(c.adjusted)], ...(showCost ? [['Value', money(c.value, false)]] : [])] };
   const rows = c.lines.map((l) => ({ ...l, notes: l.serial ? [l.missing?.length ? `Missing: ${l.missing.join(', ')}` : '', l.extra?.length ? `Not in system: ${l.extra.join(', ')}` : ''].filter(Boolean).join(' · ') || '—' : '' }));
   return (
     <Modal open size="lg" title={`${c.no} — ${c.name}`} onClose={onClose}
-      footer={<><Btn onClick={() => printTable(`${c.no} — ${c.name}`, cols, rows, null, `Applied ${fdatetime(c.applied_at)} by ${c.by}`)}>Print</Btn><Btn onClick={onClose}>Close</Btn></>}>
+      footer={<><Btn onClick={() => exportExcel(`${c.no} — ${c.name}`, cols, rows, null, scMeta)}>Excel</Btn><Btn onClick={() => exportPdf(`${c.no} — ${c.name}`, cols, rows, null, scMeta)}>PDF</Btn><Btn onClick={() => printTable(`${c.no} — ${c.name}`, cols, rows, null, scMeta)}>Print</Btn><Btn onClick={onClose}>Close</Btn></>}>
       <p className="muted" style={{ marginTop: 0 }}>Applied {fdatetime(c.applied_at)} by {c.by}. {c.adjusted} products had their stock fixed{showCost ? `, value ${money(c.value)}` : ''}.</p>
       <div className="dt-scroll"><table className="dc-hist">
         <thead><tr><th>Product</th><th className="r">System</th><th className="r">Counted</th><th className="r">Difference</th>{showCost && <th className="r">Value</th>}<th>Serials</th></tr></thead>

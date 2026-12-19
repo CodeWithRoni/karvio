@@ -2,12 +2,12 @@
 import { printFonts } from './export';
 
 /** Render each HTML block on its own A4 page(s) and download a PDF. Bengali text renders correctly. */
-export async function pdfPages(blocks, styles, filename) {
+export async function pdfPages(blocks, styles, filename, opt = {}) {
   const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import('jspdf'), import('html2canvas')]);
-  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: opt.landscape ? 'landscape' : 'portrait' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 32;
   const host = document.createElement('div');
-  Object.assign(host.style, { position: 'absolute', left: '-10000px', top: '0', width: '760px', background: '#fff' });
+  Object.assign(host.style, { position: 'absolute', left: '-10000px', top: '0', width: opt.landscape ? '1090px' : '760px', background: '#fff' });
   host.innerHTML = `<style>${printFonts}${styles}</style>`;
   document.body.appendChild(host);
   try {
@@ -36,6 +36,11 @@ export async function pdfPages(blocks, styles, filename) {
         doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, pw, (c.height / c.width) * pw); // JPEG: about 10× smaller than PNG, still sharp at scale 2
         y = end;
       }
+    }
+    if (opt.footer) {
+      // Report footer: what this is, and Page X of Y (Bengali reports; invoices keep their own footers)
+      const n = doc.getNumberOfPages(), fW = doc.internal.pageSize.getWidth(), fH = doc.internal.pageSize.getHeight();
+      for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(90); doc.text(`Page ${i} of ${n}`, fW - M, fH - 14, { align: 'right' }); }
     }
     doc.save(filename);
   } finally { host.remove(); }

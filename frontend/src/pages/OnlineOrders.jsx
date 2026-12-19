@@ -48,7 +48,7 @@ export default function OnlineOrders() {
           </select></Field>
           <Tabs tabs={TABS.map((t) => [t, t === 'all' ? `All · ${d.orders.length}` : `${STATUS[t][0]} · ${d.counts[t] || 0}`])} value={tab} onChange={setTab} />
         </div>
-        <DataTable title="Online orders" rows={rows} onRowClick={setOpen}
+        <DataTable title="Online orders" exportMeta={{ period: `As of ${fdate(today())}`, filters: [`Tab: ${tab}`] }} rows={rows} onRowClick={setOpen}
           columns={[
             { key: 'no', label: 'Order' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'source', label: 'From' },
             { key: 'customer', label: 'Customer', value: (o) => `${o.customer.name} ${o.customer.phone}`, render: (o) => <><b>{o.customer.name}</b><small className="muted"> {o.customer.phone}</small></> },

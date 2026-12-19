@@ -3,10 +3,17 @@ import { Link } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { fdatetime, qty as fqty } from '../lib/format';
+import { exportExcel, exportPdf, printTable } from '../lib/export';
 import { useApi, PageHead, Btn, Field, ErrorBox, Badge, Empty, Loading, useAction, Modal, Tabs } from '../components/ui';
 import { ProductSearch, SerialChooser } from '../components/widgets';
 
 const ST = { in_transit: ['On the way', 'warn'], received: ['Received', 'ok'], cancelled: ['Cancelled', 'muted'] };
+
+const T_COLS = [{ key: 'no', label: 'Transfer #' }, { key: 'from_name', label: 'From' }, { key: 'to_name', label: 'To' }, { key: 'status', label: 'Status' }, { key: 'sent', label: 'Sent' }, { key: 'name', label: 'Product' }, { key: 'qty', label: 'Qty' }, { key: 'serials', label: 'Serial numbers' }];
+const I_COLS = [{ key: 'name', label: 'Product' }, { key: 'qty', label: 'Qty' }, { key: 'serials', label: 'Serial numbers' }];
+const lines = (t) => t.items.map((l) => ({ no: t.no, from_name: t.from_name, to_name: t.to_name, status: (ST[t.status] || [t.status])[0], sent: `${fdatetime(t.sent_at)} · ${t.sent_by}`, name: l.name, qty: fqty(l.qty, l.unit), serials: (l.serials || []).join(', ') }));
+/** One transfer on paper: a challan to send with the goods. */
+const printTransfer = (t) => printTable(`Branch transfer ${t.no}`, I_COLS, lines(t), null, { period: `Sent ${fdatetime(t.sent_at)} by ${t.sent_by}`, filters: [`From ${t.from_name} to ${t.to_name}`, `Status: ${(ST[t.status] || [t.status])[0]}`, t.note ? `Note: ${t.note}` : '', t.done_at ? `${t.status} ${fdatetime(t.done_at)} by ${t.done_by}` : ''] });
 
 /** Stock → Branch transfer: send stock to another branch; it waits "on the way" until that branch takes it in. */
 export default function BranchTransfer() {
@@ -23,6 +30,7 @@ export default function BranchTransfer() {
     <>
       <PageHead title="Branch transfer" sub={`Send stock from ${name(b.current)} to another branch. It is on the way until that branch takes it in.`}>
         <Tabs tabs={[['open', 'On the way'], ['done', 'Done']]} value={tab} onChange={setTab} />
+        {list.length > 0 && <div className="seg" role="group" aria-label="Export">{['Excel', 'PDF', 'Print'].map((k) => { const title = tab === 'open' ? 'Branch transfers on the way' : 'Branch transfers done', rows = list.flatMap(lines), meta = { period: `As of ${fdatetime(new Date().toISOString())}` }; return <button key={k} onClick={() => (k === 'Excel' ? exportExcel(title, T_COLS, rows, null, meta) : k === 'PDF' ? exportPdf(title, T_COLS, rows, null, meta) : printTable(title, T_COLS, rows, null, meta))}>{k}</button>; })}</div>}
         <Btn kind="primary" onClick={() => setSending(true)}>➜ Send stock</Btn>
       </PageHead>
       <ErrorBox error={q.error} onRetry={q.reload} />
@@ -32,6 +40,7 @@ export default function BranchTransfer() {
             <div className="card-head"><h2>{t.no} · {t.from_name} ➜ {t.to_name}</h2><Badge tone={ST[t.status][1]}>{ST[t.status][0]}</Badge></div>
             <table className="dc-hist"><tbody>{t.items.map((l) => <tr key={l.product_id}><td>{l.name}</td><td className="r num">{fqty(l.qty, l.unit)}</td><td className="muted">{l.serials?.length ? l.serials.join(', ') : ''}</td></tr>)}</tbody></table>
             <p className="muted" style={{ marginBottom: 0 }}>Sent {fdatetime(t.sent_at)} by {t.sent_by}{t.note ? ` · ${t.note}` : ''}{t.done_at ? ` · ${t.status} ${fdatetime(t.done_at)} by ${t.done_by}` : ''}</p>
+            <div className="dc-actions"><Btn size="sm" onClick={() => printTransfer(t)}>Print challan</Btn></div>
             {t.status === 'in_transit' && <div className="dc-actions">
               {(b.can_switch || b.mine === t.from) && <Btn busy={busy} onClick={() => finish(t, false)}>Cancel — bring back</Btn>}
               {(b.can_switch ? b.current === t.to : b.mine === t.to) && <Btn kind="primary" busy={busy} onClick={() => finish(t, true)}>✓ Take it in</Btn>}

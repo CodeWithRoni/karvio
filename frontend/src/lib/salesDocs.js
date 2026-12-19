@@ -15,9 +15,10 @@ const css = `
   .sdoc h1{margin:0;font-size:20px}.sdoc h2{margin:0;font-size:21px;letter-spacing:.04em;color:#0d1b2a;text-align:right}
   .sdoc .meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
   .sdoc .box{border:1px solid #ccd3dc;border-radius:6px;padding:8px 10px}
-  .sdoc .box b.t{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#556;margin-bottom:3px}
+  .sdoc .box b.t{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#222;margin-bottom:3px}
   .sdoc table{width:100%;border-collapse:collapse}.sdoc th,.sdoc td{border:1px solid #ccd3dc;padding:5px 7px;text-align:left;vertical-align:top}
-  .sdoc th{background:#0d1b2a;color:#fff;font-weight:600;font-size:11.5px}
+  .sdoc{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sdoc th{background:#e6eaf0;color:#000;font-weight:700;font-size:11.5px;border-color:#8a94a3}
   .sdoc .r{text-align:right}.sdoc .sm{font-size:10.5px;color:#444}.sdoc .sn{font-family:Consolas,monospace;font-size:10.5px;word-break:break-all}
   .sdoc .tot{margin-left:auto;width:290px;margin-top:10px}.sdoc .tot td{border:0;padding:3px 0}.sdoc .tot .g td{font-weight:800;font-size:14px;border-top:2px solid #0d1b2a;padding-top:6px}
   .sdoc .cx{margin:8px 0;padding:6px 10px;border:2px solid #c0392b;color:#c0392b;font-weight:800;text-align:center}
@@ -26,6 +27,8 @@ const css = `
   .inv-qr{display:flex;gap:12px;align-items:center;margin-top:14px;padding:8px 10px;border:1px solid #ccd3dc;border-radius:6px;font-size:11px;line-height:1.5;break-inside:avoid}
   .inv-qr-code{width:78px;height:78px;flex:none}.inv-qr-code svg{width:100%;height:100%;display:block}
   .sdoc .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-bottom:12px}.sdoc .sgrid b.t{margin-bottom:0}
+  .sdoc .nw{white-space:nowrap}.sdoc .top>div:last-child{white-space:nowrap;flex:none}
+  .sdoc .ps-sum{margin:12px 0 0 auto;width:300px}.sdoc .ps-sum div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #ccd3dc}.sdoc .ps-sum div.big{border:0;border-top:2px solid #0d1b2a;margin-top:4px;padding-top:6px;font-size:13.5px;font-weight:800}
   .sdoc tr.b td{font-weight:800;background:#eef1f6}.sdoc tfoot.qtot td{border:0;font-weight:700;padding:4px 7px}.sdoc tfoot.qtot tr.big td{font-size:14px;border-top:2px solid #0d1b2a}.sdoc .note-box{margin-top:12px}
 `;
 const head = (title, right, settings = useStore.getState().settings) => { const s = settings; return `<div class="top"><div class="brandbox">${logoImg(s)}<div><h1>${esc(s.shop_name || 'Karvio')}</h1><div>${esc(s.shop_address || '')}</div><div>${shopContacts(s)}</div></div></div><div><h2>${title}</h2><div style="text-align:right">${right}</div></div></div>`; };

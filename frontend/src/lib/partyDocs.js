@@ -12,8 +12,9 @@ const addr = (st) => (st.info?.addresses || st.info?.address || st.address || ''
 /** A customer / supplier statement in the invoice template. opt = { from, to } prints the period. */
 export function statementHtml(kind, st, opt = {}) {
   const L = LBL[kind];
-  const period = opt.from || opt.to ? `${opt.from ? fdate(opt.from) : 'Beginning'} to ${opt.to ? fdate(opt.to) : 'Today'}` : '';
-  const rows = st.rows.map((r) => `<tr><td>${esc(fdate(r.date))}</td><td>${esc(r.ref_no || '')}</td><td>${esc(r.note || r.type || '')}</td><td class="r">${r.debit ? esc(money(r.debit, false)) : ''}</td><td class="r">${r.credit ? esc(money(r.credit, false)) : ''}</td><td class="r">${esc(money(r.balance, false))}</td></tr>`).join('');
+  const period = opt.from || opt.to ? `${opt.from ? fdate(opt.from) : 'Beginning'} – ${opt.to ? fdate(opt.to) : fdate(today())}` : 'All dates';
+  const deb = st.rows.reduce((a, r) => a + (Number(r.debit) || 0), 0), cre = st.rows.reduce((a, r) => a + (Number(r.credit) || 0), 0);
+  const rows = st.rows.map((r) => `<tr><td class="nw">${esc(fdate(r.date))}</td><td class="nw">${esc(r.ref_no || '')}</td><td>${esc(r.note || r.type || '')}</td><td class="r">${r.debit ? esc(money(r.debit, false)) : ''}</td><td class="r">${r.credit ? esc(money(r.credit, false)) : ''}</td><td class="r">${esc(money(r.balance, false))}</td></tr>`).join('');
   const tag = st.closing > 0.004 ? ` (${L.pos})` : st.closing < -0.004 ? ` (${L.neg})` : '';
   if (isBizTpl()) return bizDocHtml({
     title: kind === 'customer' ? 'Customer Statement' : 'Supplier Statement',
@@ -26,7 +27,7 @@ export function statementHtml(kind, st, opt = {}) {
     foot: st.info?.note ? `<div class="bfootnote"><b>Note:</b> ${esc(st.info.note)}</div>` : '',
     sign: 'Authorised Signature'
   });
-  return `${docOpen()}${docHead(L.title, `${esc(fdate(today()))}${period ? `<br><span class="sm">Period: ${esc(period)}</span>` : ''}`)}
+  return `${docOpen()}${docHead(L.title, `${esc(fdate(today()))}<br><span class="sm">Period: ${esc(period)}</span>`)}
     <div class="box sgrid">
       <div><b class="t">${L.who}</b><b>${esc(st.party)}</b></div>
       <div><b class="t">Phone</b>${esc(splitList(st.phones || '').join(', ') || '—')}</div>
@@ -34,9 +35,11 @@ export function statementHtml(kind, st, opt = {}) {
       <div><b class="t">Balance</b><b>${esc(money(st.closing))}${esc(tag)}</b></div>
       ${st.info?.note ? `<div style="grid-column:1/-1"><b class="t">Note</b>${esc(st.info.note)}</div>` : ''}
     </div>
-    <table><thead><tr><th style="width:84px">Date</th><th style="width:100px">Ref</th><th>Details</th><th class="r" style="width:96px">${L.debit}</th><th class="r" style="width:96px">${L.credit}</th><th class="r" style="width:96px">Balance</th></tr></thead>
+    <table><thead><tr><th style="width:84px" class="nw">Date</th><th style="width:100px" class="nw">Ref</th><th>Details</th><th class="r" style="width:96px">${L.debit}</th><th class="r" style="width:96px">${L.credit}</th><th class="r" style="width:96px">Balance</th></tr></thead>
     <tbody><tr class="b"><td colspan="5">Opening balance</td><td class="r">${esc(money(st.opening, false))}</td></tr>${rows || '<tr><td colspan="6">No transactions</td></tr>'}
+    <tr class="b"><td colspan="3">Totals for the period</td><td class="r">${esc(money(deb, false))}</td><td class="r">${esc(money(cre, false))}</td><td></td></tr>
     <tr class="b"><td colspan="5">Closing balance${esc(tag)}</td><td class="r">${esc(money(st.closing))}</td></tr></tbody></table>
+    <div class="ps-sum"><div><span>Opening balance</span><b>${esc(money(st.opening, false))}</b></div><div><span>+ ${L.debit}</span><b>${esc(money(deb, false))}</b></div><div><span>− ${L.credit}</span><b>${esc(money(cre, false))}</b></div><div class="big"><span>Closing balance${esc(tag)}</span><b>${esc(money(st.closing, false))}</b></div></div>
     <div class="foot"><span>Printed ${esc(new Date().toLocaleString())}</span><span>Signature: ____________________</span></div>
   </div>`;
 }

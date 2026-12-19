@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
-import { money, monthStart, today } from '../lib/format';
+import { money, monthStart, today, fdate, periodOf } from '../lib/format';
 import DataTable from '../components/DataTable';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { useApi, PageHead, Modal, Btn, Field, useAction, Select, DateRange, ErrorBox, Badge, Tabs, useConfirm } from '../components/ui';
@@ -61,7 +61,7 @@ export default function Accounts() {
         {active.length > 0 && <div className="port" style={{ '--c': 'var(--fiber)' }}><div className="pn">Total</div><div className="pt">All active accounts</div><div className="pb">{money(active.reduce((s, a) => s + a.balance, 0))}</div></div>}
       </div>
       <div style={{ marginTop: 18 }}>
-        <DataTable title="Accounts" rows={accs} loading={list.loading} onRowClick={(a) => setEdit(a)}
+        <DataTable title="Accounts" exportMeta={{ period: `Balances on ${fdate(today())}` }} rows={accs} loading={list.loading} onRowClick={(a) => setEdit(a)}
           selectionActions={(picked, clear) => <Btn size="sm" kind="danger" onClick={() => removeAccounts(picked, clear)}>Delete selected ({picked.length})</Btn>}
           columns={[
             { key: 'name', label: 'Account' }, { key: 'type', label: 'Type' }, { key: 'number', label: 'Number' },
@@ -130,7 +130,7 @@ function Ledger({ account, onClose, onChanged }) {
       </div>
       {l.data && <p className="muted">Period opening {money(l.data.opening)} · Period closing {money(l.data.closing)}</p>}
       <ErrorBox error={l.error} onRetry={l.reload} />
-      <DataTable keepOrder title={`${account.name} ledger`} loading={l.loading} rows={l.data?.rows || []}
+      <DataTable keepOrder title={`${account.name} ledger`} exportMeta={{ period: periodOf(range.from, range.to) }} loading={l.loading} rows={l.data?.rows || []}
         columns={[
           { key: 'date', label: 'Date', type: 'date' }, { key: 'ref_type', label: 'Source' }, { key: 'note', label: 'Details', className: 'clip' },
           { key: 'in', label: 'In', type: 'money', sum: true }, { key: 'out', label: 'Out', type: 'money', sum: true },

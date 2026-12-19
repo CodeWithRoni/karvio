@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import fs from 'node:fs/promises';
 import {test,expect} from '@playwright/test';
+import { xlsxTable } from './xlsxTable.js';
 const endpoint='http://localhost:8787';let token,cash;
 async function call(request,action,payload={}) { const r=await request.post(endpoint,{data:{action,payload,token}});const b=await r.json();expect(b.ok,b.error).toBe(true);return b.data; }
 test.beforeAll(async({request})=>{token=(await call(request,'login',{username:'admin',password:'admin-pass-123'})).token;cash=(await call(request,'bootstrap')).accounts[0].id;});
@@ -27,7 +28,7 @@ test('cancelled sales stay visible but totals and Excel totals count active only
  await page.getByRole('button',{name:'Excel',exact:true}).click();
  const file = await download;
  const wb = XLSX.read(await fs.readFile(await file.path()));
- const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+ const rows = xlsxTable(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1}));
  for (const [label, value] of Object.entries(activeTotals))
   expect(rows.at(-1)[rows[0].indexOf(label)], label).toBe(value);
 
