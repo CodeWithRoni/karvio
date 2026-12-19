@@ -1,0 +1,75 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./salesDocs-C3huWsXv.js","./index-DSQjZ6G0.js","./index-cqXOqbbO.css","./imei-BnAIkMHu.js","./export-D23NKT5M.js","./pdfPages-CbkFXZ4p.js"])))=>i.map(i=>d[i]);
+import{l as P,_ as L,N as y,b as f,G as w,m as c,u as x,q as F,a7 as H,o as Q,f as V,a6 as U}from"./index-DSQjZ6G0.js";import{c as G,s as W}from"./imei-BnAIkMHu.js";import{b as t,c as q,l as J,q as X,s as C}from"./export-D23NKT5M.js";import{b as K,c as D,i as j,d as O,m as g,f as R,g as I,h as Y,j as Z}from"./salesDocs-C3huWsXv.js";const E=e=>Number(e||0).toLocaleString("en-IN",{minimumFractionDigits:Number(e)%1?2:0,maximumFractionDigits:20});function tt(e,a){const i=Number(a||0),s=e.every(l=>Number.isFinite(Number(l.qty))&&Number(l.qty)>0&&Number.isFinite(Number(l.price))&&Number(l.price)>=0),o=P(e.reduce((l,$)=>l+P(Number($.qty)*Number($.price)),0)),b=!s||!Number.isFinite(o)?"Enter a valid quantity and price for each part.":!Number.isFinite(i)||i<0||i>o?"Discount must be between 0 and the subtotal.":"";return{subtotal:o,discount:i,total:b?null:P(o-i),error:b,valid:!b}}const k={customer:{title:"CUSTOMER STATEMENT",who:"Customer",debit:"Sale / paid out",credit:"Received",pos:"customer owes",neg:"advance"},supplier:{title:"SUPPLIER STATEMENT",who:"Supplier",debit:"Paid / returned",credit:"Purchased",pos:"payable to supplier",neg:"advance paid"}},A=e=>{var a,i;return(((a=e.info)==null?void 0:a.addresses)||((i=e.info)==null?void 0:i.address)||e.address||"").split("|").map(s=>s.trim()).filter(Boolean).join("; ")};function M(e,a,i={}){var d,p;const s=k[e],o=i.from||i.to?`${i.from?f(i.from):"Beginning"} – ${i.to?f(i.to):f(w())}`:"All dates",b=a.rows.reduce((n,m)=>n+(Number(m.debit)||0),0),l=a.rows.reduce((n,m)=>n+(Number(m.credit)||0),0),$=a.rows.map(n=>`<tr><td class="nw">${t(f(n.date))}</td><td class="nw">${t(n.ref_no||"")}</td><td>${t(n.note||n.type||"")}</td><td class="r">${n.debit?t(c(n.debit,!1)):""}</td><td class="r">${n.credit?t(c(n.credit,!1)):""}</td><td class="r">${t(c(n.balance,!1))}</td></tr>`).join(""),h=a.closing>.004?` (${s.pos})`:a.closing<-.004?` (${s.neg})`:"";return j()?O({title:e==="customer"?"Customer Statement":"Supplier Statement",left:[[s.who,`<b>${t(a.party)}</b>`],["Contact No",t(y(a.phones||"").join(", "))],["Address",t(A(a))]],right:[["Date",t(f(w()))],...o?[["Period",t(o)]]:[],["Balance",`<b>${t(g(a.closing))}${t(h)}</b>`]],cols:[{label:"Date",w:84,cls:"cn"},{label:"Ref",w:110},{label:"Details"},{label:s.debit,w:100,cls:"r"},{label:s.credit,w:100,cls:"r"},{label:"Balance",w:100,cls:"r"}],rows:[{span:["Opening balance",t(g(a.opening))]},...a.rows.map(n=>[t(f(n.date)),t(n.ref_no||""),t(n.note||n.type||""),n.debit?t(g(n.debit)):"",n.credit?t(g(n.credit)):"",t(g(n.balance))]),{span:[`Closing balance${t(h)}`,t(g(a.closing))]}],foot:(d=a.info)!=null&&d.note?`<div class="bfootnote"><b>Note:</b> ${t(a.info.note)}</div>`:"",sign:"Authorised Signature"}):`${R()}${I(s.title,`${t(f(w()))}<br><span class="sm">Period: ${t(o)}</span>`)}
+    <div class="box sgrid">
+      <div><b class="t">${s.who}</b><b>${t(a.party)}</b></div>
+      <div><b class="t">Phone</b>${t(y(a.phones||"").join(", ")||"—")}</div>
+      <div><b class="t">Address</b>${t(A(a)||"—")}</div>
+      <div><b class="t">Balance</b><b>${t(c(a.closing))}${t(h)}</b></div>
+      ${(p=a.info)!=null&&p.note?`<div style="grid-column:1/-1"><b class="t">Note</b>${t(a.info.note)}</div>`:""}
+    </div>
+    <table><thead><tr><th style="width:84px" class="nw">Date</th><th style="width:100px" class="nw">Ref</th><th>Details</th><th class="r" style="width:96px">${s.debit}</th><th class="r" style="width:96px">${s.credit}</th><th class="r" style="width:96px">Balance</th></tr></thead>
+    <tbody><tr class="b"><td colspan="5">Opening balance</td><td class="r">${t(c(a.opening,!1))}</td></tr>${$||'<tr><td colspan="6">No transactions</td></tr>'}
+    <tr class="b"><td colspan="3">Totals for the period</td><td class="r">${t(c(b,!1))}</td><td class="r">${t(c(l,!1))}</td><td></td></tr>
+    <tr class="b"><td colspan="5">Closing balance${t(h)}</td><td class="r">${t(c(a.closing))}</td></tr></tbody></table>
+    <div class="ps-sum"><div><span>Opening balance</span><b>${t(c(a.opening,!1))}</b></div><div><span>+ ${s.debit}</span><b>${t(c(b,!1))}</b></div><div><span>− ${s.credit}</span><b>${t(c(l,!1))}</b></div><div class="big"><span>Closing balance${t(h)}</span><b>${t(c(a.closing,!1))}</b></div></div>
+    <div class="foot"><span>Printed ${t(new Date().toLocaleString())}</span><span>Signature: ____________________</span></div>
+  </div>`}const et=(e,a,i)=>D(a.map(s=>M(e,s,i))),lt=(e,a,i,s)=>K(a.map(o=>M(e,o,s)),i);async function pt(e,a,i){const s=await L(()=>import("./xlsx-CVny20fG.js"),[],import.meta.url),o=k[e],b=[[o.who,"Phones","Address","Opening balance","Balance","Status","Note"]],l=[[o.who,"Date","Ref","Details",o.debit,o.credit,"Balance"]];a.forEach(p=>{var n,m,u;b.push([p.party,y(p.phones||"").join(", "),A(p),((n=p.info)==null?void 0:n.opening_balance)??p.opening,p.closing,((m=p.info)==null?void 0:m.active)===!1?"Inactive":"Active",((u=p.info)==null?void 0:u.note)||""]),l.push([p.party,"","","Opening balance","","",p.opening]),p.rows.forEach(v=>l.push([p.party,String(v.date).slice(0,10),v.ref_no||"",v.note||v.type||"",v.debit||0,v.credit||0,v.balance])),l.push([p.party,"","","Closing balance","","",p.closing])});const $=s.utils.book_new(),h=s.utils.aoa_to_sheet(b);h["!cols"]=[{wch:28},{wch:26},{wch:40},{wch:14},{wch:14},{wch:10},{wch:30}];const d=s.utils.aoa_to_sheet(l);d["!cols"]=[{wch:28},{wch:12},{wch:16},{wch:44},{wch:14},{wch:14},{wch:14}],s.utils.book_append_sheet($,h,e==="customer"?"Customers":"Suppliers"),s.utils.book_append_sheet($,d,"Ledger"),s.writeFile($,i)}function B(e){return`<div class="c"><b class="shop">${t(e.shop_name||"Karvio")}</b>
+    ${e.shop_address?`<div>${t(e.shop_address)}</div>`:""}
+    ${C(e,"<br>")?`<div>${C(e,"<br>")}</div>`:""}</div>`}const bt=[["80","80 mm thermal"],["58","58 mm thermal"],["a4","A4 page"],["a5","A5 page"],["custom","Custom"]],mt=[["classic","Classic"],["modern","Modern"],["minimal","Minimal"],["business","Business"]];function ut(e,a){const i=x.getState().settings,s=i.invoice_paper||String(i.receipt_width||80);if(s==="a4"||s==="a5")return L(()=>import("./salesDocs-C3huWsXv.js").then(l=>l.z),__vite__mapDeps([0,1,2,3,4,5]),import.meta.url).then(l=>l.printSales([e],s));if(s!=="custom")return T(e,Number(s)||80);const[o,b]=at(i);return T(e,o,b)}const at=e=>[Math.min(Math.max(Number(e.invoice_custom_width)||80,40),216),Number(e.invoice_custom_height)>0?Math.min(Math.max(Number(e.invoice_custom_height),40),1e3):0];function T(e,a,i=0){return q(st(e,a,i))}function st(e,a,i=0){const s=x.getState().settings,o=Number(a||s.receipt_width||80),b=o<=60?o-10:o-8,l=o<=60?10:o>=100?12.5:11.5,$=s.invoice_template||"classic",h=String(s.invoice_note||"").trim(),{sale:d,items:p,customer:n}=e,m=Y(e),u=Z(e,s),v=Array.isArray(d.payments)?d.payments:it(d.payments,[]),N=p.map(r=>{const _=y(r.serials);return`<tr><td colspan="3" class="nm">${t(r.name)}</td></tr>
+      <tr><td>${t(F(r.qty,r.unit))} × ${t(H(r.price))}</td><td></td><td class="r">${t(c(r.total,!1))}</td></tr>
+      ${_.length?`<tr><td colspan="3" class="sm">${G(_,e.imei2)}: ${t(W(_,e.imei2))}</td></tr>`:""}
+      ${r.warranty_expiry?`<tr><td colspan="3" class="sm">Warranty: ${Q(r.warranty_days)?"Lifetime":`${t(r.warranty_days)} days (till ${t(f(r.warranty_expiry))})`}${r.warranty_type==="invoice"?" — keep this receipt":""}</td></tr>`:""}`}).join(""),S=$==="minimal"?"system-ui,'Hind Siliguri',sans-serif":"'Courier New','Hind Siliguri',ui-monospace,monospace";return`
+  <style>
+    @page{size:${o}mm ${i?i+"mm":"auto"};margin:0}
+    body{margin:0;font:${l}px/1.35 ${S};color:#000;width:${b}mm;padding:3mm ${(o-b)/2}mm}
+    .c{text-align:center}.shop{font-size:${l+4}px}.r{text-align:right}.sm{font-size:${l-2}px}.nm{padding-top:4px;font-weight:700}
+    table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:0}
+    hr{border:0;border-top:1px ${$==="minimal"?"solid":"dashed"} #000;margin:5px 0}.tot td{font-weight:700;font-size:${l+1}px}
+    .t-modern .head{background:#000;color:#fff;padding:5px 4px;border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.t-modern .tot td{border-top:1.5px solid #000;padding-top:2px}
+    .t-modern .ttl{display:block;margin:4px 0;text-align:center;font-weight:800;letter-spacing:.2em}
+    .note{margin-top:6px;text-align:left;white-space:pre-wrap;font-size:${l-1}px}
+    .rlogo{display:block;margin:0 auto 4px;max-width:60%;max-height:22mm;object-fit:contain;filter:grayscale(1)}
+    .rqr{display:block;margin:6px auto 2px;width:24mm;height:24mm}.rqr svg{width:100%;height:100%;display:block}
+  </style>
+  <div class="t-${t($)}">
+  <div class="head">${J(s,"rlogo")}${B(s)}</div>
+  ${$==="modern"?'<span class="ttl">INVOICE</span>':"<hr>"}
+  <div>Invoice: <b>${t(d.invoice_no)}</b></div>
+  <div>Date: ${t(V(d.created_at||d.date))}</div>
+  <div>Customer: ${t(d.customer_name)}${n&&n.phones?" ("+t(y(n.phones)[0])+")":""}</div>
+  <div>Served by: ${t(U(d))}</div>
+  ${u&&u.bin?`<div>${t(u.label)} reg. (BIN): <b>${t(u.bin)}</b></div>`:""}
+  ${d.status==="cancelled"?'<div class="c"><b>*** CANCELLED ***</b></div>':""}
+  <hr>
+  <table>${N}</table>
+  <hr>
+  <table>
+    <tr><td>Subtotal</td><td class="r">${t(c(d.subtotal,!1))}</td></tr>
+    ${d.discount?`<tr><td>Discount</td><td class="r">-${t(c(d.discount,!1))}</td></tr>`:""}
+    <tr class="tot"><td>TOTAL${u?` (incl. ${t(u.label)})`:""}</td><td class="r">${t(c(d.total))}</td></tr>
+    ${u?`<tr><td class="sm">${t(u.label)} ${t(String(u.rate))}% included</td><td class="r sm">${t(c(u.vat,!1))}</td></tr><tr><td class="sm">Price without ${t(u.label)}</td><td class="r sm">${t(c(u.net,!1))}</td></tr>`:""}
+    ${m.returned>0?`<tr><td>Returned value</td><td class="r">${t(c(m.returned,!1))}</td></tr><tr><td>Net invoice amount</td><td class="r">${t(c(m.net,!1))}</td></tr>`:""}
+    ${v.map(r=>`<tr><td>${m.current?"At sale":"Paid"} (${t(r.account_name)})</td><td class="r">${t(c(r.amount,!1))}</td></tr>`).join("")}
+    ${d.credit_used?`<tr><td>${m.current?"At sale":"Paid"} (advance)</td><td class="r">${t(c(d.credit_used,!1))}</td></tr>`:""}
+    ${m.current?`<tr><td>Paid now</td><td class="r">${t(c(m.paid,!1))}</td></tr>`:""}
+    ${m.due>0?`<tr class="tot"><td>DUE</td><td class="r">${t(c(m.due))}</td></tr>`:""}
+    ${n&&n.balance!==void 0?`<tr><td>${n.balance<0?"Customer advance":"Total balance due"}</td><td class="r">${t(c(Math.abs(n.balance),!1))}</td></tr>`:""}
+    ${d.next_payment_date&&(d.due_now??d.due)>0?`<tr><td>Next payment date</td><td class="r">${t(f(d.next_payment_date))}</td></tr>`:""}
+  </table>
+  <hr>
+  <div class="c">${t(s.shop_footer||"Thank you!")}</div>
+  <div class="c sm">Goods sold are subject to warranty terms.</div>
+  ${String(s.invoice_qr??"true")!=="false"&&d.invoice_no?`<div class="rqr">${X(d.invoice_no,2)}</div><div class="c sm">Scan at the shop to find this invoice</div>`:""}
+  ${h?`<div class="note"><b>Note:</b> ${t(h)}</div>`:""}
+  </div>`}function it(e,a){try{return JSON.parse(e)}catch{return a}}function $t({title:e,customer:a,phone:i,lines:s,discount:o=0,note:b="",validDays:l=7,no:$,date:h,storedTotals:d}){x.getState().settings;const p=$||"Q-"+Date.now().toString().slice(-7),n=d?{...d,valid:!0}:tt(s,o),m=n.subtotal;if(!n.valid)throw new Error(n.error);const u=s.map((r,_)=>`<tr><td>${_+1}</td><td><b>${t(r.group||"")}</b>${r.group?"<br>":""}${t(r.name)}</td><td class="r">${t(r.warranty||"—")}</td><td class="r">${t(r.qty)}</td><td class="r">${t(E(r.price))}</td><td class="r">${t(c(d?r.total:r.qty*r.price,!1))}</td></tr>`).join(""),v=l?`${l} days`:"—",N=`${b?`<div class="note-box"><b>Notes:</b> ${t(b)}</div>`:""}<div class="note-box sm">Prices may change with market rates after the validity period. Stock is not reserved until an order is confirmed.</div>`,S=[["Subtotal",t(c(m))],...o?[["Discount","-"+t(c(o))]]:[],["Grand total",t(c(n.total)),!0]];return j()?D([O({title:"Quotation",left:[["Prepared For",`<b>${t(a||"—")}</b>`],["Contact No",t(i||"")],["Subject",t(e||"Custom PC build")]],right:[["Quotation No",`<b>${t(p)}</b>`],["Date",t(f(h||w()))],["Valid For",t(v)]],cols:[{label:"S/L",w:38,cls:"cn"},{label:"Item Descriptions"},{label:"Warranty",w:80,cls:"cn"},{label:"Unit Price",w:96,cls:"r"},{label:"Quantity",w:72,cls:"cn"},{label:"Total",w:100,cls:"r"}],rows:s.map((r,_)=>[_+1,`${r.group?`<b>${t(r.group)}</b><br>`:""}${t(r.name)}`,t(r.warranty||"—"),t(E(r.price)),t(r.qty),t(g(d?r.total:r.qty*r.price))]),words:Number(n.total)||0,totals:[["TOTAL",t(g(m))],["Discount",t(g(o||0))],["Grand TOTAL",t(g(n.total)),!0]],foot:`${b?`<div class="bfootnote"><b>Notes:</b> ${t(b)}</div>`:""}<div class="bfootnote">Prices may change with market rates after the validity period. Stock is not reserved until an order is confirmed.</div>`})]):D([`${R()}${I("QUOTATION",`<b>${t(p)}</b><br>${t(f(h||w()))}`)}
+    <div class="meta">
+      <div class="box"><b class="t">Prepared for</b><b>${t(a||"—")}</b><div>Phone: ${t(i||"—")}</div></div>
+      <div class="box"><b class="t">Subject</b><b>${t(e||"Custom PC build")}</b><div>Valid for: ${t(v)}</div></div>
+    </div>
+    <table><thead><tr><th style="width:28px">#</th><th>Item</th><th class="r" style="width:80px">Warranty</th><th class="r" style="width:56px">Qty</th><th class="r" style="width:90px">Unit price</th><th class="r" style="width:96px">Amount</th></tr></thead><tbody>${u}</tbody>
+    <tfoot class="qtot">${S.map(([r,_,z])=>`<tr class="${z?"big":""}"><td colspan="5" class="r">${r}</td><td class="r">${_}</td></tr>`).join("")}</tfoot></table>
+    ${N}
+    <div class="foot"><span>Printed ${t(new Date().toLocaleString())}</span><span>Authorised signature: ____________________</span></div></div>`])}function ht(e,a,i,s){return et(e,[a],{from:i,to:s})}function nt(e){var o;const a=x.getState().settings,i=Number(a.receipt_width||80),s=i===58?48:72;q(`<style>@page{size:${i}mm auto;margin:0}body{margin:0;width:${s}mm;padding:3mm ${(i-s)/2}mm;font:11px/1.4 'Courier New','Hind Siliguri',monospace}.c{text-align:center}hr{border:0;border-top:1px dashed #000}</style>
+  ${B(a)}<hr><div class="c"><b>MONEY RECEIPT</b></div><div>No: ${t(e.receipt_no)}</div><div>Date: ${t(e.date||(o=e.entry)!=null&&o.date?f(e.date||e.entry.date):"—")}</div>
+  <div>Received from: <b>${t(e.customer)}</b></div><div>Amount: <b>${t(c(e.amount))}</b></div><div>Via: ${t(e.account)}</div><hr>
+  <div>Remaining balance: <b>${t(c(e.balance))}</b></div><hr><div class="c">${t(a.shop_footer||"")}</div>`)}function vt(e){var i;const a=e.receipts||[];if(!a.length)throw new Error("Due payment receipt is missing");nt({receipt_no:a.map(s=>s.receipt_no).join(", "),date:a[0].date||((i=a[0].entry)==null?void 0:i.date),customer:a[0].customer,amount:e.amount,account:a.map(s=>s.account+" "+c(s.amount)).join(" + "),balance:a.at(-1).balance})}export{bt as P,mt as T,vt as a,T as b,$t as c,nt as d,ht as e,lt as f,pt as g,et as h,E as i,ut as p,tt as q};
